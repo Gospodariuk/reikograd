@@ -1,10 +1,13 @@
 // Збереження: кілька островів, завжди в браузері, а якщо можна, то ще й в акаунті гравця.
 // Кожен острів лежить окремим записом: {name, text, info, at}, видалений: {gone, at}.
-const KEY = 'reikograd-save:', OLD = 'reikograd-save', FIRST = 'rails'; // до версії 1.2 збереження було одне
+import { FIREBASE, warm, remembered, current, signIn, signOut, why } from './account.js';
+const GUEST = 'reikograd-save:', PAUSE = 60000; // у Firebase пишемо не частіше ніж раз на хвилину
+let KEY = GUEST; // гравець з акаунтом має в браузері окрему полицю
+const OLD = 'reikograd-save', FIRST = 'rails'; // до версії 1.2 збереження було одне
 const limit = (p, ms) => Promise.race([Promise.resolve(p).catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
 const slots = new Map(), dirty = new Set();
-let cloud = null, busy = false;
-export const store = { where: 'browser' };
+let cloud = null, busy = false, google = false, pushed = 0;
+export const store = { where: 'browser', user: null, canLogin: false, trouble: '' };
 export const MAX_SAVES = 10;
 
 const good = e => e && typeof e === 'object' && (e.gone || typeof e.text === 'string') && Number.isFinite(e.at);
@@ -23,6 +26,11 @@ function readLocal() {
 }
 export async function openStore() {
 	readLocal();
+	if (!window.claude?.use) {
+		if (!FIREBASE) return; store.canLogin = true;
+		if (remembered()) { const p = await limit(current(), 8000); if (p) await attach(p); else store.trouble = 'Не вдалося зв\'язатися з акаунтом. Острови з нього з\'являться, коли буде зв\'язок.'; } else warm().catch(() => null);
+		return;
+	}
 	const db = await limit(window.claude?.use?.('db'), 6000), user = db && await limit(window.claude.use('user'), 3000), uid = user && await limit(user.id(), 3000);
 	if (!db || !uid) return;
 	const base = `data/users/${uid}`, snap = await limit(db.collection(base).get(), 8000);
@@ -34,6 +42,19 @@ export async function openStore() {
 	}
 	cloud = id => db.doc(`${base}/${id === FIRST ? FIRST : FIRST + '-' + id}`); store.where = 'account'; push();
 }
+/** Підключає акаунт: гостьові острови переїжджають до нього, з двох копій лишається новіша. */
+export async function attach(p) {
+	const guest = [...slots], mark = 'reikograd-acc:' + p.uid + ':'; google = true; KEY = mark; slots.clear(); dirty.clear(); store.user = { name: p.name }; store.trouble = '';
+	try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith(mark)) continue; try { const e = JSON.parse(localStorage.getItem(k)); if (good(e)) slots.set(k.slice(mark.length), e); } catch { /* пошкоджений запис пропускаємо */ } } } catch { /* без сховища граємо далі */ }
+	for (const [id, e] of guest) { const have = slots.get(id); if (!e.gone && (!have || have.at < e.at)) slots.set(id, e); const kept = local(id); if (kept || e.gone) try { localStorage.removeItem(GUEST + id); } catch { /* лишиться копія гостя */ } }
+	const all = await limit(p.all(), 10000); if (!all) { store.trouble = 'Акаунт зараз недоступний. Острови поки зберігаються в цьому браузері.'; return; } // не прочитавши хмару, нічого в неї не пишемо
+	const seen = new Map(all.filter(([, e]) => good(e)));
+	for (const [id, e] of seen) { const mine = slots.get(id); if (!mine || e.at > mine.at) { slots.set(id, { ...e }); local(id); } }
+	for (const [id, e] of slots) if (!seen.has(id) ? !e.gone : e.at > seen.get(id).at) dirty.add(id);
+	cloud = id => ({ set: e => p.set(id, e) }); store.where = 'account'; await push(true);
+}
+export async function login() { store.trouble = ''; try { await attach(await signIn()); } catch (e) { store.trouble = why(e); console.warn('login', e?.code || e); } }
+export async function logout() { await push(true); try { await signOut(); location.reload(); } catch (e) { store.trouble = 'Вийти не вдалося. Перевірте інтернет і спробуйте ще раз.'; console.warn('logout', e?.code || e); } }
 /** Острови, найновіший перший. */
 export const list = () => [...slots].filter(([, e]) => !e.gone).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.at - a.at);
 export function save(id, name, text, info) { slots.set(id, { name, text, info, at: Date.now() }); dirty.add(id); return local(id) || !!cloud; }
@@ -42,8 +63,9 @@ export function drop(id) {
 	slots.set(id, { gone: true, at: Date.now() }); dirty.add(id); local(id);
 	if (id === FIRST) try { localStorage.removeItem(OLD); } catch { /* нічого прибирати */ }
 }
-export async function push() {
-	if (!cloud || busy) return; busy = true;
+/** now: записати одразу, не чекаючи хвилини. */
+export async function push(now) {
+	if (!cloud || busy || !dirty.size || (google && !now && Date.now() - pushed < PAUSE)) return; busy = true; pushed = Date.now();
 	for (const id of [...dirty]) {
 		dirty.delete(id);
 		try { await cloud(id).set(JSON.parse(JSON.stringify(slots.get(id)))); store.where = 'account'; } catch (e) { console.warn('cloud save', e); store.where = 'browser'; dirty.add(id); }

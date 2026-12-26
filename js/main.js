@@ -2,7 +2,7 @@
 import { Sim, CARGO, SITES, LOCOS, CARS, SHIPS, PLANES, FUEL, DEPOT_SIZE, GOALS, PRICE, TOWN_LEVELS, UPGRADES, UPGRADE_PRICE, STOP_UPGRADES, STOP_UPGRADE_PRICE, ROUTE_COLORS, N, WAGON_CAP, MONTH, MAX_LOAN, LOOKS, LENGTHS, HOMES, CIVIC, CALLS, SHED_SIZE, RAILS, ROADS, cx, cz, mid } from './sim.js';
 import { View } from './view.js';
 import { picture } from './pictures.js';
-import { openStore, list as saves, save, rename, drop, push, store, MAX_SAVES } from './store.js';
+import { openStore, list as saves, save, rename, drop, push, login, logout, store, MAX_SAVES } from './store.js';
 
 /** Історія версій: перша в списку поточна. */
 const VERSIONS = [
@@ -111,7 +111,7 @@ const SFX = {
 
 // --- Стан ---------------------------------------------------------------------------
 const view = new View($('view'));
-let slot = null, group = null, rev = 0, drawnRoutes = '', brush = 3, stroke = null, doom = -1, scene = 'main', trouble = '', setup = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'norm', seed: 7, name: '', rules: 'real', spin: 'n', back: 'y', shed: 'y' }, sigLook = 'mast', platform = 4, trackKind = 0, paveKind = 0, homeSize = 0;
+let slot = null, group = null, rev = 0, drawnRoutes = '', brush = 3, stroke = null, doom = -1, scene = 'main', trouble = '', setup = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'norm', seed: 7, name: '', rules: 'real', spin: 'n', back: 'y', shed: 'y' }, sigLook = 'mast', platform = 4, trackKind = 0, paveKind = 0, homeSize = 0, entering = false;
 let sim, playing = false, speed = 1, tool = 'look', page = null, stops = [], model = 0, wagons = 3, axis = 1, dir = 2, carType = 0, shipType = 0, planeType = 0, stopsFor = 'train', anchor = -1, hover = -1, plan = null, tint = '', sure = '';
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('reikograd-prefs')) || {}; } catch { return {}; } })();
 const keepPrefs = () => { try { localStorage.setItem('reikograd-prefs', JSON.stringify(prefs)); } catch { /* без сховища граємо далі */ } };
@@ -405,7 +405,7 @@ function about(e) { // короткий опис збереження
 }
 const back = () => btn('scene main', 'Назад');
 const INTRO = {
-	main: () => { const e = saves()[0]; return (e ? btn('load ' + e.id, `Продовжити: ${esc(e.name || 'Перший острів')}`, 'main') : '') + btn('scene new', 'Створити острів', e ? '' : 'main') + btn('scene saves', `Збереження: ${saves().length}`, '', !e) + btn('scene settings', 'Налаштування') + btn('scene version', `Версія ${VERSION}`, prefs.seen === VERSION ? '' : 'new'); },
+	main: () => { const e = saves()[0]; return (e ? btn('load ' + e.id, `Продовжити: ${esc(e.name || 'Перший острів')}`, 'main') : '') + btn('scene new', 'Створити острів', e ? '' : 'main') + btn('scene saves', `Збереження: ${saves().length}`, '', !e) + btn('scene settings', 'Налаштування') + btn('scene version', `Версія ${VERSION}`, prefs.seen === VERSION ? '' : 'new') + (store.trouble ? `<p>${store.trouble}</p>` : '') + (store.user ? `<p>Ви ввійшли як ${esc(store.user.name)}</p>` + btn('logout', 'Вийти з акаунта') : store.canLogin ? btn('login', entering ? 'Відкриваємо вхід…' : 'Увійти через Google', '', entering) : ''); },
 	new: () => `<h2>Створити острів</h2><label>Назва<input id="isle" maxlength="30" placeholder="Острів ${saves().length + 1}" value="${esc(setup.name)}"></label>`
 		+ Object.entries(CHOICE).map(([k, [n, v]]) => `<div><p class="muted" style="margin-bottom:5px">${n}</p><div class="seg">${Object.entries(v).map(([q, t]) => btn(`pick ${k}:${q}`, t, setup[k] === q ? 'on' : '')).join('')}</div>${k === 'land' || k === 'fuel' ? `<p class="muted" style="margin-top:7px">${k === 'land' ? LAND[setup.land] : GAS[setup.fuel]}</p>` : ''}</div>`).join('')
 		+ `<h3>Правила залізниці</h3>${rules(setup, 'pick')}`
@@ -497,7 +497,7 @@ const ACT = {
 		try { s = Sim.load(e.text); } catch (err) { console.warn('save is broken', err); sim.wake(); trouble = 'Це збереження не вдалося відкрити.'; return; }
 		slot = { id: i, name: e.name || 'Перший острів' }; use(s); ACT.begin(); if (!e.text.includes('"sheds"')) news('Колії тепер одноколійні. Щоб увімкнути справжній рух, відкрийте «Меню», «Правила залізниці»');
 	},
-	drop: i => { if (sure !== 'drop' + i) { sure = 'drop' + i; return true; } drop(i); push(); },
+	drop: i => { if (sure !== 'drop' + i) { sure = 'drop' + i; return true; } drop(i); push(true); }, login: async () => { entering = true; const p = login(); drawIntro(); await p; entering = false; const e = saves()[0]; if (!playing) { if (e) try { use(Sim.load(e.text)); frameIsland(); } catch (q) { console.warn('save is broken', q); } drawIntro(); } }, logout: () => { logout().then(() => { if (!playing) drawIntro(); }); },
 	exit: () => { leave(); playing = false; setTool('look'); group = null; page = null; view.drawRoutes([]); drawnRoutes = ''; view.follow = null; view.cab = false; scene = 'main'; trouble = ''; $('hud').hidden = true; $('intro').hidden = false; $('labels').style.display = 'none'; frameIsland(); },
 	show: k => { const s = sim.sites.find(q => q.kind === k && !q.dead); if (s) view.focus(s.x + 0.5, s.z + 0.5, 20); },
 	begin: () => { playing = true; speed = 1; group = null; trouble = ''; scene = 'main'; $('intro').hidden = true; $('hud').hidden = false; view.yawGoal = view.yaw = 0.6; view.pitchGoal = 0.92; view.distGoal = 34; audio ||= new (window.AudioContext || window.webkitAudioContext)(); setTool('look'); },
@@ -715,7 +715,7 @@ function loop(now) {
 	view.frame(dt, playing ? speed : 1);
 	if (playing) { drawTags(); ui -= dt; if (ui < 0) { ui = 0.25; draw(); if (performance.now() > warned && $('hint').className) { tint = 1; aim(hover); tint = ''; } } saving -= dt; if (saving < 0) { saving = 10; keep(); push(); } }
 }
-const leave = () => { keep(); push(); };
+const leave = () => { keep(); push(true); };
 document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); }); addEventListener('pagehide', leave);
 
 use(new Sim(7)); view.goal.set(32, 0, 32); view.look.set(32, 0, 32); view.dist = view.distGoal = 58; view.pitch = view.pitchGoal = 0.52;
