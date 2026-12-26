@@ -2059,6 +2059,8 @@
 "Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "A árvore de desenvolvimento pode ser aproximada e afastada com a roda do mouse, com dois dedos ou com os botões abaixo. O último botão mostra a árvore inteira",
 "Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "Os ramos estão mais bonitos: cada um tem sua cor, nome e contador, e as linhas seguem retas como em um mapa de metrô",
 "Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "A janela da árvore está maior, e o caminho até o nó escolhido fica destacado",
+"Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку": "Errou? Clique com o botão direito e a parada some da lista",
+"Вибрали не ту станцію для нового транспорту? Натисніть один раз правою кнопкою миші, і вона зникне з маршруту. На телефоні є хрестик біля кожної зупинки": "Escolheu a estação errada para um veículo novo? Clique uma vez com o botão direito e ela some da rota. No celular há um X ao lado de cada parada",
 "У дереві розвитку ціна й смужка вивчення більше не закривають назву: вони тепер на нижньому краю картки": "Na árvore de desenvolvimento, o preço e a barra de estudo não cobrem mais o nome: agora ficam na borda inferior do cartão",
 "Дерево розвитку більше не зникає, коли його сильно віддалити": "A árvore de desenvolvimento não some mais ao afastar muito"
 }

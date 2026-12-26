@@ -286,6 +286,8 @@ const SHIP_STATE = t => ({ depot: 'чекає причалу', lost: 'немає
 const STATE = t => (t.plane !== undefined ? sim.flightState(t) : t.ship !== undefined ? SHIP_STATE(t) : t.type !== undefined ? CAR_STATE(t) : { depot: t.home ? 'стоїть у депо' : t.shed ? 'чекає виїзду з депо' : 'чекає вільної платформи', lost: 'немає шляху', load: t.full && t.wait > 3 ? 'чекає повного завантаження' : 'вантажиться' }[t.state] || (t.stuck > 1 ? `чекає на сигнал${sim.train(t.block) ? `, попереду ${sim.train(t.block).name}` : ''}` : t.home ? 'їде в депо' : `їде${t.rev ? ' задки' : ''}: ${sim.station(t.stops[t.next])?.name || ''}`));
 const CAR_STATE = t => (t.state === 'lost' ? 'немає дороги' : t.state === 'depot' ? (t.home ? 'стоїть у депо' : 'виїжджає з депо') : t.state === 'load' ? (t.full && t.wait > 3 ? 'чекає повного завантаження' : 'на зупинці') : t.stuck > 1 ? 'чекає в заторі' : t.home ? 'їде в депо' : `їде: ${sim.stop(t.stops[t.next])?.name || ''}`);
 const steps = (n, of) => `<div class="steps">${Array.from({ length: of }, (_, i) => `<i class="${i < n ? 'f' : ''}"></i>`).join('')}</div>`;
+/** Зупинки нового маршруту: кожну можна прибрати хрестиком або правою кнопкою миші. */
+const chosen = list => (list.length ? `<div class="halts5">${list.map((s, i) => `<div class="row" data-cut="${i}"><span class="dot">${i + 1}</span><span class="grow">${s.name}</span>${btn('cut ' + i, '×').replace('<button', '<button title="Прибрати" aria-label="Прибрати"')}</div>`).join('')}</div>${matchMedia('(hover:hover)').matches ? '<p class="muted">Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку.</p>' : ''}` : '');
 const route = list => `<div>${list.map((s, i) => `<div class="row" style="padding:3px 0"><span class="dot">${i + 1}</span>${s?.name || ''}</div>`).join('')}</div>`;
 const tint5 = t => `style="box-shadow:inset 6px 0 0 ${esc(sim.route(t.route)?.color || '#fff')}"`;
 /** Кружечок кольору власника у спільній грі. */
@@ -446,7 +448,7 @@ const PAGES = {
 	},
 	sail: () => {
 		const list = stops.map(i => sim.stop(i)).filter(Boolean), why = list.length > 1 ? sim.shipStart(stops) : '', f = list.length > 1 && !why ? sim.forecast(stops) : [], k = SHIPS[shipType];
-		return head('Новий корабель') + (list.length ? route(list) : '')
+		return head('Новий корабель') + chosen(list)
 			+ (list.length < 2 ? `<p>${sim.halts.filter(q => q.port).length < 2 ? 'Спершу поставте два порти на берегах: біля виробництва й біля того, кому везти.' : `Натисніть на ${list.length ? 'наступний' : 'перший'} порт на карті.`}</p>` : why ? `<p class="poor">${why}.</p>` : f.length ? `<div><p class="muted">Возитиме:</p>${flow(f)}</div>` : '<p class="poor">Між цими портами нема чого возити: перевірте, хто що приймає.</p>')
 			+ `<div style="display:grid;gap:7px">${ranked(SHIPS).map(([l, i]) => model3('ship', i, l, i === shipType, sim.shipUnlocked(i), `${Math.round(l.speed * 40)} км/год, вантажу:&nbsp;${l.max * WAGON_CAP}${gasFact(l)}`, f)).join('')}</div>`
 			+ lack(k.price, f.length) + `<div class="wrap foot">${btn('embark', `Пустити за ${fmt(k.price)}`, 'main', list.length < 2 || !!why || !f.length || sim.money < k.price)}${list.length ? btn('reset', 'Очистити') : ''}</div>`;
@@ -459,7 +461,7 @@ const PAGES = {
 	},
 	fly: () => {
 		const list = stops.map(i => sim.stop(i)).filter(Boolean), why = list.length > 1 ? sim.planeStart(stops) : '', k = PLANES[planeType], f = list.length > 1 && !why ? sim.forecast(stops, { plane: planeType }) : [];
-		return head('Новий літак') + (list.length ? route(list) : '')
+		return head('Новий літак') + chosen(list)
 			+ (list.length < 2 ? `<p>${sim.halts.filter(q => q.air).length < 2 ? 'Спершу поставте два аеропорти: біля двох міст для пасажирів або біля заводу й того, кому везти товар.' : `Натисніть на ${list.length ? 'наступний' : 'перший'} аеропорт на карті.`}</p>` : why ? `<p class="poor">${why}.</p>` : f.length ? `<div><p class="muted">Возитиме:</p>${flow(f)}</div>` : `<p class="poor">${k.pax ? 'Пасажирський літак возить людей між двома містами, а тут їх немає.' : 'Вантажний літак возить лише хліб, дошки, сталь та іграшки, а тут їх нікому везти.'}</p>`)
 			+ `<div class="seg two">${btn('class pax', 'Пасажирські', k.pax ? 'on' : '')}${btn('class cargo', 'Вантажні', k.pax ? '' : 'on')}</div>`
 			+ `<div style="display:grid;gap:7px">${ranked(PLANES).map(([l, i]) => (l.pax === k.pax ? model3('plane', i, l, i === planeType, sim.planeUnlocked(i), `${Math.round(l.speed * 40)} км/год, ${l.pax ? 'місць' : 'вантажу'}:&nbsp;${l.max * WAGON_CAP}${gasFact(l)}`, f) : '')).join('')}</div>`
@@ -478,7 +480,7 @@ const PAGES = {
 	},
 	hire: () => {
 		const list = stops.map(i => sim.stop(i)).filter(Boolean), start = list.length > 1 ? sim.carStart(stops, carType) : null, ready = start && typeof start !== 'string', k = CARS[carType], f = ready ? sim.forecast(stops, { type: carType }) : [];
-		return head('Нова машина') + (list.length ? route(list) : '')
+		return head('Нова машина') + chosen(list)
 			+ (list.length < 2 ? `<p>${sim.halts.filter(onRoad).length < 2 ? 'Спершу поставте дві зупинки для автобуса або дві вантажні станції для вантажівки, з\'єднайте їх дорогою та збудуйте депо.' : `Натисніть на ${list.length ? 'наступну' : 'першу'} зупинку на карті.`}</p>` : !ready ? `<p class="poor">${start}.</p>` : f.length ? `<div><p class="muted">Возитиме:</p>${flow(f)}</div><p class="muted">Виїде з: ${start.name}</p>` : `<p class="poor">${k.bus ? 'Автобус возить лише пасажирів між двома містами.' : 'Для вантажівки тут нема вантажу. Пасажирів возить автобус.'}</p>`)
 			+ `<div class="seg two">${btn('sort bus', 'Автобуси', k.bus ? 'on' : '')}${btn('sort truck', 'Вантажівки', k.bus ? '' : 'on')}</div><p class="muted">${k.bus ? 'Возять людей між звичайними зупинками в містах.' : 'Возять вантажі між вантажними станціями.'}</p>`
 			+ `<div style="display:grid;gap:7px">${ranked(CARS).map(([l, i]) => (l.bus === k.bus ? model3('car', i, l, i === carType, sim.carUnlocked(i), `${Math.round(l.speed * 40)} км/год, місць:&nbsp;${l.cap}${gasFact(l)}`, f) : '')).join('')}</div>`
@@ -511,7 +513,7 @@ const PAGES = {
 	},
 	buy: () => {
 		const list = stops.map(i => sim.station(i)).filter(Boolean), start = list.length > 1 ? sim.trainStart(stops, model) : '', path = list.length > 1 && typeof start !== 'string', f = path ? sim.forecast(stops) : [], fits = list.length ? sim.fit(stops) : 99, top = Math.min(LOCOS[model].max, fits); wagons = Math.min(wagons, top); const price = sim.trainPrice(model, wagons);
-		return head('Новий потяг') + (list.length ? `<div>${list.map((s, i) => `<div class="row" style="padding:3px 0"><span class="dot">${i + 1}</span>${s.name}</div>`).join('')}</div>` : '')
+		return head('Новий потяг') + chosen(list)
 			+ (list.length < 2 ? `<p>${sim.stations.length < 2 ? 'Спершу збудуйте дві станції та з\'єднайте їх колією.' : `Натисніть на ${list.length ? 'наступну' : 'першу'} станцію на карті.`}</p>` : !path ? `<p class="poor">${start}.</p>${/^(Потрібне депо|У депо)/.test(start) ? btn('tool shed', 'Поставити депо') : /розвернутися/.test(start) ? btn('open rules', 'Правила залізниці') : /дрот/.test(start) ? lifts(true, stops, 's', 2) : ''}` : f.length ? `<div><p class="muted">Возитиме:</p>${flow(f)}</div>${start ? `<p class="muted">Виїде з: ${start.name}</p>` : ''}` : '<p class="poor">Між цими станціями нема чого возити: перевірте, хто що приймає.</p>')
 			+ `<div style="display:grid;gap:7px">${engines5()}${ranked(LOCOS).filter(([l]) => l.line === LOCOS[model].line).map(([l, i]) => model3('loco', i, l, i === model, sim.unlocked(i), `${Math.round(l.speed * 40)} км/год, до&nbsp;${l.max}&nbsp;вагонів${l.wire ? ', потрібні дроти' : ''}${gasFact(l)}`, f)).join('')}</div>`
 			+ `<div style="display:grid;gap:6px"><div class="row"><span class="grow">Вагонів: <b>${wagons}</b> із ${top}</span>${btn('less', '−', '', wagons < 2)}${btn('more', '+', '', wagons >= top)}${btn('most', 'Найбільше', '', wagons >= top)}</div>${steps(wagons, top)}${list.length > 1 ? `<p class="muted">${fits < LOCOS[model].max ? `Найкоротша станція маршруту вміщає вагонів: ${fits}. Щоб причепити більше, збудуйте там довшу колію.` : 'Потяг цілком стане біля кожної платформи.'}</p>` : ''}</div>`
@@ -733,7 +735,7 @@ const ACT = {
 	route: i => { page = ['route', +i]; view.follow = null; picking = 0; }, paint: i => run('paint', [page[1], ROUTE_COLORS[i]]), forget: i => { run('forget', [+i]); page = ['routes']; },
 	dup: i => run('dup', [+i], t => { if (t) { SFX.horn(); news(`${t.name}: той самий маршрут`); } }),
 	launch: i => { const r = sim.route(+i); setTool(KIND[r.kind]); stops = [...r.stops]; hover = -2; aim(-1); },
-	from: i => { setTool(stopKind(sim.stop(+i))); stops = [+i]; hover = -2; aim(-1); }, reset: () => { stops = []; hover = -2; aim(-1); }, engine: k => { const l = ranked(LOCOS).filter(([q]) => q.line === k), open = l.filter(([q]) => sim.opened(q)); model = (open.length ? open.at(-1) : l[0])[1]; wagons = Math.min(wagons, LOCOS[model].max); }, model: i => { model = +i; wagons = Math.min(wagons, LOCOS[model].max); }, less: () => { wagons--; }, more: () => { wagons++; }, most: () => { wagons = 99; },
+	from: i => { setTool(stopKind(sim.stop(+i))); stops = [+i]; hover = -2; aim(-1); }, reset: () => { stops = []; hover = -2; aim(-1); }, cut: i => cutStop(+i), engine: k => { const l = ranked(LOCOS).filter(([q]) => q.line === k), open = l.filter(([q]) => sim.opened(q)); model = (open.length ? open.at(-1) : l[0])[1]; wagons = Math.min(wagons, LOCOS[model].max); }, model: i => { model = +i; wagons = Math.min(wagons, LOCOS[model].max); }, less: () => { wagons--; }, more: () => { wagons++; }, most: () => { wagons = 99; },
 	buy: () => run('train', [model, Math.min(wagons, LOCOS[model].max, sim.fit(stops)), stops], t => launched(t, 13)),
 	cab: i => { view.follow = +i; view.cab = true; }, follow: i => { view.follow = view.follow === +i ? null : +i; }, outside: () => { view.cab = false; view.distGoal = 13; }, horn: SFX.horn,
 	full: i => run('full', [+i]), wagon: i => run('wagon', [+i]), unhook: i => run('unhook', [+i]), sell: i => { if (sure !== 'sell' + i) { sure = 'sell' + i; return true; } const k = sim.kindOf(sim.mover(+i)); run('sell', [+i], ok => { if (ok && page?.[1] === +i) page = [k + 's']; }); },
@@ -821,6 +823,13 @@ let picking = 0; /** Маршрут, до якого саме додають з�
 function restop(i, change) { const r = sim.route(i), l = r && change([...r.stops]); if (!l) { warn('Однакові зупинки не можуть іти поспіль'); return; } run('restop', [i, l], ok => { if (ok) { SFX.build(); news(`${ok.name}: зупинки змінено`); hover = -2; aim(-1); } }); }
 /** Натиснули на зупинку st, коли додають зупинку до маршруту. */
 function picked(st) { const r = picking && page?.[0] === 'route' && page[1] === picking && sim.route(picking); if (!r || !st || r.stops.includes(st) || !sim.suits(r.kind, sim.stop(st))) return false; ACT.addstop(`${r.id}:${st}`); return true; }
+/** Прибирає з нового маршруту зупинку за номером у списку. */
+function cutStop(n) {
+	if (!(n in stops)) return; const l = stops.filter((_, k) => k !== n).filter((q, k, a) => q !== a[k - 1]); if (l.length > 1 && l[0] === l.at(-1)) l.pop(); // однакові сусіди після вилучення зливаються
+	stops = l; SFX.undo(); hover = -2; aim(-1);
+}
+/** Права кнопка, коли складають маршрут: зникає зупинка st, а якщо її у списку немає, то остання. */
+function cutBy(st) { if (!BUY[tool] || !stops.length) return false; const n = st ? stops.lastIndexOf(st) : -1; cutStop(n < 0 ? stops.length - 1 : n); return true; }
 function pickStop(i) {
 	if (stops[stops.length - 1] === i) return; if (stops.length > 1 && stops[0] === i) return;
 	if (stops.length >= 6) { warn('У маршруті може бути до шести зупинок'); return; }
@@ -993,6 +1002,10 @@ function layRail(c) {
 const el = $('view'), fingers = new Map(), keys = new Set(); let mouse = null, drag = null, pinch = null, righted = 0;
 const at = e => view.pick(e.offsetX, e.offsetY), drawing = () => tool === 'rail' || tool === 'road' || tool === 'line' || tool === 'street', dozing = () => tool === 'clear' || SOIL.includes(tool);
 el.addEventListener('contextmenu', e => e.preventDefault());
+document.addEventListener('contextmenu', e => { // те саме на назві зупинки на острові або в списку збоку
+	const t = playing && e.target.closest?.('#labels .stop, [data-cut]'); if (!t) return; e.preventDefault(); if (!BUY[tool]) return;
+	if (t.dataset.cut) cutStop(+t.dataset.cut); else cutBy(+t.dataset.act.split(' ')[1]); draw();
+});
 el.addEventListener('pointerdown', e => {
 	el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); gesture++; el.focus({ preventScroll: true }); if (!playing) return;
 	if (fingers.size === 2) { drag = null; stroke = null; anchor = -1; view.mark([]); view.ghost(null); hover = -2; const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
@@ -1020,7 +1033,8 @@ el.addEventListener('pointermove', e => {
 const release = e => {
 	fingers.delete(e.pointerId); if (fingers.size < 2) pinch = null; if (!drag || !playing) return;
 	const d = drag; drag = null; stroke = null;
-	if (d.b === 2 && !d.moved && e.type !== 'pointercancel') { // двічі правою кнопкою: кінець будівництва
+	if (d.b === 2 && !d.moved && e.type !== 'pointercancel' && cutBy(d.c >= 0 && (sim.stationAt[d.c] || sim.haltAt[d.c]))) { righted = 0; draw(); }
+	else if (d.b === 2 && !d.moved && e.type !== 'pointercancel') { // двічі правою кнопкою: кінець будівництва
 		const now = performance.now(), twice = now - righted < 450; righted = twice ? 0 : now;
 		if (twice && (tool !== 'look' || group)) { ACT.tool('look'); draw(); }
 	} else if (d.b !== 0 || d.moved) righted = 0;
