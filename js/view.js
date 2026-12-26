@@ -17,7 +17,7 @@ export class View {
 		const r = this.gl = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 		r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFSoftShadowMap;
 		this.scene = new THREE.Scene(); this.scene.background = new THREE.Color(SKY); this.scene.fog = new THREE.Fog(SKY, 60, 150);
-		this.cam = new THREE.PerspectiveCamera(38, 1, 0.05, 260);
+		this.cam = new THREE.PerspectiveCamera(38, 1, 0.05, 700);
 		this.hemi = new THREE.HemisphereLight('#e8f6ff', '#b7d38a', 1.55); this.scene.add(this.hemi);
 		this.mood = { season: true, weather: true }; this.wet = 0; this.wetKind = 'rain'; this.precipitation();
 		const sun = this.sun = new THREE.DirectionalLight('#fff0d0', 2.5);
@@ -167,8 +167,8 @@ export class View {
 		});
 		// кольори в шейдері задано як екранні, тому переводимо їх у лінійні
 		m.fragmentShader = m.fragmentShader.replace('gl_FragColor = vec4(mix(c, sky,', 'c = pow(c, vec3(2.2)); gl_FragColor = vec4(mix(c, sky,');
-		const w = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-HALF), m); w.position.set(N / 2, 0, N / 2); this.world.add(w);
-		const bed = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed); this.sheets = [w, bed];
+		const w = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-HALF), m); w.position.set(N / 2, 0, N / 2); this.world.add(w);
+		const bed = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed); this.sheets = [w, bed];
 	}
 	/** Багато однакових моделей одним викликом, разом із контуром. */
 	many(geo, list, outline = 0.012, shadow = true, look = roof) {
@@ -233,8 +233,8 @@ export class View {
 			const own = s.flats[c], geo = i === 0 ? this.hallGeo : own ? (own > 1 ? tower : flat)(c) : s.level >= 5 && i < 7 ? tower(c) : s.level >= 4 && i < 4 ? tower(c) : s.level >= 3 && i < (s.level - 1) * 4 ? flat(c) : low(c); geo.keep = true;
 			const outline = geo.outline ||= shell(geo, 0.016); outline.keep = true;
 			const m = new THREE.Mesh(geo, s.burnt?.[c] ? this.sooty ||= (() => { const q = toon.clone(); q.color.set('#6d625c'); return q; })() : roof); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(outline, ink));
-			const dx = s.x - cx(c), dz = s.z - cz(c);
-			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + s.level * 0.03); g.add(m);
+			const dx = s.x - cx(c), dz = s.z - cz(c), door = s.form ? [0, 1, 2, 3].filter(d => { const e = this.sim.next(c, d); return e >= 0 && this.sim.road[e]; }).sort((a, b) => DX[b] * dx + DZ[b] * dz - DX[a] * dx - DZ[a] * dz)[0] : undefined; // двері дивляться на вулицю
+			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = door !== undefined ? Math.atan2(DX[door], DZ[door]) : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + s.level * 0.03); g.add(m);
 			if (old && !still && i && i === s.homes.length - 1) { m.scale.setScalar(0.01); this.pop = { m, t: 0 }; }
 		});
 		for (const q of s.civic) { const [geo] = this.model('civic:' + q.kind, () => civicHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim('civic:' + q.kind, this.hues?.[this.sim.whose(q)])); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
@@ -531,7 +531,7 @@ export class View {
 		const k = this.dist * 0.0011 * 900 / this.canvas.clientHeight, c = Math.cos(this.yawGoal), s = Math.sin(this.yawGoal), f = dy / Math.sin(this.pitch);
 		this.goal.x = clamp(this.goal.x - (dx * c + f * s) * k, 0, N); this.goal.z = clamp(this.goal.z - (f * c - dx * s) * k, 0, N); this.follow = null; this.cab = false;
 	}
-	zoom(f) { this.distGoal = clamp(this.distGoal * f, 4.5, this.big ? 88 : 75 * Math.max(1, N / 64)); }
+	zoom(f) { this.distGoal = clamp(this.distGoal * f, 4.5, this.big ? 180 : 150 * Math.max(1, N / 64)); }
 	turn(a, b = 0) { this.yawGoal += a; this.pitchGoal = clamp(this.pitchGoal + b, 0.3, 1.45); }
 	focus(x, z, d) { this.goal.set(x, 0, z); if (d) this.distGoal = d; this.follow = null; this.cab = false; }
 	size() {
@@ -554,7 +554,8 @@ export class View {
 		this.dist += (this.distGoal - this.dist) * a; this.yaw += (this.yawGoal - this.yaw) * a; this.pitch += (this.pitchGoal - this.pitch) * a;
 		const r = Math.cos(this.pitch) * this.dist, p = this.cam.position.set(this.look.x + Math.sin(this.yaw) * r, this.look.y + Math.sin(this.pitch) * this.dist, this.look.z + Math.cos(this.yaw) * r);
 		p.y = Math.max(p.y, this.sim.ground(p.x, p.z) + 0.6); this.cam.lookAt(this.look);
-		this.shade(clamp(this.dist * 0.85, 7, 46));
+		if (!this.big) { const k = Math.max(N / 64, this.dist / 62), f = this.scene.fog; if (f.far !== 150 * k) { f.near = 60 * k; f.far = 150 * k; this.sea.uniforms.fog.value.set(f.near, f.far); } } // здалеку серпанок відступає, щоб острів було видно весь
+		this.shade(clamp(this.dist * 0.85, 7, this.dist > 90 ? 74 : 46));
 	}
 	shade(r) { // тінь лише там, куди дивиться камера
 		const c = this.sun.shadow.camera, step = r / 32, x = Math.round(this.look.x / step) * step, z = Math.round(this.look.z / step) * step;
@@ -570,7 +571,7 @@ export class View {
 		for (let i = 0; i < 900; i++) {
 			const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, inside = x > -0.5 && z > -0.5 && x < N - 0.5 && z < N - 0.5, h = inside ? Math.max(0, this.sim.ground(x, z)) : 0;
 			if (y <= h) return inside ? [x, z] : null;
-			t += Math.max(0.04, Math.min(1.5, (y - (y > 6 ? 5 : h)) * 0.5)); if (t > 250) break;
+			t += Math.max(0.04, Math.min(1.5, (y - (y > 6 ? 5 : h)) * 0.5)); if (t > 600) break;
 		}
 		return null;
 	}

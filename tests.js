@@ -1,5 +1,6 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
 import { Sim, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
+import { ALL_NAMES } from './js/names.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
 /** Найближче місце станції біля об'єкта site, якомога ближче до target. */
@@ -615,4 +616,31 @@ export async function wide(Room, size = '1000') {
 	const mine = b.sim.sites.find(q => q.kind === 'coalmine'), p = spot(b.sim, mine, b.sim.sites.find(q => q.kind === 'power')); let got = 0; b.send('station', [p[0], p[1], 3, 0], r => { got = r ? 1 : -1; }); await until(() => got && a.sim.stations.length === 1, 20000); ok(`wide ${size}: a station for both`, got === 1 && a.sim.stations.length === 1);
 	const same = async n => { a.send('speed', [0]); const still = await until(() => a.sim.team.speed === 0 && b.sim.team.speed === 0 && a.tick === b.tick && a.done === b.done, 30000); ok(n, still && a.sim.save() === b.sim.save()); a.send('speed', [1]); await nap(500); };
 	await nap(4000); await same(`wide ${size}: equal islands`); ok(`wide ${size}: own purses, one age`, b.sim.team.own && a.sim.era.n === 0); ok(`wide ${size}: nobody drifted`, !a.drift && !b.drift); for (const r of [a, b]) { clearInterval(r.clock); await r.leave(); } return out;
+}
+/** Міста з різними вулицями, справжні назви, творчий режим. */
+export function towns() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), base = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, streets = t => t.cells.filter(c => current.road[c]); let current;
+	const whole = t => { const all = streets(t), seen = new Set([all[0]]), list = [all[0]]; while (list.length) { const c = list.pop(); for (let d = 0; d < 4; d++) if (current.road[c] >> d & 1) { const n = current.next(c, d); if (current.siteAt[n] === t.id && !seen.has(n)) { seen.add(n); list.push(n); } } } return all.length > 1 && seen.size === all.length; };
+	const shape = t => streets(t).map(c => (cx(c) - t.x) + '.' + (cz(c) - t.z)).sort().join(' ');
+	ok('names: real and not repeated', new Set(ALL_NAMES()).size === ALL_NAMES().length && ALL_NAMES().length > 2500);
+	for (const [size, seed] of [['m', 5], ['m', 21], ['100', 9], ['250', 4], ['1000', 3]]) {
+		const s = current = new Sim(seed, { ...base, size }), list = s.sites.filter(q => q.kind === 'town'), n = list.length;
+		ok(`towns ${size}/${seed}: ${n} different names`, new Set(list.map(t => t.name)).size === n); ok(`towns ${size}/${seed}: streets join`, list.slice(0, 60).every(whole)); ok(`towns ${size}/${seed}: neighbours differ`, new Set(list.slice(0, 12).map(shape)).size >= Math.min(12, n) * 0.6);
+		const twin = Sim.load(s.save()); ok(`towns ${size}/${seed}: save opens the same`, twin.save() === s.save() && twin.sites.every((t, i) => t.name === s.sites[i].name));
+	}
+	const s = current = new Sim(8, { ...base, size: '100', mode: 'y' }); ok('creative: all ages open and free', s.free && s.unlocked(4) && s.unlocked(2) && s.money > 1e8); const list = s.sites.filter(q => q.kind === 'town'), money = s.money;
+	for (const t of list) for (let i = 0; i < 6; i++) s.act(0, 'boom', [t.id]); ok('creative: towns grow at once', list.filter(t => t.level >= 4).length >= list.length / 2); ok('creative: grown streets join', list.every(whole)); const had = s.money; ok('creative: nothing is paid', had >= money && !!s.act(0, 'airport', [bestAir(s), 0]) && s.money === had);
+	for (let i = 0; i < 400; i++) s.step(0.05); const twin = Sim.load(s.save()); ok('creative: save opens the same', twin.free && twin.save() === s.save()); for (let i = 0; i < 400; i++) { s.step(0.05); twin.step(0.05); } ok('creative: goes on the same', twin.save() === s.save());
+	const plain = new Sim(8, { ...base, size: '100' }); ok('standard: no gifts', !plain.free && plain.money === 4000 && !plain.act(0, 'boom', [list[0].id])); return out;
+}
+const bestAir = s => { for (let z = 4; z < N - 8; z++) for (let x = 4; x < N - 8; x++) if (!s.planAirport(id(x, z), 0).why) return id(x, z); return -1; };
+/** Словники: усі мови мають ті самі написи й місця для чисел, переклад не лишає української. */
+export async function langs() {
+	const { LANGS, setLang, tr, missing, lang, latin } = await import('./js/lang.js'), out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), was = lang(), en = Object.keys(await (await fetch('./lang/en.json')).json()), holes = s => (s.match(/\{\d?\}/g) || []).length;
+	ok('langs: no Russian', !LANGS.some(l => l[0] === 'ru')); ok('langs: names in Latin letters', latin('Запоріжжя') === 'Zaporizhzhia' && latin('Згурівка') === 'Zghurivka' && latin('Київ') === 'Kyiv');
+	for (const [k] of LANGS) if (k !== 'uk') {
+		const d = await (await fetch(`./lang/${k}.json`)).json(), keys = Object.keys(d); ok(`langs ${k}: ${keys.length} words`, keys.length === en.length && en.every(q => d[q])); ok(`langs ${k}: places for numbers`, keys.every(q => holes(q) === holes(d[q])));
+		await setLang(k); missing.clear(); const left = en.filter(q => /[а-яіїєґ]/i.test(tr(q.replaceAll('{}', '5')))); ok(`langs ${k}: nothing left in Ukrainian ${left.slice(0, 3).join(' | ')}`, !left.length);
+	}
+	await setLang(was); return out;
 }

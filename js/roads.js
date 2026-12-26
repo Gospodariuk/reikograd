@@ -151,8 +151,9 @@ export const roadMethods = {
 		for (let d = 0; d < 4; d++) if (this.road[c] >> d & 1) { const e = this.next(c, d); this.road[e] &= ~(1 << opp(d)); cells.push(e); }
 		this.road[c] = this.roadKind[c] = 0; this.touchRoad(cells); return true;
 	},
-	/** Вулиці міста: хрест, який довшає з рівнем. Повертає змінені клітинки. */
+	/** Вулиці міста: хрест, який довшає з рівнем, а з версії 4.1 план із towns.js. Повертає змінені клітинки. */
 	streets(s) {
+		if (s.form) return this.growStreets(s);
 		const r = s.level >= 5 ? 4 : s.level >= 3 ? 3 : 2, out = [], kind = s.level >= 4 ? 2 : 1, pave = c => { if (!this.road[c]) this.roadKind[c] = kind; else if (this.roadKind[c] < kind) { this.roadKind[c] = kind; out.push(c); } }; // бруківка, а з четвертого рівня асфальт
 		for (let d = 0; d < 4; d++) {
 			let a = id(s.x, s.z);

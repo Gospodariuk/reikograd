@@ -64,7 +64,7 @@ export const ageMethods = {
 	award(sum) { const t = this.team; if (!t?.own) { this.earn(sum, 'prize'); return; } t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(sum, 'prize'); } }); this.unseat(); },
 	/** Двічі на секунду перевіряє цілі епохи; коли виконано досить, відкриває наступну. */
 	stepEra(dt) {
-		const e = this.era; if (Math.floor(this.time * 2) === Math.floor((this.time - dt) * 2)) return; const now = ERAS[e.n];
+		const e = this.era; if (this.free || Math.floor(this.time * 2) === Math.floor((this.time - dt) * 2)) return; const now = ERAS[e.n];
 		now.goals.forEach((g, i) => { if (e.done.includes(i)) return; const [a, b] = this.tally(g); if (a >= b) { e.done.push(i); this.award(g.prize); this.listen('goal', g); } });
 		if (e.done.length >= now.need && e.n + 1 < ERAS.length) { e.n++; e.done = []; this.award(1500 * e.n); this.current.dirty = true; this.listen('era', e.n); }
 	},

@@ -6,11 +6,13 @@ import { POLE } from './grid.js';
 import { View } from './view.js';
 import { picture } from './pictures.js';
 import { makeTogether } from './together.js';
+import { LANGS, flag, guess, lang, setLang, townsAre } from './lang.js';
 import { together as link } from './account.js';
 import { openStore, list as saves, save, rename, drop, push, login, logout, store, MAX_SAVES } from './store.js';
 
 /** Історія версій: перша в списку поточна. */
 const VERSIONS = [
+	['4.1', ['У кожного міста свій план вулиць: дванадцять різних розкладок, які ростуть по-своєму', 'Міста мають назви справжніх міст і сіл України, і на одному острові вони не повторюються', 'Камера піднімається вдвічі вище: видно весь острів або цілий край', 'Новий острів можна створити у творчому режимі: усе відкрито, будівництво безкоштовне, міста ростуть однією кнопкою', 'Дванадцять мов: натисніть на прапорець угорі праворуч на головному екрані. У спільній грі кожен може грати своєю мовою']],
 	['4.0', ['Три епохи: пара, нафта й сталь, електрика. У кожній вісім цілей із перевезення та будівництва, шість із них відкривають наступну', 'З новою епохою відкриваються новий транспорт, колії, дороги, заводи й рецепти. Кнопка «Усі цілі» показує, що вже зроблено і що буде далі', 'Вісім нових заводів і вантажів: нафта й пальне, меблі, мідь і кабель, боксити й алюміній, техніка', 'Електрика: проведіть опори з дротами від електростанції до міст і заводів. Міста платять за струм і ростуть охочіше, заводи працюють швидше', 'Нові потяги: важкий тепловоз «Мамут» і швидкісний електровоз «Блискавка»', 'Острови до 5000 на 5000 клітинок і мапа всього острова: натисніть на неї, щоб туди перелетіти', 'У спільній грі епохи одні на всіх: цілі наближає кожен, а нагороду отримують усі. Старі острови грають за старими правилами']],
 	['3.1', ['Спільна гра: курсори інших гравців рухаються плавно й показують точне місце', 'Споруди, транспорт, колії та дороги обведено кольором того, хто їх збудував. Вимкнути можна в налаштуваннях', 'У кожного гравця свої маршрути, у списку вони розділені за гравцями', 'Чуже випадково не знести: бульдозер його оминає, а на натискання просить підтвердження']],
 	['3.0', ['Спільна гра: до чотирьох гравців на одному острові. Створіть острів, надішліть друзям код, і всі бачать будівництво одразу', 'Друзі: додавайте за ніком, поштою або кодом гравця й кличте на острів одним натисканням', 'Лідер вирішує, як грати: спільна каса чи своя в кожного, хто може зносити чуже, хто керує швидкістю', 'Кожен гравець має свою статистику, і її видно всім', 'Коли каси окремі, гравцям можна надсилати монети', 'Спільний острів зберігається сам, і до нього можна повернутися будь-коли', 'Свій острів зі збережень теж можна відкрити друзям']],
@@ -136,7 +138,7 @@ const SFX = {
 
 // --- Стан ---------------------------------------------------------------------------
 const view = new View($('view'));
-let slot = null, group = null, rev = 0, drawnRoutes = '', brush = 3, stroke = null, doom = -1, scene = 'main', trouble = '', setup = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'norm', seed: 7, name: '', rules: 'real', spin: 'n', back: 'y', shed: 'y', coop: false, team: { own: 'n', touch: 'all', time: 'all', gift: 'y', free: 'y' } }, sigLook = 'mast', platform = 4, trackKind = 0, paveKind = 0, homeSize = 0, entering = false;
+let slot = null, group = null, rev = 0, drawnRoutes = '', brush = 3, stroke = null, doom = -1, scene = 'main', trouble = '', setup = { mode: 'n', size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'norm', seed: 7, name: '', rules: 'real', spin: 'n', back: 'y', shed: 'y', coop: false, team: { own: 'n', touch: 'all', time: 'all', gift: 'y', free: 'y' } }, sigLook = 'mast', platform = 4, trackKind = 0, paveKind = 0, homeSize = 0, entering = false;
 let sim, playing = false, speed = 1, tool = 'look', page = null, stops = [], model = 0, wagons = 3, axis = 1, dir = 2, carType = 0, shipType = 0, planeType = 0, stopsFor = 'train', anchor = -1, hover = -1, plan = null, tint = '', sure = '';
 const prefs = (() => { try { return JSON.parse(localStorage.getItem('reikograd-prefs')) || {}; } catch { return {}; } })();
 const keepPrefs = () => { try { localStorage.setItem('reikograd-prefs', JSON.stringify(prefs)); } catch { /* без сховища граємо далі */ } };
@@ -150,7 +152,7 @@ function run(name, args, then) {
 }
 /** Показує острів sim. same: це той самий острів, лише перечитаний, тому екран не чіпаємо. */
 function use(s, same = false) {
-	const seen = same && [view.follow, view.cab]; sim = s; if (!same) { trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
+	const seen = same && [view.follow, view.cab]; sim = s; townsAre(s.sites.filter(q => q.kind === 'town').map(q => q.name)); if (!same) { trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
 	if (same) [view.follow, view.cab] = seen; else { troubles = []; known = null; page = null; stops = []; anchor = -1; const a = s.sites[0], b = s.sites[1]; view.focus((a.x + b.x) / 2 + 1, (a.z + b.z) / 2 + 1, 30); }
 	s.listen = (e, d) => {
 		if (/^(hint|poor|note)$/.test(e) && s.team && (s.by >= 0 ? s.by !== s.me : s.team.own && s.now !== s.me)) return; // чужі підказки
@@ -310,7 +312,7 @@ function current(s) {
 }
 const PAGES = {
 	era: () => {
-		const e = sim.era; if (!e) return null; const E = ERAS[e.n], next = ERAS[e.n + 1];
+		const e = sim.era; if (!e) return null; if (sim.free) return head('Творчий режим', 'Усе відкрито') + '<p>Транспорт, заводи, колії й дороги всіх епох уже працюють, а будівництво нічого не коштує. Цілей тут немає: пробуйте що завгодно.</p><p class="muted">На картці міста є кнопка, яка одразу додає йому осель.</p>'; const E = ERAS[e.n], next = ERAS[e.n + 1];
 		return head(E.name, `Епоха ${e.n + 1} із ${ERAS.length}`) + `<p>${E.text}</p><div><b>Виконано цілей: ${e.done.length} із ${E.goals.length}</b><div class="bar"><i style="width:${Math.min(100, 100 * e.done.length / E.need)}%;background:${E.color}"></i></div><p class="muted">${next ? `Коли буде ${E.need}, почнеться ${next.name.toLowerCase()}.` : 'Це остання епоха. Нові з\'являться з оновленнями.'}</p></div>`
 			+ E.goals.map((g, i) => task(g, i, true)).join('') + (e.n ? `<h2>Відкрито тепер</h2>${novelty(e.n)}` : '') + (next ? `<div class="next" style="display:grid;gap:10px"><h2>Далі: ${next.name}</h2>${novelty(e.n + 1)}</div>` : '');
 	},
@@ -365,6 +367,7 @@ const PAGES = {
 			+ lack(k.price, f.length) + `<div class="wrap foot">${btn('takeoff', `Пустити за ${fmt(k.price)}`, 'main', list.length < 2 || !!why || !f.length || !sim.planeUnlocked(planeType) || sim.money < k.price)}${list.length ? btn('reset', 'Очистити') : ''}</div>`;
 	},
 	version: () => head(`Версія ${VERSION}`, 'Що нового') + changes(),
+	lang: () => head('Мова') + langs() + btn('open menu', 'Назад до меню'),
 	car: () => {
 		const t = sim.car(page[1]); if (!t) return null; const k = CARS[t.type], w = t.cars[0];
 		return head(t.name, `${k.kind}, заробив ${fmt(t.earned)}`) + (alert(t) || `<p>${STATE(t)}</p>`) + `<div class="row" title="${CARGO[w.cargo].name}">${ic(w.cargo)}${Math.floor(w.n)}/${k.cap}</div>` + route(t.stops.map(i => sim.stop(i))) + `<p class="muted">Приписано: ${sim.depot(t.depot)?.name || ''}</p>` + held5(t) + burnt(t, k) + twin(t)
@@ -392,12 +395,12 @@ const PAGES = {
 		const s = sim.sites[page[1]]; if (!s || s.dead) return null; const k = SITES[s.kind], near = [...sim.stations, ...sim.halts].filter(st => sim.serves(st).includes(s)), town = s.kind === 'town', next = town && TOWN_LEVELS[s.level], from = town && TOWN_LEVELS[s.level - 1].houses;
 		const rank = town ? `<div>${steps(s.level, 5)}<p class="muted" style="margin-top:7px">${next ? `Рівень ${s.level + 1}, ${next.name}: ще ${next.houses - s.houses} осель.` : 'Найвищий рівень.'} Пасажирів більше на ${(s.level - 1) * 10}%, оплата вища на ${(s.level - 1) * 5}%.</p>${next ? `<div class="bar"><i style="width:${100 * (s.houses - from) / (next.houses - from)}%"></i></div>` : ''}</div>`
 			: `<div style="display:grid;gap:6px"><p><b>Покращення</b></p>${sim.upgrades(s).map(u => { const n = s.up[u], p = UPGRADE_PRICE[n]; return `<div class="item"><div class="grow"><b>${UPGRADES[u].name}</b><span>${UPGRADES[u].text}</span>${steps(n, 3)}</div>${p ? btn('up ' + u, fmt(p), '', sim.money < p) : '<b class="good">готово</b>'}</div>`; }).join('')}</div>`;
-		const near5 = test => { const l = sim.sites.filter(q => q !== s && !q.dead && test(q)); if (!sim.vast) return l; const d = q => Math.hypot(q.x - s.x, q.z - s.z); return l.map(q => [d(q), q]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => ({ kind: '', name: `${q[1].name} (${Math.round(q[0])} кл.)` })); }; // на великому острові радимо найближчі
+		const near5 = test => { const l = sim.sites.filter(q => q !== s && !q.dead && test(q)); if (!sim.vast) return l; const d = q => Math.hypot(q.x - s.x, q.z - s.z); return l.map(q => [d(q), q]).sort((a, b) => a[0] - b[0]).slice(0, 3).map(q => ({ kind: '', name: `${q[1].name} (${Math.round(q[0])} кл)` })); }; // на великому острові радимо найближчі
 		const src = c => [...new Set(near5(q => SITES[q.kind].turn === c || c in SITES[q.kind].make).map(q => q.kind === 'town' ? 'інші міста' : q.name))].join(', ');
 		const dst = c => [...new Set(near5(q => SITES[q.kind].take.includes(c)).map(q => q.kind === 'town' ? (s.kind === 'town' ? 'інші міста' : 'міста') : q.name))].join(', ');
 		if (sim.shut(s)) return head(s.name, `Запрацює: ${ERAS[k.age].name.toLowerCase()}`) + `<p>${k.take.map(c => CARGO[c].name).join(' + ')}${k.take.length ? ' → ' : 'Даватиме: '}${CARGO[k.turn || Object.keys(k.make)[0]].name}</p><p class="muted">Виконуйте цілі, щоб дійти до цієї епохи.</p>${btn('open era', 'Цілі епохи', 'main')}`;
-		return head(s.name, town ? `${TOWN_LEVELS[s.level - 1].name}, рівень ${s.level} із 5, осель: ${s.houses}` : k.turn && s.level < 2 ? '' : k.turn || k.make && Object.keys(k.make).length ? `рівень ${s.level} із 5` : '')
-			+ (town ? rank : '') + (sim.offers(s).length ? `<div>${sim.offers(s).map(c => `<div class="item">${ic(c)}<div class="grow"><b>Віддає: ${CARGO[c].name}</b><span>Везіть сюди: ${dst(c)}</span></div><b>${Math.floor(s.stock[c] || 0)} / ${sim.capacity(s)}</b></div>`).join('')}</div>` : '')
+		return head(s.name, town ? `${TOWN_LEVELS[s.level - 1].name[0].toUpperCase() + TOWN_LEVELS[s.level - 1].name.slice(1)}, рівень ${s.level} із 5, осель: ${s.houses}` : k.turn && s.level < 2 ? '' : k.turn || k.make && Object.keys(k.make).length ? `рівень ${s.level} із 5` : '')
+			+ (town ? rank + (sim.free ? btn('boom ' + s.id, 'Додати 8 осель', 'main') : '') : '') + (sim.offers(s).length ? `<div>${sim.offers(s).map(c => `<div class="item">${ic(c)}<div class="grow"><b>Віддає: ${CARGO[c].name}</b><span>Везіть сюди: ${dst(c)}</span></div><b>${Math.floor(s.stock[c] || 0)} / ${sim.capacity(s)}</b></div>`).join('')}</div>` : '')
 			+ current(s) + (k.take.length ? `<div style="display:grid;gap:6px">${k.take.filter(c => sim.trades(c)).map(c => `<div class="item">${ic(c)}<div class="grow"><b>Приймає: ${CARGO[c].name}</b><span>Звідки: ${src(c)}</span></div>${k.turn ? `<b>${Math.floor(s.stock[c] || 0)}</b>` : ''}</div>`).join('')}</div>` : '')
 			+ (town ? services(s) : '') + (s.kind === 'town' ? '<p class="muted">Місто росте, коли ви привозите пасажирів і товари.</p>' : k.make && Object.keys(k.make).length ? '<p class="muted">Що більше вивозите, то більше виробляють.</p>' : '')
 			+ (town ? '' : rank) + (near.length ? `<p class="muted">Поруч: ${near.map(q => q.name).join('; ')}</p>` : `<p class="muted">Ні станції, ні зупинки поруч немає.</p><div class="wrap">${btn('tool station', 'Станція', 'main')}${town ? btn('tool halt', 'Зупинка') : btn('tool dock', 'Вантажна станція')}</div>`) + (town ? '' : btn('raze ' + s.id, sure === 'raze' + s.id ? 'Точно знести назавжди?' : `Знести за ${fmt(sim.planRaze(s.cells[0]).cost)}`));
@@ -438,7 +441,7 @@ function someTowns() {
 function services(s) {
 	return `<div style="display:grid;gap:6px"><p><b>Служби</b></p>${SERVICE.map(k => { const own = s.civic.filter(q => q.kind === k), near = own.length ? [] : sim.helpers(s, k); return `<div class="item">${svg(TOOL[k][1])}<div class="grow"><b>${CIVIC[k].name}</b><span>${own.length ? own.map(q => sim.civicState(q)).join('; ') : near.length ? 'допоможе сусіднє місто' : 'немає'}</span></div>${own.length ? '' : btn('tool ' + k, 'Збудувати')}</div>`; }).join('')}${s.hurt > sim.time ? '<p class="poor">Після невдалого виклику пасажирів поки на чверть менше.</p>' : ''}</div>`;
 }
-function changes() { return VERSIONS.map(([v, list], i) => `${i ? `<p class="muted">Версія ${v}</p>` : ''}<ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join(''); }
+function changes() { return (lang() === 'uk' ? VERSIONS : VERSIONS.slice(0, 1)).map(([v, list], i) => `${i ? `<p class="muted">Версія ${v}</p>` : ''}<ul>${list.map(t => `<li>${t}</li>`).join('')}</ul>`).join(''); }
 /** Маршрут транспорту й кнопка дублювання. */
 function twin(t) {
 	const r = sim.route(t.route), p = sim.copyPrice(t);
@@ -446,10 +449,13 @@ function twin(t) {
 	return keeper(sim.whose(t)) + (r ? `<button class="item" data-act="route ${r.id}"><span class="dot" style="background:${r.color};box-shadow:0 0 0 2px var(--ink)"></span><div class="grow"><b>${esc(r.name)}</b><span>маршрут: назва й колір</span></div></button>` : '') + btn('dup ' + t.id, `Дублювати за ${fmt(p)}`, '', sim.money < p) + next;
 }
 
+/** Вибір мови: прапорець на головному екрані й сторінка в меню. */
+const langs = () => `<div class="langs" data-raw>${LANGS.map(([k, n]) => btn('lang ' + k, flag(k) + `<span>${n}</span>`, lang() === k ? 'on' : '')).join('')}</div>`;
+function drawFlag(open = false) { $('lang').innerHTML = `<button data-act="langs" aria-expanded="${open}" aria-label="Мова">${flag(lang())}</button>${open ? `<div class="card">${langs()}</div>` : ''}`; }
 const CAMERA = { 0.6: 'повільна', 1: 'звичайна', 1.7: 'швидка' };
 function settings() {
 	const on = v => (v ? 'увімкнено' : 'вимкнено'), row = (act, name, v) => btn(act, `<span>${name}</span><b>${v}</b>`);
-	return row('goals', 'Цілі', on(prefs.goals !== false)) + row('sound', 'Звук', on(sound)) + row('quality', 'Графіка', view.fast ? 'швидка' : 'гарна') + row('camera', 'Камера з клавіш', CAMERA[prefs.cam || 1]) + row('names', 'Підписи на карті', on(prefs.labels !== false)) + row('owners', 'Кольори гравців', on(prefs.owners !== false)) + row('season', 'Пори року', on(view.mood.season)) + row('weather', 'Дощ і сніг', on(view.mood.weather));
+	return btn(playing ? 'open lang' : 'langs', `<span>Мова</span><b class="row" data-raw>${flag(lang())}${LANGS.find(l => l[0] === lang())[1]}</b>`) + row('goals', 'Цілі', on(prefs.goals !== false)) + row('sound', 'Звук', on(sound)) + row('quality', 'Графіка', view.fast ? 'швидка' : 'гарна') + row('camera', 'Камера з клавіш', CAMERA[prefs.cam || 1]) + row('names', 'Підписи на карті', on(prefs.labels !== false)) + row('owners', 'Кольори гравців', on(prefs.owners !== false)) + row('season', 'Пори року', on(view.mood.season)) + row('weather', 'Дощ і сніг', on(view.mood.weather));
 }
 
 // --- Головний екран ------------------------------------------------------------------------
@@ -467,6 +473,8 @@ const SIZE = [
 	['m', '64', 'Затишний острів на один вечір.'], ['100', '100', 'Більше місця для кількох ліній.'], ['250', '250', 'Простора мапа для двох-чотирьох гравців.'], ['500', '500', 'Близько п\'ятисот міст і заводів. Гарний вибір для спільної гри.'],
 	['1000', '1000', 'Дві тисячі міст і заводів. Літак тут справді потрібен.'], ['2500', '2500', 'Величезний. Будується кілька секунд, краще на комп\'ютері.'], ['5000', '5000', 'Найбільший. Будується до пів хвилини й бере близько 1 ГБ пам\'яті: лише для комп\'ютера.'],
 ], isle = z => ({ s: 'малий острів', m: 'середній острів', l: 'великий острів' }[z] || `острів ${z} на ${z}`), giant = z => +z >= 2500;
+/** Режими гри: ключ, назва, пояснення. */
+const MODES = [['n', 'Проходження', 'Починаєте з 4 000 монет. Нові потяги, заводи й дороги відкриваються з епохами, коли виконуєте цілі.'], ['y', 'Творчий', 'Усе відкрито й безкоштовно від початку. Будуйте, пробуйте й перевіряйте що завгодно, без цілей і боргів.']];
 /** Правила залізниці: назва, вибір, пояснення кожного варіанта. */
 const YES = { y: 'Можна', n: 'Не можна' };
 const RAIL = {
@@ -482,13 +490,14 @@ function rules(now, act) {
 const month = t => { const m = Math.floor(t / MONTH); return `${MONTHS[m % 12]} ${1950 + (m / 12 | 0)}`; };
 function about(e) { // короткий опис збереження
 	let i = e.info; if (!i) try { i = JSON.parse(e.text); } catch { return 'збереження пошкоджене'; }
-	const o = i.opts || {}; return `${isle(o.size || 'm')}${o.land && CHOICE.land[1][o.land] && o.land !== 'm' ? ` (${CHOICE.land[1][o.land].toLowerCase()})` : ''}, ${month(i.time || 0)}, грошей ${fmt(i.money)}, ${o.era === 'y' ? `епоха ${(i.era?.n ?? i.era ?? 0) + 1}` : `цілей ${i.goal || 0} із ${GOALS.length}`}`;
+	const o = i.opts || {}; if (o.mode === 'y') return `${isle(o.size || 'm')}, творчий режим, ${month(i.time || 0)}`; return `${isle(o.size || 'm')}${o.land && CHOICE.land[1][o.land] && o.land !== 'm' ? ` (${CHOICE.land[1][o.land].toLowerCase()})` : ''}, ${month(i.time || 0)}, грошей ${fmt(i.money)}, ${o.era === 'y' ? `епоха ${(i.era?.n ?? i.era ?? 0) + 1}` : `цілей ${i.goal || 0} із ${GOALS.length}`}`;
 }
 const back = () => btn('scene main', 'Назад');
 const INTRO = {
 	main: () => { const e = saves()[0]; return (e ? btn('load ' + e.id, `Продовжити: ${esc(e.name || 'Перший острів')}`, 'main') : '') + btn('scene new', 'Створити острів', e ? '' : 'main') + (T.can() ? btn('scene team', 'Грати з друзями', T.badge() ? 'new' : '') : '') + btn('scene saves', `Збереження: ${saves().length}`, '', !e) + btn('scene settings', 'Налаштування') + btn('scene version', `Версія ${VERSION}`, prefs.seen === VERSION ? '' : 'new') + (store.trouble ? `<p>${store.trouble}</p>` : '') + (store.user ? `<p>Ви ввійшли як ${esc(store.user.name)}</p>` + btn('logout', 'Вийти з акаунта') : store.canLogin ? btn('login', entering ? 'Відкриваємо вхід…' : 'Увійти через Google', '', entering) : ''); },
 	team: () => T.INTRO.team(), mates: () => T.INTRO.mates(),
 	new: () => `<h2>${setup.coop ? 'Новий спільний острів' : 'Створити острів'}</h2>${T.note()}<label>Назва<input id="isle" maxlength="30" placeholder="${setup.coop ? 'Спільний острів' : `Острів ${saves().length + 1}`}" value="${esc(setup.name)}"></label>` + (setup.coop ? T.coop(setup) : '')
+		+ `<div><p class="muted" style="margin-bottom:5px">Режим гри</p><div class="seg two">${MODES.map(([q, t]) => btn('pick mode:' + q, t, setup.mode === q ? 'on' : '')).join('')}</div><p class="muted" style="margin-top:7px">${MODES.find(q => q[0] === setup.mode)[2]}</p></div>`
 		+ `<div><p class="muted" style="margin-bottom:5px">Розмір острова, клітинок уздовж боку</p><div class="seg four">${SIZE.map(([q, t]) => btn('pick size:' + q, t, setup.size === q ? 'on' : '')).join('')}</div><p class="muted" style="margin-top:7px">${SIZE.find(q => q[0] === setup.size)[2]}</p></div>`
 		+ Object.entries(CHOICE).map(([k, [n, v]]) => `<div><p class="muted" style="margin-bottom:5px">${n}</p><div class="seg">${Object.entries(v).map(([q, t]) => btn(`pick ${k}:${q}`, t, setup[k] === q ? 'on' : '')).join('')}</div>${k === 'land' || k === 'fuel' ? `<p class="muted" style="margin-top:7px">${k === 'land' ? LAND[setup.land] : GAS[setup.fuel]}</p>` : ''}</div>`).join('')
 		+ `<h3>Правила залізниці</h3>${rules(setup, 'pick')}`
@@ -509,7 +518,7 @@ async function slowly(text, f) { building = text; $('intro').hidden = false; dra
 /** Будує острів за вибраними налаштуваннями. Дуже великий лише тоді, коли вже граємо (now). */
 async function preview(now = false) {
 	const { seed, name, coop, team, ...opts } = setup; stale = giant(opts.size) && !now; if (stale) return;
-	const make = () => { const s = new Sim(seed, { ...opts, era: 'y' }); s.time = MONTH * 3; use(s); frameIsland(); }; if (giant(opts.size)) await slowly('Будуємо острів…', make); else make(); // нова гра починається у квітні
+	const make = () => { const s = new Sim(seed, { ...opts, era: 'y', plan: 'y' }); s.time = MONTH * 3; use(s); frameIsland(); }; if (giant(opts.size)) await slowly('Будуємо острів…', make); else make(); // нова гра починається у квітні
 }
 let held = false, building = '', stale = false;
 function goals5() { // цілі епохи на панелі ліворуч: дві найближчі до завершення
@@ -518,11 +527,11 @@ function goals5() { // цілі епохи на панелі ліворуч: д�
 }
 function draw() {
 	const m = Math.floor(sim.time / MONTH), rate = sim.perMinute(), set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; };
-	set($('bank'), `${coin}<div><div id="money" class="num${sim.money < 0 ? ' poor' : ''}">${fmt(sim.money)}</div><div id="rate">${rate >= 0 ? '+' : ''}${fmt(rate)} за хвилину</div></div>`);
+	set($('bank'), `${coin}<div><div id="money" class="num${sim.money < 0 ? ' poor' : ''}">${sim.free ? '∞' : fmt(sim.money)}</div><div id="rate">${rate >= 0 ? '+' : ''}${fmt(rate)} за хвилину</div></div>`);
 	set($('clock'), [['0', 'Пауза'], ['1', '1×'], ['2', '2×'], ['4', '4×']].map(([v, t]) => btn('speed ' + v, t, +v === pace() ? 'on' : '')).join('') + `<span id="date">${MONTHS[m % 12]} ${1950 + (m / 12 | 0)}</span>`);
 	check(); { const b = $('alarm'), bad = troubles.filter(p => p.bad).length; b.hidden = !troubles.length; b.classList.toggle('bad', bad > 0); set(b, `${SIGN(bad > 0)}<b>${troubles.length}</b>`); }
 	const g = GOALS[sim.goal], link5 = T.status(); $('mates').hidden = !T.room; $('link').hidden = !link5; if (link5) set($('link'), link5);
-	if (sim.era) set($('goal'), goals5()); else if (g) { const [a, b] = sim.goalNow(); set($('goal'), `<small>Ціль ${sim.goal + 1} із ${GOALS.length}, нагорода ${fmt(g.prize)}</small><p><b>${g.text}</b></p>${g.show ? btn('show ' + g.show, 'Показати') : ''}${b > 1 ? `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div><small>${fmt(a)} із ${b}</small>` : ''}`); }
+	if (sim.free) set($('goal'), `<span class="badge" style="background:#17908d">Творчий режим</span><p class="muted" style="margin-top:6px">Усе відкрито й безкоштовно.</p>`); else if (sim.era) set($('goal'), goals5()); else if (g) { const [a, b] = sim.goalNow(); set($('goal'), `<small>Ціль ${sim.goal + 1} із ${GOALS.length}, нагорода ${fmt(g.prize)}</small><p><b>${g.text}</b></p>${g.show ? btn('show ' + g.show, 'Показати') : ''}${b > 1 ? `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div><small>${fmt(a)} із ${b}</small>` : ''}`); }
 	else set($('goal'), '<b>Усі цілі виконано!</b><p class="muted">Острів ваш. Розвивайте його далі.</p>');
 	const key = k => Object.keys(TOOL).indexOf(k) + 1, one = k => `<button data-act="tool ${k}" class="${tool === k ? 'on' : later(k) ? 'later' : ''}"${key(k) < 11 ? ` title="Клавіша ${key(k) % 10}"` : ''}>${svg(TOOL[k][1], '')}${TOOL[k][0]}</button>`;
 	set($('tools'), one('look') + Object.entries(GROUPS).map(([k, [n, i]]) => `<button data-act="group ${k}" class="${group === k ? 'on' : ''}" aria-expanded="${group === k}">${svg(i, '')}${n}</button>`).join(''));
@@ -531,7 +540,7 @@ function draw() {
 	const kinds = (all, act, now) => all.map((k, i) => btn(`${act} ${i}`, `${k.name}, ${k.price}`, now === i ? 'on' : '', act !== 'flat' && !sim.opened(k))).join('');
 	const more = tool === 'rail' ? kinds(RAILS, 'track', trackKind) : tool === 'road' ? kinds(ROADS, 'pave', paveKind) : tool === 'home' ? kinds(HOMES, 'flat', homeSize) : tool === 'signal' ? '<span>Тип</span>' + Object.entries(LOOKS).map(([k, v]) => btn('siglook ' + k, v.name, sigLook === k ? 'on' : '')).join('') : tool === 'station' ? '<span>Довжина</span>' + LENGTHS.map(n => btn('long ' + n, n, platform === n ? 'on' : '')).join('') + btn('rotate', 'Повернути') : '';
 	$('opts').hidden = !more; if (more) set($('opts'), more); $('side').classList.toggle('up2', !!more);
-	document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', !!page && b.dataset.act === 'open ' + ({ route: 'routes', version: 'menu', rules: 'menu', mate: 'team' }[page[0]] || page[0])); b.classList.toggle('new', b.dataset.act === 'open menu' && prefs.seen !== VERSION); });
+	document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', !!page && b.dataset.act === 'open ' + ({ route: 'routes', version: 'menu', rules: 'menu', lang: 'menu', mate: 'team' }[page[0]] || page[0])); b.classList.toggle('new', b.dataset.act === 'open menu' && prefs.seen !== VERSION); });
 	const cab = view.cab && sim.mover(view.follow); $('cabbar').hidden = !cab; $('dock').hidden = !!cab; $('goal').hidden = !!cab || prefs.goals === false;
 	const shown = !page || cab ? [] : page[0] === 'routes' ? sim.routes : page[0] === 'route' ? [sim.route(page[1])] : /^(train|car|ship|plane)$/.test(page[0]) ? [sim.route(sim.mover(page[1])?.route)] : [], live = shown.filter(Boolean), sign = rev + live.map(r => r.id + r.color).join();
 	if (sign !== drawnRoutes) { drawnRoutes = sign; view.drawRoutes(live.map(r => ({ color: r.color, lines: sim.routeLines(r) }))); }
@@ -577,6 +586,8 @@ const ACT = {
 	full: i => run('full', [+i]), wagon: i => run('wagon', [+i]), sell: i => { if (sure !== 'sell' + i) { sure = 'sell' + i; return true; } const k = sim.kindOf(sim.mover(+i)); run('sell', [+i], ok => { if (ok && page?.[1] === +i) page = [k + 's']; }); },
 	gas: k => run('fuel', [k]),
 	loan: v => run('loan', [+v]), sound: () => { sound = prefs.sound = !sound; keepPrefs(); }, quality: () => { view.quality(view.fast); prefs.high = !view.fast; keepPrefs(); },
+	boom: i => run('boom', [+i], ok => { if (ok) SFX.build(); else warn('Місту більше нікуди рости'); }),
+	langs: () => drawFlag(!$('lang').querySelector('.card')), lang: async k => { if (await setLang(k)) { prefs.lang = k; keepPrefs(); } else if (playing) warn('Не вдалося завантажити мову. Перевірте інтернет'); else trouble = 'Не вдалося завантажити мову. Перевірте інтернет'; drawFlag(); if (playing) { $('side').h = ''; draw(); } else drawIntro(); },
 	brush: () => { brush = { 1: 3, 3: 5, 5: 1 }[brush]; if (!SOIL.includes(tool)) setTool('level'); hover = -2; aim(-1); },
 	raze: i => { if (sure !== 'raze' + i) { sure = 'raze' + i; return true; } run('raze', [sim.sites[+i].cells[0]], ok => { if (ok) { SFX.build(); page = null; } }); },
 	boost: k => run('boost', [page[1], k], st => { if (st) { SFX.build(); view.burst(mid(st)); } }),
@@ -849,4 +860,5 @@ requestAnimationFrame(loop);
 await openStore();
 if (saves()[0] && !giant(saves()[0].info?.opts?.size)) try { use(Sim.load(saves()[0].text)); } catch (e) { console.warn('save is broken', e); sim.wake(); }
 frameIsland(); drawIntro();
+drawFlag(); { const k = prefs.lang || guess(); if (k !== 'uk') setLang(k).then(() => { drawFlag(); if (!playing) drawIntro(); }); }
 Object.assign(window, { game: { view, get sim() { return sim; }, setTool, get page() { return page; }, set speed(v) { speed = v; }, T } }); // для перевірок

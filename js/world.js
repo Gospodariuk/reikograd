@@ -21,7 +21,7 @@ let base = null; // останній збудований великий ост�
 
 export const worldMethods = {
 	generateWide() {
-		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern].join();
+		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern, this.varied].join();
 		if (base?.key === key) {
 			this.H = base.H.slice(); this.H0 = base.H; this.tree = base.tree.slice(); this.tree0 = base.tree; this.lane0 = base.lane; this.crater = base.crater; this.sites = JSON.parse(base.sites);
 			for (const s of this.sites) for (const c of s.cells) this.siteAt[c] = s.id; for (const [c, v] of base.lane) { this.road[c] = v & 15; this.roadKind[c] = v >> 4; } return;
@@ -55,7 +55,7 @@ export const worldMethods = {
 			for (let i = 0; i < tries; i++) {
 				const a = rnd() * 6.283, d = (lo + (hi - lo) * rnd()) * (1 + i / tries * 0.5), x = Math.round(x0 + Exact.cos(a) * d), z = Math.round(z0 + Exact.sin(a) * d); if (x < 7 || z < 7 || x > N - 8 - size || z > N - 8 - size) continue;
 				const avg = level(x, z, size, R, 0.45 + i / tries * 0.7); if (avg < 0 || !free(x, z, size, kind === 'town' ? 6 : 4)) continue;
-				count[kind] = (count[kind] || 0) + 1; const s = this.found(kind, x, z, avg, R, rnd, count[kind] - 1); if (kind === 'town') s.name = townName(count.town - 1); return s;
+				count[kind] = (count[kind] || 0) + 1; const s = this.found(kind, x, z, avg, R, rnd, count[kind] - 1); if (kind === 'town' && !this.varied) s.name = townName(count.town - 1); return s;
 			}
 			return null;
 		};

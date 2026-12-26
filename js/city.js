@@ -7,7 +7,7 @@ export const HOMES = [{ name: 'Будинок', price: 200, homes: 1 }, { name: 
 export const CIVIC = {
 	fire: { name: 'Пожежна частина', unit: 'Пожежна машина', price: 900, upkeep: 0.25 },
 	police: { name: 'Поліцейська дільниця', unit: 'Поліцейська машина', price: 800, upkeep: 0.25 },
-	hospital: { name: 'Лікарня', unit: 'Швидка', price: 1100, upkeep: 0.3 },
+	hospital: { name: 'Лікарня', unit: 'Швидка допомога', price: 1100, upkeep: 0.3 },
 };
 /** Виклики: who відповідає, limit скільки секунд чекають, work скільки триває робота на місці. */
 export const CALLS = {

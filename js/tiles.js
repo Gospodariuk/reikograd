@@ -48,7 +48,7 @@ export const tileMethods = {
 		}
 	},
 	/** Скільки клітинок довкола погляду показувати. */
-	reach() { return this.cab ? 90 : clamp(this.dist * 1.7 + 38, 60, this.fast ? 110 : 190); },
+	reach() { return this.cab ? 90 : clamp(this.dist * 1.7 + 38, 60, Math.max(this.fast ? 110 : 190, this.dist * (this.fast ? 1.25 : 1.6))); },
 	/** Щокадру: довантажує шматки поруч, прибирає далекі, збирає видимі дерева. */
 	stream() {
 		const R = this.reach(), K = this.K, x0 = Math.floor(this.look.x / CH), z0 = Math.floor(this.look.z / CH), key = `${x0},${z0},${Math.round(R / 10)}`, near = this.dist + R * 0.22, far = this.dist * 0.8 + R * 0.88;
@@ -62,7 +62,8 @@ export const tileMethods = {
 		const t0 = performance.now(); while (this.queue.length) { const [d, q] = this.queue[this.queue.length - 1]; if (!(this.fresh && d < 50) && performance.now() - t0 > 6) break; this.queue.pop(); this.loadTile(q, d < FINE ? 1 : 2); } this.fresh = false;
 		this.cam.updateMatrixWorld(); const f = this.frustum ||= new THREE.Frustum(), m = this.mat4 ||= new THREE.Matrix4(), ball = this.ball ||= new THREE.Sphere(new THREE.Vector3(), 17); f.setFromProjectionMatrix(m.multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse));
 		const seen = []; for (const q of this.live.keys()) { ball.center.set((q % K + 0.5) * CH, 0.8, ((q / K | 0) + 0.5) * CH); if (f.intersectsSphere(ball)) seen.push(q); }
-		const plain = this.dist > 66, now = `${this.groveRev}${plain}:${seen}`; // здалеку контур дерев не видно, то й не малюємо if (now === this.grovesOn) return; this.grovesOn = now; seen.sort((a, b) => away(a) - away(b)); // коли дерев забагато, пропускаємо найдальші
+		const plain = this.dist > 66, now = `${this.groveRev}${plain}:${seen}`; if (now === this.grovesOn) return; this.grovesOn = now; // здалеку контур дерев не видно, то й не малюємо
+		 seen.sort((a, b) => away(a) - away(b)); // коли дерев забагато, пропускаємо найдальші
 		this.groveMesh.forEach(([a, b], i) => { let n = 0; for (const q of seen) { const l = this.live.get(q).mats?.[i]; if (!l?.length) continue; if (n + l.length / 16 > CAPS[i]) break; a.instanceMatrix.array.set(l, n * 16); n += l.length / 16; } a.count = n; b.count = plain ? 0 : n; a.instanceMatrix.clearUpdateRanges(); if (n) a.instanceMatrix.addUpdateRange(0, n * 16); a.instanceMatrix.needsUpdate = true; });
 	},
 };

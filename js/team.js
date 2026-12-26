@@ -1,6 +1,6 @@
 // Спільна гра: гравці острова, їхні каси, власність, статистика та команди. Методи додаються до класу Sim у кінці sim.js.
 // Кожен гравець рахує весь острів у себе. Щоб острови збігалися, змінювати їх можна лише командами act(гравець, назва, дані).
-import { N, GOALS, CARS, SHIPS, PLANES, MONTH, each } from './sim.js';
+import { N, GOALS, CARS, SHIPS, PLANES, MONTH, RICH, each } from './sim.js';
 
 export const MAX_PLAYERS = 4, START_MONEY = 4000;
 export const HUES = ['#ff4238', '#2f86f0', '#ffb400', '#a24bff'];
@@ -31,6 +31,7 @@ const CMD = {
 	train(model, wagons, stops) { return this.buyTrain(model, wagons, stops); }, car(type, stops) { return this.buyCar(type, stops); }, ship(model, stops) { return this.buyShip(model, stops); }, plane(model, stops) { return this.buyPlane(model, stops); },
 	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
 	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
+	boom(i) { return this.boom(this.sites[i]); }, // лише у творчому режимі
 	// лише у спільній грі
 	speed(v) { if (SPEEDS.includes(v)) this.team.speed = v; return true; },
 	team(k, v) { return this.setTeam(k, v); }, drop(p) { return this.dropPlayer(p); }, nick(text) { this.team.players[this.by].name = String(text).trim().slice(0, 24) || 'Гравець'; return true; },
@@ -79,7 +80,7 @@ export const teamMethods = {
 	seat(p) { const t = this.team; if (!t) return; this.now = t.players[p ?? 0] ? p ?? 0 : 0; this.purse = this.purseOf(this.now); this.hand = t.players[this.now].stat; },
 	/** Повертає касу того, хто дивиться на екран. */
 	unseat() { this.by = -1; this.hand = null; if (this.team) { this.now = this.team.players[this.me] ? this.me : 0; this.purse = this.purseOf(this.now); } },
-	freshPurse() { return { money: START_MONEY, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
+	freshPurse() { return { money: this.free ? RICH : START_MONEY, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
 	upkeepBy(p) { let sum = 0; for (const t of this.fleet()) if (this.whose(t) === p) sum += this.upkeepOf(t); return sum + this.civicUpkeep(p); },
 	upkeep() { return this.team?.own ? this.upkeepBy(this.now) : this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); },
 	/** Кінець кроку: утримання, відсотки, рік і цілі для кожної каси. */

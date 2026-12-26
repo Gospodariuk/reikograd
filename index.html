@@ -92,7 +92,7 @@ label{display:grid;gap:5px;font-size:14px;color:var(--soft)}label input{color:va
 .list .item button,#intro #start.card .list .item button{width:auto;flex:none;min-height:38px;padding:6px 11px}.list>b{display:block}
 #side{position:fixed;right:14px;top:76px;width:330px;max-height:calc(100% - 92px);overflow-y:auto;padding:16px;display:grid;gap:12px;overscroll-behavior:contain}
 #side header{display:flex;justify-content:space-between;align-items:start;gap:10px}
-#side header button{min-width:40px;padding:6px 10px}
+#side header button{flex:none;min-width:40px;padding:6px 10px}
 .row{display:flex;align-items:center;gap:9px}
 .row>.grow{flex:1}
 .wrap{display:flex;flex-wrap:wrap;gap:8px}
@@ -148,6 +148,10 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 button.later{opacity:.5}
 #map{position:static;height:auto;aspect-ratio:1;width:100%;border-radius:12px;cursor:pointer;display:block;touch-action:none}
 .save{display:grid;gap:8px;padding:12px;border-radius:12px;background:#f3f7fd}
+#lang{position:fixed;right:18px;top:18px;display:grid;justify-items:end;gap:10px;z-index:2}#intro #lang>button{min-height:0;padding:7px;line-height:0;background:#fff}
+#lang .card{padding:10px;width:min(330px,calc(100vw - 36px));max-height:calc(100vh - 90px);overflow-y:auto}
+.flag{width:30px;height:20px;flex:none;border-radius:4px;box-shadow:0 0 0 1px #1f2b5640}#lang>button .flag{width:48px;height:32px;border-radius:7px}
+.langs{display:grid;grid-template-columns:1fr 1fr;gap:7px}#intro .langs button,.langs button{display:flex;align-items:center;gap:9px;min-height:44px;padding:7px 10px;font-size:14px;text-align:left;line-height:1.15}
 #cabbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:10px;display:flex;align-items:center;gap:12px;white-space:nowrap}
 #opts{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:7px 9px}#opts button{padding:7px 12px;font-size:14px}#opts i{width:10px}#opts span{padding:0 4px}
 .rule{display:grid;grid-template-columns:1fr;gap:6px}.rule .muted{font-size:14px}#start h3{margin:4px 0 0;font-size:18px}
@@ -182,13 +186,14 @@ button.later{opacity:.5}
 	<div id="cabbar" class="card" hidden></div>
 </div>
 <div id="intro">
+	<div id="lang"></div>
 	<h1>Рейкоград</h1>
 	<p id="tell">Прокладайте колії та дороги через острів, возіть вугілля, хліб і пасажирів та перетворіть кілька селищ на великі міста.</p>
 	<div id="start"><span id="wait">Готуємо острів…</span></div>
 </div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map'.split(' ');
+const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз
