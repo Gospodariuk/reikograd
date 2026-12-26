@@ -749,6 +749,7 @@ const ACT = {
 	from: i => { setTool(stopKind(sim.stop(+i))); stops = [+i]; hover = -2; aim(-1); }, reset: () => { stops = []; hover = -2; aim(-1); }, cut: i => cutStop(+i), engine: k => { const l = ranked(LOCOS).filter(([q]) => q.line === k), open = l.filter(([q]) => sim.opened(q)); model = (open.length ? open.at(-1) : l[0])[1]; wagons = Math.min(wagons, LOCOS[model].max); }, model: i => { model = +i; wagons = Math.min(wagons, LOCOS[model].max); }, less: () => { wagons--; }, more: () => { wagons++; }, most: () => { wagons = 99; },
 	buy: () => run('train', [model, Math.min(wagons, LOCOS[model].max, sim.fit(stops)), stops], t => launched(t, 13)),
 	cab: i => { view.follow = +i; view.cab = true; }, follow: i => { view.follow = view.follow === +i ? null : +i; }, outside: () => { view.cab = false; view.distGoal = 13; }, horn: SFX.horn,
+	fewer: i => { const t = sim.mover(+i), name = t?.name; if (!t) return; run('sell', [+i], ok => { if (!ok) return; SFX.coin(); if (view.follow === +i) { view.follow = null; view.cab = false; } news(`Продано: ${name}`); }); },
 	full: i => run('full', [+i]), wagon: i => run('wagon', [+i]), unhook: i => run('unhook', [+i]), sell: i => { if (sure !== 'sell' + i) { sure = 'sell' + i; return true; } const k = sim.kindOf(sim.mover(+i)); run('sell', [+i], ok => { if (!ok) return; SFX.coin(); if (view.follow === +i) { view.follow = null; view.cab = false; } if (page?.[0] === k && page[1] === +i) page = [k + 's']; }); },
 	gas: k => run('fuel', [k]),
 	loan: v => run('loan', [+v]),

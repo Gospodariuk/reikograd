@@ -34,6 +34,9 @@ export function makeRoutes(kit) {
 		if (p) out.push(chip(`uplift ${q.r.id}`, path, w.all[p.k].name, fmt(p.cost), money < p.cost));
 		if (q.fresh.length) { const o = q.fresh[0][1]; out.push(chip(`upride ${q.r.id}`, many, o.model.name + (q.fresh.length > 1 ? ` ×${q.fresh.length}` : ''), fmt(q.more), money < Math.min(...q.fresh.map(f => f[1].price)))); }
 		if (p && q.fresh.length) { const sum = q.more + (aim(q, money - q.more) || p).cost; out.push(chip(`upboth ${q.r.id}`, 'Разом', 'Усе', fmt(sum), money < sum)); }
+		if (copy && q.riders.length > 1 && may(q.r)) { // продаємо останню куплену машину найчисленнішої моделі, ту саму, яку додає +1
+			const [, f] = s.models(g.t), t = q.riders.filter(o => s.kindOf(o) === s.kindOf(g.t) && o[f] === g.k && may(o)).sort((a, b) => b.id - a.id)[0]; if (t) out.push(chip(`fewer ${t.id}`, 'Продати одну', '−1', '+' + fmt(s.worth(t)), false).replace('"gain"', '"gain less5"'));
+		}
 		if (copy && g && may(q.r)) { const c = s.copyPrice(g.t); out.push(chip(`dup ${g.t.id}`, 'Ще один', '+1', fmt(c), money < c).replace('"gain"', '"gain plus5"')); }
 		if (copy && may(q.r)) out.push(kit.bin(`forget ${q.r.id}`, 'Видалити маршрут', q.riders.reduce((n, t) => n + s.worth(t), 0)));
 		return out.length ? `<div class="gains">${out.join('')}</div>` : '';
