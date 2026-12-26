@@ -2096,6 +2096,8 @@
 "Унизу праворуч значки: проблеми, історія сповіщень, мапа, маршрути й меню": "Icônes en bas à droite : problèmes, historique des notifications, carte, lignes et menu",
 "Дерево розвитку вгорі праворуч і згортається в одну кнопку. Подвійна стрілка внизу ховає всі панелі": "L’arbre de développement est en haut à droite et se réduit à un bouton. La double flèche en bas masque tous les panneaux",
 "{}/хв": "{}/min",
+"Панель будівництва не заважає: виберіть потрібне, відведіть мишу, і вона згорнеться, а інструмент лишиться в руках": "Le panneau de construction ne gêne plus : choisissez, éloignez la souris, il se replie et l’outil reste en main",
+"Наведіть на «Будувати», і панель розгорнеться там, де згорнулася": "Survolez « Construire » et le panneau se rouvre là où il s’était replié",
 "Кнопки спрацьовують із першого дотику: раніше натискання могло загубитися, якщо напис на екрані саме оновлювався. На телефоні точніше вибираються заводи й станції": "Les boutons réagissent dès le premier appui : avant, un appui pouvait se perdre si un texte se mettait à jour à ce moment-là. Sur téléphone, les usines et les stations se choisissent plus facilement",
 "Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку": "Une erreur ? Faites un clic droit et l'arrêt disparaît de la liste",
 "Вибрали не ту станцію для нового транспорту? Натисніть один раз правою кнопкою миші, і вона зникне з маршруту. На телефоні є хрестик біля кожної зупинки": "Mauvaise station choisie pour un nouveau véhicule ? Faites un clic droit et elle disparaît de la ligne. Sur téléphone, il y a une croix à côté de chaque arrêt",

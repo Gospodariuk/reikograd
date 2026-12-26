@@ -2096,6 +2096,8 @@
 "Унизу праворуч значки: проблеми, історія сповіщень, мапа, маршрути й меню": "Sağ altta simgeler: sorunlar, bildirim geçmişi, harita, rotalar ve menü",
 "Дерево розвитку вгорі праворуч і згортається в одну кнопку. Подвійна стрілка внизу ховає всі панелі": "Gelişim ağacı sağ üstte ve tek düğmeye daralıyor. Alttaki çift ok tüm panelleri gizler",
 "{}/хв": "{}/dk",
+"Панель будівництва не заважає: виберіть потрібне, відведіть мишу, і вона згорнеться, а інструмент лишиться в руках": "İnşaat paneli artık engel olmuyor: gerekeni seçin, fareyi çekin, panel daralır, araç elinizde kalır",
+"Наведіть на «Будувати», і панель розгорнеться там, де згорнулася": "“İnşa et” üzerine gelin, panel kaldığı yerden açılır",
 "Кнопки спрацьовують із першого дотику: раніше натискання могло загубитися, якщо напис на екрані саме оновлювався. На телефоні точніше вибираються заводи й станції": "Düğmeler ilk dokunuşta çalışıyor: önceden ekrandaki bir yazı o anda yenileniyorsa dokunuş kaybolabiliyordu. Telefonda fabrika ve istasyon seçmek daha kolay",
 "Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку": "Yanlış mı seçtiniz? Sağ tıklayın, durak listeden kalksın",
 "Вибрали не ту станцію для нового транспорту? Натисніть один раз правою кнопкою миші, і вона зникне з маршруту. На телефоні є хрестик біля кожної зупинки": "Yeni araç için yanlış istasyonu mu seçtiniz? Bir kez sağ tıklayın, rotadan kalksın. Telefonda her durağın yanında bir çarpı var",
