@@ -142,6 +142,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 .seg.four{grid-template-columns:repeat(4,1fr)}
 .step{margin-top:8px}.step .row{gap:6px;align-items:flex-start}.step p{flex:1;font-weight:700}#goal .step button{margin:0;min-height:28px;padding:2px 9px;font-size:13px}
 .badge{display:inline-block;padding:2px 10px;border-radius:9px;color:#fff;font-weight:700;font-size:13px}
+.ladder{display:grid;grid-template-columns:repeat(10,1fr);gap:4px}.ladder i{font:800 12px/24px inherit;font-style:normal;text-align:center;height:24px;border-radius:8px;color:#fff;font-size:12px;line-height:24px;font-weight:800}.ladder i.now{outline:3px solid #ffc83d}
 .task{padding:10px 12px;border-radius:12px;background:#f3f7fd;display:grid;gap:4px}.task.done{background:#e3f6e8}.task .row{align-items:flex-start}
 .fresh{display:grid;grid-template-columns:1fr 1fr;gap:7px}.fresh div{padding:7px;border-radius:12px;background:#f3f7fd;text-align:center;font-size:13px}.fresh .pic{display:block;margin:0 auto;width:100%}
 .next{opacity:.75}
@@ -207,7 +208,7 @@ button.later{opacity:.5}
 </div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains'.split(' ');
+const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains economy eras plants rides icons'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз

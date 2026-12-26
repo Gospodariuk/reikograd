@@ -1,6 +1,7 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
-import { Sim, CARGO, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
+import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
+import { ERAS } from './js/ages.js';
 import { between, partners, search } from './js/chains.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
@@ -152,7 +153,7 @@ export function docks() {
 	ok('upgrades stop at the top', q.a.up.speed === 3 && q.a.up.reach === 2 && !q.s.boost(q.a, 'reach')); ok('reach takes farther sites', q.s.serves(q.a).length >= p.s.serves(p.a).length);
 	const s = q.s, a = q.a, t = q.t; ok('save and load with docks', Sim.load(s.save()).save() === s.save());
 	const town = s.sites.filter(k => k.kind === 'town'), [h] = connectRoad(s, town[0], town[1]); ok('truck refuses a bus stop', typeof s.carStart([a.id, h.id], 1) === 'string' && s.buyCar(1, [a.id, h.id]) === null);
-	ok('locked model is not sold', s.better(t).length === 2 && (s.total = 0, !s.swap(t, 3))); s.total = 900; const m = s.money, stops = t.stops.join(); t.cars[0].n = 5;
+	ok('locked model is not sold', s.better(t).length === 6 && (s.total = 0, !s.swap(t, 3))); s.total = 900; const m = s.money, stops = t.stops.join(); t.cars[0].n = 5;
 	ok('truck becomes better for a part payment', s.swap(t, 3) && t.type === 3 && m - s.money === 1000 - 245 && t.stops.join() === stops && t.cars[0].n === 5 && t.name === 'Тур 1'); ok('no downgrade or other kind', !s.swap(t, 1) && !s.swap(t, 2) && s.better(t).every(o => !o.model.bus));
 	for (let i = 0; i < 3000; i++) s.step(0.05); ok('new truck keeps working', t.earned > 0 && t.state !== 'lost');
 	ok('used dock stays, free one is removed by its yard', s.remove(a.yard) === false && (s.sellCar(t), s.remove(a.yard) === true) && !s.haltAt[a.cells[0]] && !s.haltAt[a.yard]);
@@ -595,7 +596,7 @@ export async function rooms(Room, delay = 30) {
 export function ages() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm' }, run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
 	for (const size of ['m', '100', '250', '1000']) {
-		const s = new Sim(21, { ...easy, size }), kinds = new Set(s.sites.map(q => q.kind)); ok(`ages ${size}: every kind of site`, kinds.size === Object.keys(SITES).length); ok(`ages ${size}: first age`, s.era.n === 0 && !s.unlocked(1) && !s.unlocked(2) && s.unlocked(0));
+		const s = new Sim(21, { ...easy, size }), kinds = new Set(s.sites.map(q => q.kind)); ok(`ages ${size}: every kind of site`, kinds.size === Object.keys(SITES).filter(k => !(SITES[k].age > 2)).length); ok(`ages ${size}: first age`, s.era.n === 0 && !s.unlocked(1) && !s.unlocked(2) && s.unlocked(0));
 		ok(`ages ${size}: later things are refused`, !s.act(0, 'line', [id(9, 9), id(12, 9)]) && !s.act(0, 'airport', [id(20, 20), 0]) && s.poles.size === 0); ok(`ages ${size}: later sites sleep`, s.sites.filter(q => s.shut(q)).every(q => !s.offers(q).length));
 		const mine = s.sites.find(q => q.kind === 'coalmine'), power = s.sites.filter(q => q.kind === 'power').sort((a, b) => Math.hypot(a.x - mine.x, a.z - mine.z) - Math.hypot(b.x - mine.x, b.z - mine.z))[0], link = connect(s, mine, power), rest = Math.round(s.money);
 		ok(`ages ${size}: coal line fits the first money (${rest} left)`, !!link && rest > 700); const t = link && s.buyTrain(0, 2, link.map(q => q.id)); let sec = 0; while (t && !s.era.done.includes(0) && sec < 900) { run2(s, 5); sec += 5; } ok(`ages ${size}: 80 coal in ${sec} s, money ${Math.round(s.money)}`, sec < 900 && s.money > rest - 700);
@@ -626,6 +627,47 @@ export function ages() {
 		ok('search: nothing hidden', Object.keys(CARGO).every(c => { const q = search(s, c, look); return [...q.give, ...q.take].every(x => !x.veil && !x.dead && x.cells.length); })); const m = r.give[0], p = partners(s, m, 'coal', true); ok('search: sorted by distance', p.every((q, i) => !i || between(m, p[i - 1]) <= between(m, q)));
 	}
 	const old = new Sim(7); ok('ages: old islands stay as they were', !old.era && !old.modern && new Set(old.sites.map(q => q.kind)).size === BASIC.length && !old.sites.some(q => SITES[q.kind].mod)); return out;
+}
+/** Десять епох, нові ланцюжки, економіки й транспорт версії 5.0. */
+export function eras(sizes = ['s', 'm', 'l', '100', '250', '1000'], lands = ['m', 'peaks', 'lakes', 'isles', 'volcano']) {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); }, up = s => { s.era.done = [0, 1, 2, 3, 4, 5]; run2(s, 0.6); };
+	const kinds = Object.keys(SITES), made = c => kinds.some(k => SITES[k].turn === c || c in SITES[k].make), used = c => kinds.some(k => SITES[k].take.includes(c) || SITES[k].boost === c), first = c => Math.min(...kinds.filter(k => SITES[k].turn === c || c in SITES[k].make).map(k => SITES[k].age || 0));
+	ok('eras: ten of them', ERAS.length === 10 && ERAS.every(e => e.goals.length >= e.need + 2)); ok('eras: every cargo is made and used', Object.keys(CARGO).every(c => made(c) && used(c))); ok('eras: raw goods come in time', kinds.every(k => SITES[k].take.every(c => k === 'town' || k === 'power' || first(c) <= (SITES[k].age || 0))));
+	ok('eras: each brings sites and rides', ERAS.every((e, n) => n < 3 || (kinds.filter(k => SITES[k].age === n).length === e.grow.length && e.grow.every(g => SITES[g[0]].age === n) && [...LOCOS, ...CARS, ...SHIPS, ...PLANES].some(l => l.age === n)))); ok('eras: goals show real places', ERAS.every(e => e.goals.every(g => !g.show || (SITES[g.show].age || 0) <= ERAS.indexOf(e))));
+	const tour = (size, land, seed) => {
+		const tag = `eras ${size} ${land} ${seed}`, s = new Sim(seed, { ...easy, size, land }), born = s.sites.length; let twin = Sim.load(s.save()), slow = 0, equal = true, placed = true, flat = true; run2(s, 0.6); run2(twin, 0.6);
+		for (let n = 1; n < 10; n++) {
+			let fresh = null; s.listen = (e, d) => { if (e === 'era') fresh = d.fresh; }; const t0 = performance.now(); up(s); slow = Math.max(slow, performance.now() - t0); s.listen = () => {}; up(twin); if (s.era.n !== n) { equal = false; break; }
+			if (n > 2) { const want = ERAS[n].grow.map(g => g[0]); placed &&= want.every(k => fresh.some(q => q.kind === k)); flat &&= fresh.every(q => q.cells.length === q.size * q.size && q.cells.every(c => s.siteAt[c] === q.id && s.H[c] === s.H[q.cells[0]] && !s.road[c] && !s.rail[c])); }
+			const a = s.save(); equal &&= twin.save() === a; twin = Sim.load(a); equal &&= twin.save() === a && twin.siteAt.every((v, i) => v === s.siteAt[i]);
+		}
+		ok(`${tag}: all sites appear`, placed); ok(`${tag}: on flat own land`, flat); ok(`${tag}: the same after loading`, equal); ok(`${tag}: numbers stay, ${s.sites.length - born} new, ${Math.round(slow)} ms at most`, s.sites.every((q, i) => q.id === i) && s.sites.length > born && s.sites.length < 32000);
+		if (size.length < 2) ok(`${tag}: reachable`, (() => { const m = s.mainland(); return s.sites.slice(born).every(q => m[q.cells[0]]); })()); return s;
+	};
+	for (const size of sizes) tour(size, 'm', 21); for (const land of lands) for (const seed of [3, 44, 508]) tour('m', land, seed); for (const seed of [5, 6, 7]) tour('s', 'isles', seed);
+	{ // творчий режим і старі творчі острови
+		const s = new Sim(21, { ...easy, size: 'm', mode: 'y' }), a = s.save(), d = JSON.parse(a), t = Sim.load(a); ok('eras: creative has every kind', new Set(s.sites.map(q => q.kind)).size === kinds.length); ok('eras: creative loads the same', t.save() === a && t.sites.length === s.sites.length);
+		const old = new Sim(21, { ...easy, size: 'm', mode: 'y' }, false), e = JSON.parse(old.save()); e.era.n = 2; const w = Sim.load(JSON.stringify(e)); ok('eras: old creative islands get the new sites', !e.grown && w.era.n === 9 && new Set(w.sites.map(q => q.kind)).size === kinds.length && Sim.load(w.save()).save() === w.save()); ok('eras: creative has no debts', d.opts.mode === 'y' && s.demand('coal') === 1);
+	}
+	{ // рецепти, добрива, роботи, станції
+		const s = new Sim(21, { ...easy, size: 'm', mode: 'y' }), at = k => s.sites.find(q => q.kind === k), bad = []; for (const k of kinds.filter(k => SITES[k].turn)) { const q = at(k); q.volt = 1; for (const c of SITES[k].take) s.deliver(q, c, 40); } const plain = at('farm'), mine = at('quarry'); plain.stock.grain = mine.stock.stone = 0; s.step(0.05); const g0 = plain.stock.grain, m0 = mine.stock.stone;
+		s.deliver(plain, 'fert', 20); s.deliver(mine, 'robots', 20); s.step(0.05); ok('boost: doubles farms and mines', Math.abs((plain.stock.grain - g0) / g0 - 2) < 0.01 && Math.abs((mine.stock.stone - m0) / m0 - 2) < 0.01 && Sim.load(s.save()).sites[plain.id].fed === plain.fed); ok('boost: only where it helps', s.takes(plain, 'fert') && !s.takes(plain, 'robots') && !s.takes(at('sawmill'), 'robots'));
+		run2(s, 20); for (const k of kinds.filter(k => SITES[k].turn)) if (!(at(k).stock[SITES[k].turn] > 5)) bad.push(k); ok(`recipes: every factory works ${bad.join()}`, !bad.length);
+		for (const kind of ['atomplant', 'windfarm', 'power']) { const p = at(kind), beside = q => { for (const c of q.cells) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const k = c + b * N + a; if (s.poleFree(k, cx(k), cz(k))) return k; } }, near = s.sites.filter(q => q.kind === 'town').sort((a, b) => Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z))[0]; s.act(0, 'line', [beside(p), beside(near)]); if (kind === 'atomplant') s.deliver(p, 'atomfuel', 10); if (kind === 'power') s.deliver(p, 'coal', 50); run2(s, 1); ok(`plant: ${kind} feeds a town`, near.volt > 0.5); for (const c of [...s.poles.keys()]) s.losePole(c); run2(s, 1); }
+	}
+	{ // економіки
+		const make = eco => new Sim(21, { ...easy, size: 'm', eco }), list = Object.keys(ECO); ok('economy: six of them', list.length === 6); ok('economy: the same island', new Set(list.map(e => JSON.stringify(make(e).sites))).size === 1); ok('economy: an unknown one is normal', make('zzz').eco === ECO.norm && new Sim(7, { eco: 'hard' }).plain && !('eco' in {}));
+		for (const e of list) { const s = make(e), k = ECO[e]; let n = 0; while (s.loan < k.limit && n++ < 99) s.act(0, 'loan', [1000]); s.act(0, 'loan', [1000]); const m = s.money; ok(`economy ${e}: money and loan`, m === k.start + k.limit && s.loan === k.limit); run2(s, MONTH); const paid = (m - s.money) * 12 / k.limit; ok(`economy ${e}: interest ${(paid * 100).toFixed(1)}%`, Math.abs(paid - k.rate) < 0.002); const t = Sim.load(s.save()); ok(`economy ${e}: saved`, t.eco === k && t.save() === s.save()); }
+		const w = make('market'), l = []; for (let i = 0; i < 60; i++) { w.time = i * MONTH; l.push(w.demand('coal')); } ok('economy market: prices from 60% to 150%', Math.min(...l) > 0.59 && Math.max(...l) < 1.51 && Math.max(...l) - Math.min(...l) > 0.6); const o = make('orders'), hot = new Set(); for (let i = 0; i < 60; i++) { o.time = i * MONTH * 3; hot.add(o.ordered()); } ok('economy orders: only known goods', hot.size > 4 && [...hot].every(c => first(c) === 0) && o.demand(o.ordered()) === 3 && o.prizeOf(100) === 200); ok('economy norm: as before', make('norm').demand('coal') === 1);
+	}
+	return out;
+}
+/** Уся нова техніка їздить, плаває й літає. */
+export function fleet5() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), s = new Sim(21, { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', plan: 'y', size: 'm', mode: 'y' }), run2 = sec => { for (let i = 0; i < sec * 20; i++) s.step(0.05); }, a = s.sites.find(q => q.kind === 'coalmine'), b = s.sites.find(q => q.kind === 'power'), l = connect(s, a, b); ok('fleet: a line', !!l);
+	const ids = l.map(q => q.id); s.act(0, 'lift', [ids, 4]); ok('fleet: magnetic rails everywhere', [...l[0].cells, ...l[1].cells].every(c => s.railKind[c] === 4) && s.wired(ids)); let top = 0;
+	for (let m = 5; m < LOCOS.length; m++) { const t = s.act(0, 'train', [m, LOCOS[m].max > 4 ? 4 : 2, ids]); if (!t) { ok(`fleet: ${LOCOS[m].name}`, false); continue; } let fast = 0, sec = 0; while (sec < 240 && !(t.earned > 0)) { run2(1); fast = Math.max(fast, t.v); sec++; } top = Math.max(top, fast); ok(`fleet: ${LOCOS[m].name} earns ${Math.round(t.earned)} in ${sec} s, up to ${Math.round(fast * 40)} km/h`, t.earned > 0 && Number.isFinite(t.v) && Number.isFinite(t.s)); s.act(0, 'sell', [t.id]); }
+	const keep = s.save(); ok('fleet: loads the same', Sim.load(keep).save() === keep); for (let m = 6; m < CARS.length; m++) ok(`fleet: pair ${CARS[m].name}`, CARS[m].bus === (m % 2 === 0)); PLANES.forEach((k, i) => { if (k.pax !== (i % 2 === 0)) ok(`fleet: plane ${k.name}`, false); }); return out;
 }
 /** Спільна гра на великому острові з епохами: двоє гравців, окремі каси. */
 export async function wide(Room, size = '1000') {

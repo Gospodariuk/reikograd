@@ -1,6 +1,6 @@
 // Тривимірна сцена: показує стан Sim і нічого в ньому не змінює.
 import * as THREE from 'three';
-import { N, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
+import { N, SITES, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
 import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, platform, shed, mast, dwarf, halt, dock, depot, loco, wagon, car, boat, ship, port, pier, lightPole, airport, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods, civicHouse } from './people.js';
@@ -9,6 +9,7 @@ import { chainMethods } from './chains.js';
 
 const WIRE = 0.565; // висота дроту над колією: якраз над струмоприймачем електровоза
 const DIR = (a, b) => DX.findIndex((x, i) => x === a && DZ[i] === b); // номер напрямку
+const SMOKY = new Set([0, 1, 3, 5, 6]); // паровоз і тепловози димлять
 const CH = 16, SKY = '#a9e2f5', HALF = Math.PI / 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -293,11 +294,12 @@ export class View {
 		for (const pair of pairs) {
 			const [h, d, t0] = pair, own = pair === main, n = h !== d ? 7 : 2, S = (a, b, o0, o1, y, dep, col, seg) => this.slab(k, c, h, d, a, b, o0, o1, y, dep, col, seg);
 			if (bridge) { S(t0, 1, -0.31, 0.31, 0.03, 0.1, '#cfd5e2', n); if (ds.length < 3) for (const o of [-0.33, 0.29]) S(t0, 1, o, o + 0.04, 0.14, 0.14, '#ffffff', n); }
-			else if (!rail) S(t0, 1, -0.3, 0.3, 0.035, 0.45, ['#c2a878', '#cfc4ae', '#efe6cf'][kind], n);
-			S(t0, 1, -0.24, 0.24, 0.055, rail ? 0.4 : 0.03, rail ? '#b98a5c' : ['#b3885a', '#8d8886', '#7a809c'][kind], n);
+			else if (!rail) S(t0, 1, -0.3, 0.3, 0.035, 0.45, ['#c2a878', '#cfc4ae', '#efe6cf', '#dfe5ee', '#c9d6f2'][kind], n);
+			S(t0, 1, -0.24, 0.24, 0.055, rail ? 0.4 : 0.03, rail ? '#b98a5c' : ['#b3885a', '#8d8886', '#7a809c', '#5b6280', '#3a4268'][kind], n);
 			const top = (a, b, o0, o1, col) => { const P = (t, o) => { const [u, v] = trackPoint(c, h, d, t, o); return [u, s.deck(u, v) + (this.hill ? 0.068 : 0.061), v]; }; k.quad(P(a, o0), P(a, o1), P(b, o1), P(b, o0), col); };
 			if (!rail && !kind && own) { for (const o of [-0.17, -0.09, 0.09, 0.17]) for (let i = 0; i < 6; i++) { const a = t0 + (1 - t0) * i / 6; top(a, a + (1 - t0) / 6, o - 0.024, o + 0.024, '#96703f'); } for (let i = 0; i < 3; i++) { const q = ((x * 7 + z * 13 + i * 5) % 11) / 11; top(Math.max(t0, q * 0.9), Math.max(t0, q * 0.9) + 0.05, -0.03 + i * 0.02, 0.02 + i * 0.02, '#cda673'); } }
 			if (!rail && kind === 1 && own) for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { const a = (i + 0.08) / 8, o = -0.235 + j * 0.115 + (i % 2) * 0.03, hue = (x * 5 + z * 3 + i * 7 + j * 11) % 4; if (a >= t0) top(a, a + 0.105, o, o + 0.1, ['#b9b2ab', '#aaa39e', '#c6beb2', '#b0a7a6'][hue]); }
+			if (ds.length < 3 && !rail && kind > 2) { const turn = h !== d ? 7 : 2, up = this.hill ? 0.068 : 0.06, c1 = kind === 4 ? '#7ce0ff' : '#ffffff'; for (const o of [-0.225, 0.211]) S(t0, 1, o, o + 0.014, up, 0.012, c1, turn); for (const o of [-0.016, 0.008]) S(t0, 1, o, o + 0.009, up, 0.012, kind === 4 ? '#7ce0ff' : '#ffc83d', turn); } // автострада: суцільні лінії, розумна дорога: сяйливі
 			if (ds.length < 3 && !rail && kind === 2) for (const a of [0.08, 0.42, 0.76]) if (a >= t0) S(a, a + 0.16, -0.013, 0.013, this.hill ? 0.068 : 0.06, 0.012, '#ffffff', h !== d ? 2 : 1);
 		}
 		const tone = !rail && !st && pairs.length === 1 && this.tone(c); if (tone) for (const o of bridge ? [-0.33, 0.29] : [-0.3, 0.262]) this.slab(k, c, pairs[0][0], pairs[0][1], pairs[0][2], 1, o, o + (bridge ? 0.04 : 0.038), bridge ? 0.152 : 0.05, 0.03, tone, pairs[0][0] !== pairs[0][1] ? 7 : 2); // бордюр кольору власника
@@ -316,13 +318,15 @@ export class View {
 		for (const [h, d, t0] of pairs) all(t0, h, d, h !== d ? 7 : d > 3 ? 3 : 2, (S, n) => {
 			if (bridge) { S(0, 1, -0.25, 0.25, 0.03, 0.11, '#c8693f', n); if (ds.length < 3) for (const o of [-0.27, 0.23]) S(0, 1, o, o + 0.035, 0.17, 0.17, '#ff9a5c', n); }
 			else { S(0, 1, -0.3, 0.3, 0.008, 0.5, kind ? '#8f959f' : '#a89a83', n); S(0, 1, -0.225, 0.225, 0.034, 0.03, kind ? '#b4bac4' : '#c4b69e', n); }
-			const w = h > 3 && d > 3 ? 11 : h > 3 || d > 3 ? 10 : 8; for (let i = 0; i < w; i++) { const t = (i + 0.5) / w; if (t > t0) S(t - 0.026, t + 0.026, -0.17, 0.17, 0.05, 0.026, kind ? '#e8e6df' : '#7d5236', 1); }
+			if (kind === 4) { S(0, 1, -0.17, 0.17, 0.062, 0.035, '#eef1fa', n); for (const o of [-0.165, 0.14]) S(0, 1, o, o + 0.025, 0.07, 0.03, '#7ce0ff', n); S(0, 1, -0.03, 0.03, 0.068, 0.03, '#6a5cf0', n); } // магнітна колія: бетонний жолоб із котушками замість шпал
+			else if (kind === 3) { S(0, 1, -0.17, 0.17, 0.042, 0.03, '#d5dae4', n); for (const o of [-0.215, 0.195]) S(0, 1, o, o + 0.02, 0.05, 0.03, '#d3263b', n); }
+			const w = kind === 4 ? 0 : h > 3 && d > 3 ? 11 : h > 3 || d > 3 ? 10 : 8; for (let i = 0; i < w; i++) { const t = (i + 0.5) / w; if (t > t0) S(t - 0.026, t + 0.026, -0.17, 0.17, 0.05, 0.026, kind ? '#e8e6df' : '#7d5236', 1); }
 			for (const r of [-0.1, 0.1]) { S(0, 1, r - 0.017, r + 0.017, 0.06, 0.012, '#6b4a3c', n); S(0, 1, r - 0.009, r + 0.009, 0.086, 0.028, kind ? '#dbe4f2' : '#b4bdd0', n); }
-			if (kind === 2 && !shed) { S(0, 1, -0.007, 0.007, WIRE, 0.012, '#3b4268', n); S(0, 1, -0.006, 0.006, WIRE + 0.1, 0.01, '#59617e', n); for (const t of [0.25, 0.75]) S(t - 0.005, t + 0.005, -0.004, 0.004, WIRE + 0.09, 0.09, '#59617e', 1); }
+			if ((kind === 2 || kind === 3) && !shed) { S(0, 1, -0.007, 0.007, WIRE, 0.012, '#3b4268', n); S(0, 1, -0.006, 0.006, WIRE + 0.1, 0.01, '#59617e', n); for (const t of [0.25, 0.75]) S(t - 0.005, t + 0.005, -0.004, 0.004, WIRE + 0.09, 0.09, '#59617e', 1); }
 		});
 		const tone = pairs.length === 1 && !st && !shed && this.tone(c); if (tone) { const [h, d, t0] = pairs[0]; for (const o of bridge ? [-0.27, 0.23] : [-0.3, 0.262]) this.slab(k, c, h, d, t0, 1, o, o + 0.038, bridge ? 0.182 : 0.03, 0.03, tone, h !== d ? 7 : d > 3 ? 3 : 2, railPoint); }
 		const y0 = s.deck(x, z);
-		if (kind === 2 && ds.length === 2 && !shed && !st && !s.hasRoad(c)) { // стовпи контактної мережі: через клітинку, на поворотах щоразу
+		if ((kind === 2 || kind === 3) && ds.length === 2 && !shed && !st && !s.hasRoad(c)) { // стовпи контактної мережі: через клітинку, на поворотах щоразу
 			const h = opp8(ds[0]), d = ds[1], every = h !== d || !((h > 3 || h & 1 ? x : z) & 1), busy = o => { const [u, v] = railPoint(c, h, d, 0.5, o); return [0, 1, 2, 3, 4, 5, 6, 7].some(e => { const q = s.next(c, e); return q >= 0 && !ds.includes(e) && (s.rail[q] || s.hasRoad(q)) && (cx(q) - x) * (u - x) + (cz(q) - z) * (v - z) > 0.2; }); };
 			if (every) {
 				const side = busy(-0.36) && !busy(0.36) ? 0.36 : -0.36, [u, v] = railPoint(c, h, d, 0.5, side), [a, b] = railPoint(c, h, d, 0.5, -side * 0.12), ry = Math.atan2(a - u, b - v), l = Math.hypot(a - u, b - v), y = s.deck(u, v) - 0.05;
@@ -456,7 +460,7 @@ export class View {
 				m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(ax - bx, az - bz); m.rotation.x = -Math.atan2(ay - by, Math.hypot(ax - bx, az - bz));
 			}
 			while (e.cars.length > t.cars.length + 1) e.g.remove(e.cars.pop());
-			if ((t.model < 2 || t.model === 3) && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = t.model ? 0.55 : 0.3; const p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (t.model ? -0.17 : 0.29), p.y + (t.model ? 0.3 : 0.42), p.z + Math.cos(r) * (t.model ? -0.17 : 0.29), t.model ? 0.6 : 1, t.model ? 0.03 : 0.045); } }
+			if (SMOKY.has(t.model) && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = t.model ? 0.55 : 0.3; const p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (t.model ? -0.17 : 0.29), p.y + (t.model ? 0.3 : 0.42), p.z + Math.cos(r) * (t.model ? -0.17 : 0.29), t.model ? 0.6 : 1, t.model ? 0.03 : 0.045); } }
 		}
 		for (const t of s.cars) { // машини лежать у тому самому списку: номери спільні з потягами
 			seen.add(t.id); let e = this.trainMeshes.get(t.id);
@@ -488,7 +492,7 @@ export class View {
 			else { const q = s.stop(t.stops[t.next]), b = s.berth(q); x = cx(b); z = cz(b); yaw = Math.atan2(-DX[q.side], -DZ[q.side]); }
 			const turn = Math.atan2(Math.sin(yaw - (e.yaw ?? yaw)), Math.cos(yaw - (e.yaw ?? yaw))); e.yaw = (e.yaw ?? yaw) + turn * (1 - Math.exp(-1.6 * dt)); // корабель повертає плавно
 			m.position.set(x, 0.05 + Math.sin(this.time * 1.4 + t.id) * 0.015, z); m.rotation.order = 'YXZ'; m.rotation.set(Math.sin(this.time * 1.1 + t.id) * 0.012, e.yaw, Math.sin(this.time * 0.9 + t.id) * 0.02 - turn * 0.06);
-			if (t.v > 0.2) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.28; const back = [0.45, 0.62, 0.85][t.ship]; this.emit(x - Math.sin(e.yaw) * back, 0.03, z - Math.cos(e.yaw) * back, 1, 0.03); if (t.ship === 1) this.emit(x - Math.sin(e.yaw) * 0.33, 0.7, z - Math.cos(e.yaw) * 0.33, 0.6, 0.05); } }
+			if (t.v > 0.2) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.28; const back = [0.45, 0.62, 0.85, 0.85, 0.75, 0.92, 0.95][t.ship]; this.emit(x - Math.sin(e.yaw) * back, 0.03, z - Math.cos(e.yaw) * back, 1, 0.03); if (t.ship === 1) this.emit(x - Math.sin(e.yaw) * 0.33, 0.7, z - Math.cos(e.yaw) * 0.33, 0.6, 0.05); } }
 		}
 		for (const t of s.planes) {
 			seen.add(t.id); let e = this.trainMeshes.get(t.id);
@@ -608,7 +612,7 @@ export class View {
 		}
 		this.drawTrains(dt * play); this.drawPeople(dt * play);
 		for (const { w, q, s } of this.spins) if (play && (s.busy !== false)) w.rotation[q.axis] += q.speed * dt * Math.min(play, 2);
-		for (const v of this.vents) { v.t -= dt * play; if (v.t < 0) { v.t = 0.55 + Math.random() * 0.3; if (v.s.busy || v.s.kind === 'power') this.emit(v.x, v.y, v.z, v.white, v.size || 0.075); } }
+		for (const v of this.vents) { v.t -= dt * play; if (v.t < 0) { v.t = 0.55 + Math.random() * 0.3; if (v.s.busy || SITES[v.s.kind].plant) this.emit(v.x, v.y, v.z, v.white, v.size || 0.075); } }
 		if (play) this.leaves(dt); this.drawSmoke(dt * Math.max(play, 0.5));
 		if (this.big) for (const c of this.clouds) { const w = (v, m) => m - 60 + (((v - m + 60) % 120) + 120) % 120; c.position.set(w(c.position.x + dt * 0.35, this.look.x), 11, w(c.position.z, this.look.z)); }
 		else this.clouds.forEach((c, i) => { c.position.x += dt * 0.35; if (c.position.x > N + 8) { c.position.x = -8; c.position.z = (c.position.z + 17) % N; } });

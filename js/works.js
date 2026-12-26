@@ -1,5 +1,7 @@
 // Моделі другої й третьої епох: заводи, потяги та вантажі. k це набір Kit із models.js.
 import * as THREE from 'three';
+import { plant } from './plants.js';
+import { lateFreight } from './rides.js';
 
 /** Завод або шахта на майданчику 2 на 2. out: колеса, що крутяться, і дим. */
 export function works(kind, k, out) {
@@ -41,7 +43,7 @@ export function works(kind, k, out) {
 		k.box(0.03, 0.5, 0.03, '#59617e', -0.45, 0.75, -0.35).ball(0.05, '#ff5a4e', -0.45, 1.27, -0.35).add(new THREE.SphereGeometry(0.17, 10, 6, 0, 7, 0, 1.4), '#c7d3e0', 0, 0.8, -0.35, 2.4, 0, 0);
 		k.box(0.46, 0.34, 0.05, '#2a2f4f', 0.55, 0.12, 0.6, -0.4).box(0.4, 0.27, 0.02, '#5fe0c8', 0.56, 0.155, 0.63, -0.4).box(0.2, 0.09, 0.14, '#2a2f4f', 0.55, 0.03, 0.6, -0.4); for (let i = 0; i < 3; i++) k.box(0.24, 0.2, 0.24, ['#ffc83d', '#1fa8e0', '#ff7aa8'][i], -0.65 + i * 0.27, 0.03, 0.62, i * 0.25); pole(0.78, -0.75, 1.1);
 		const w = wheel(); w.box(0.36, 0.025, 0.09, '#8d97b3', 0, -0.012).box(0.09, 0.025, 0.36, '#8d97b3', 0, -0.012); out.spin.push({ geo: w.geo(), pos: [0.33, 0.5, -0.45], axis: 'y', speed: 4 });
-	} else return false;
+	} else return plant(kind, k, out);
 	return true;
 }
 
@@ -69,5 +71,5 @@ export function freight(k, cargo, full, w, l, y, z = 0) {
 	if (cargo === 'oil' || cargo === 'fuel') { const r = w * 0.46, c = cargo === 'oil' ? '#4a3a5e' : '#e0457b'; k.tube(r, l, '#eef1f6', 0, y + r, z, false, 14).tube(r * 1.03, l * 0.3, c, 0, y + r, z, false, 14).cyl(r * 0.35, r * 0.35, r * 0.3, '#59617e', 0, y + r * 1.9, z, 8); for (const s of [-1, 1]) k.tube(r * 1.03, 0.012, full ? c : '#8d97b3', 0, y + r, z + s * l * 0.42, false, 14); return true; }
 	if (cargo === 'cable') { if (full) for (const s of l > 0.3 ? [-1, 0, 1] : [0]) { const r = w * 0.44; k.tube(r * 0.72, w * 0.62, '#ff8a2b', 0, y + r, z + s * l * 0.32, true, 12); for (const e of [-1, 1]) k.tube(r, 0.014, '#e8a55c', e * w * 0.34, y + r, z + s * l * 0.32, true, 12); } return true; }
 	if (cargo === 'alu') { if (full) for (let i = 0; i < 9; i++) k.box(w * 0.29, w * 0.17, l * 0.9, i % 2 ? '#dbe7f3' : '#a9cbe2', (i % 3 - 1) * w * 0.31, y + (i / 3 | 0) * w * 0.185, z); return true; }
-	return false;
+	return lateFreight(k, cargo, full, w, l, y, z);
 }

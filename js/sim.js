@@ -11,7 +11,9 @@ import { FRESH, worldMethods } from './world.js';
 import { townMethods } from './towns.js';
 import { ERAS, ageMethods } from './ages.js';
 import { gridMethods } from './grid.js';
+import { ECO, economyMethods } from './economy.js';
 import { Exact } from './exact.js';
+export { ECO } from './economy.js';
 export { SHIPS } from './sea.js';
 export { PLANES, AIR_CARGO } from './air.js';
 export { HOMES, CIVIC, CALLS } from './city.js';
@@ -53,14 +55,44 @@ export const CARGO = {
 	bauxite: { name: 'боксити', color: '#d9825b', rate: 0.68, mod: true },
 	alu: { name: 'алюміній', color: '#9fc3dc', rate: 1.25, mod: true },
 	tech: { name: 'техніка', color: '#1fa8e0', rate: 2.5, mod: true },
+	stone: { name: 'вапняк', color: '#d8cdb4', rate: 0.72, mod: true },
+	sand: { name: 'пісок', color: '#ecc766', rate: 0.7, mod: true },
+	cement: { name: 'цемент', color: '#9a9fa8', rate: 1.15, mod: true },
+	glass: { name: 'скло', color: '#8fdcec', rate: 1.3, mod: true },
+	panels: { name: 'панелі', color: '#c8b8a0', rate: 2.6, mod: true },
+	gas: { name: 'газ', color: '#35c6c0', rate: 0.78, mod: true },
+	fert: { name: 'добрива', color: '#7fb53a', rate: 1.35, mod: true },
+	plastic: { name: 'пластик', color: '#ff6fb0', rate: 1.6, mod: true },
+	meds: { name: 'ліки', color: '#ef5350', rate: 3, mod: true },
+	rubber: { name: 'каучук', color: '#efe6d2', rate: 0.86, mod: true },
+	tyres: { name: 'шини', color: '#4a4f63', rate: 1.7, mod: true },
+	motors: { name: 'двигуни', color: '#8796ad', rate: 2, mod: true },
+	autos: { name: 'автомобілі', color: '#e8483f', rate: 3.8, mod: true },
+	quartz: { name: 'кварц', color: '#d6b8f2', rate: 0.9, mod: true },
+	chips: { name: 'мікросхеми', color: '#2f9d57', rate: 2.3, mod: true },
+	computers: { name: 'комп\'ютери', color: '#5d7cf0', rate: 3.9, mod: true },
+	robots: { name: 'роботи', color: '#ffb02e', rate: 4.3, mod: true },
+	uranium: { name: 'уранова руда', color: '#8fbf3f', rate: 1.05, mod: true },
+	atomfuel: { name: 'ядерне паливо', color: '#c6f03a', rate: 2.6, mod: true },
+	scanners: { name: 'томографи', color: '#4fc3c9', rate: 4.8, mod: true },
+	lithium: { name: 'літій', color: '#a9e6df', rate: 1.05, mod: true },
+	battery: { name: 'акумулятори', color: '#2bb673', rate: 2.4, mod: true },
+	ecar: { name: 'електромобілі', color: '#22a7e8', rate: 5, mod: true },
+	solar: { name: 'сонячні панелі', color: '#2c4fa8', rate: 3.2, mod: true },
+	titan: { name: 'титанова руда', color: '#77728c', rate: 1.15, mod: true },
+	alloy: { name: 'космічні сплави', color: '#c3cbe0', rate: 3.1, mod: true },
+	sats: { name: 'супутники', color: '#f2c33c', rate: 5.2, mod: true },
+	moon: { name: 'місячне каміння', color: '#b9b6d8', rate: 9, mod: true },
 };
-export const SITES = {
-	town: { name: 'Місто', size: 1, make: { pax: 0.35 }, take: ['pax', 'food', 'planks', 'toys', 'furniture', 'fuel', 'tech'] },
-	coalmine: { name: 'Вугільна шахта', size: 2, make: { coal: 0.75 }, take: [] },
-	lumber: { name: 'Лісозаготівля', size: 2, make: { wood: 0.65 }, take: [] },
-	farm: { name: 'Ферма', size: 3, make: { grain: 0.65 }, take: [] },
-	ironmine: { name: 'Рудник', size: 2, make: { iron: 0.6 }, take: [], age: 1 },
-	power: { name: 'Електростанція', size: 2, make: {}, take: ['coal', 'fuel'] },
+/** Наскільки кожен вантаж допомагає місту рости. */
+const GROW = { pax: 0.6, planks: 1.2, food: 1.6, toys: 3, furniture: 2.2, tech: 4, cement: 2, glass: 2.2, panels: 4, meds: 4.5, autos: 5, computers: 5, robots: 5.5, scanners: 6, solar: 5, ecar: 6.5, moon: 10 };
+export const SITES = { // boost: вантаж, з яким об'єкт дає вдвічі більше; plant: скільки струму дає станція
+	town: { name: 'Місто', size: 1, make: { pax: 0.35 }, take: ['pax', 'food', 'planks', 'toys', 'furniture', 'fuel', 'tech', 'cement', 'glass', 'panels', 'meds', 'autos', 'computers', 'robots', 'scanners', 'ecar', 'solar', 'moon'] },
+	coalmine: { name: 'Вугільна шахта', size: 2, make: { coal: 0.75 }, take: [], boost: 'robots' },
+	lumber: { name: 'Лісозаготівля', size: 2, make: { wood: 0.65 }, take: [], boost: 'robots' },
+	farm: { name: 'Ферма', size: 3, make: { grain: 0.65 }, take: [], boost: 'fert' },
+	ironmine: { name: 'Рудник', size: 2, make: { iron: 0.6 }, take: [], age: 1, boost: 'robots' },
+	power: { name: 'Електростанція', size: 2, make: {}, take: ['coal', 'fuel'], plant: 14 },
 	sawmill: { name: 'Тартак', size: 2, make: {}, take: ['wood'], turn: 'planks' },
 	bakery: { name: 'Хлібозавод', size: 2, make: {}, take: ['grain'], turn: 'food' },
 	steelworks: { name: 'Сталеварня', size: 2, make: {}, take: ['iron', 'coal'], turn: 'steel', age: 1 },
@@ -68,11 +100,42 @@ export const SITES = {
 	furniture: { name: 'Меблева фабрика', size: 2, make: {}, take: ['planks'], turn: 'furniture', age: 1, mod: true },
 	oilwell: { name: 'Нафтова вишка', size: 2, make: { oil: 0.65 }, take: [], age: 1, mod: true },
 	refinery: { name: 'Нафтопереробний завод', size: 2, make: {}, take: ['oil'], turn: 'fuel', age: 1, mod: true },
-	coppermine: { name: 'Мідний кар\'єр', size: 2, make: { copper: 0.6 }, take: [], age: 2, mod: true },
+	coppermine: { name: 'Мідний кар\'єр', size: 2, make: { copper: 0.6 }, take: [], age: 2, mod: true, boost: 'robots' },
 	cableworks: { name: 'Кабельний завод', size: 2, make: {}, take: ['copper'], turn: 'cable', age: 2, mod: true },
-	bauxite: { name: 'Бокситовий кар\'єр', size: 2, make: { bauxite: 0.6 }, take: [], age: 2, mod: true },
+	bauxite: { name: 'Бокситовий кар\'єр', size: 2, make: { bauxite: 0.6 }, take: [], age: 2, mod: true, boost: 'robots' },
 	smelter: { name: 'Алюмінієвий завод', size: 2, make: {}, take: ['bauxite'], turn: 'alu', age: 2, mod: true, volt: true }, // volt: без струму майже не працює
 	techworks: { name: 'Завод техніки', size: 2, make: {}, take: ['cable', 'alu'], turn: 'tech', age: 2, mod: true, volt: true },
+	// Заводи від четвертої епохи з'являються на острові, коли вона починається: spawnAge() в ages.js.
+	quarry: { name: 'Вапняковий кар\'єр', size: 2, make: { stone: 0.7 }, take: [], age: 3, mod: true, boost: 'robots' },
+	sandpit: { name: 'Піщаний кар\'єр', size: 2, make: { sand: 0.7 }, take: [], age: 3, mod: true, boost: 'robots' },
+	cementworks: { name: 'Цементний завод', size: 2, make: {}, take: ['stone', 'coal'], turn: 'cement', age: 3, mod: true },
+	glassworks: { name: 'Скляний завод', size: 2, make: {}, take: ['sand'], turn: 'glass', age: 3, mod: true },
+	panelworks: { name: 'Завод панелей', size: 2, make: {}, take: ['cement', 'steel'], turn: 'panels', age: 3, mod: true },
+	gaswell: { name: 'Газова свердловина', size: 2, make: { gas: 0.7 }, take: [], age: 4, mod: true, boost: 'robots' },
+	fertworks: { name: 'Завод добрив', size: 2, make: {}, take: ['gas'], turn: 'fert', age: 4, mod: true },
+	plasticworks: { name: 'Завод пластику', size: 2, make: {}, take: ['oil', 'gas'], turn: 'plastic', age: 4, mod: true },
+	medworks: { name: 'Фабрика ліків', size: 2, make: {}, take: ['plastic', 'glass'], turn: 'meds', age: 4, mod: true },
+	plantation: { name: 'Каучукова плантація', size: 2, make: { rubber: 0.7 }, take: [], age: 5, mod: true, boost: 'fert' },
+	tyreworks: { name: 'Шинний завод', size: 2, make: {}, take: ['rubber'], turn: 'tyres', age: 5, mod: true },
+	motorworks: { name: 'Моторний завод', size: 2, make: {}, take: ['steel', 'alu'], turn: 'motors', age: 5, mod: true },
+	autoworks: { name: 'Автозавод', size: 2, make: {}, take: ['tyres', 'motors', 'glass'], turn: 'autos', age: 5, mod: true },
+	quartzmine: { name: 'Кварцова копальня', size: 2, make: { quartz: 0.7 }, take: [], age: 6, mod: true, boost: 'robots' },
+	chipworks: { name: 'Завод мікросхем', size: 2, make: {}, take: ['quartz', 'copper'], turn: 'chips', age: 6, mod: true, volt: true },
+	pcworks: { name: 'Завод комп\'ютерів', size: 2, make: {}, take: ['chips', 'plastic'], turn: 'computers', age: 6, mod: true },
+	robotworks: { name: 'Завод роботів', size: 2, make: {}, take: ['chips', 'motors'], turn: 'robots', age: 6, mod: true, volt: true },
+	uraniummine: { name: 'Уранова шахта', size: 2, make: { uranium: 0.7 }, take: [], age: 7, mod: true, boost: 'robots' },
+	enricher: { name: 'Збагачувальний завод', size: 2, make: {}, take: ['uranium'], turn: 'atomfuel', age: 7, mod: true, volt: true },
+	atomplant: { name: 'Атомна електростанція', size: 2, make: {}, take: ['atomfuel'], age: 7, mod: true, plant: 50 },
+	scanworks: { name: 'Завод томографів', size: 2, make: {}, take: ['atomfuel', 'chips'], turn: 'scanners', age: 7, mod: true },
+	lithiummine: { name: 'Літієві озера', size: 2, make: { lithium: 0.7 }, take: [], age: 8, mod: true, boost: 'robots' },
+	batteryworks: { name: 'Завод акумуляторів', size: 2, make: {}, take: ['lithium', 'copper'], turn: 'battery', age: 8, mod: true },
+	ecarworks: { name: 'Завод електромобілів', size: 2, make: {}, take: ['battery', 'motors'], turn: 'ecar', age: 8, mod: true, volt: true },
+	solarworks: { name: 'Завод сонячних панелей', size: 2, make: {}, take: ['quartz', 'glass'], turn: 'solar', age: 8, mod: true },
+	windfarm: { name: 'Вітрова електростанція', size: 2, make: {}, take: [], age: 8, mod: true, plant: 12, wind: true },
+	titanmine: { name: 'Титановий рудник', size: 2, make: { titan: 0.7 }, take: [], age: 9, mod: true, boost: 'robots' },
+	alloyworks: { name: 'Завод космічних сплавів', size: 2, make: {}, take: ['titan', 'alu'], turn: 'alloy', age: 9, mod: true, volt: true },
+	satworks: { name: 'Завод супутників', size: 2, make: {}, take: ['chips', 'solar'], turn: 'sats', age: 9, mod: true },
+	spaceport: { name: 'Космодром', size: 3, make: {}, take: ['alloy', 'sats', 'fuel'], turn: 'moon', age: 9, mod: true },
 };
 export const LOCOS = [
 	{ name: 'Джміль', kind: 'паровоз', price: 500, speed: 1.9, max: 4, upkeep: 0.5, need: 0, gas: 'вугілля', fuel: 0.55 },
@@ -80,6 +143,13 @@ export const LOCOS = [
 	{ name: 'Стриж', kind: 'електровоз', price: 2600, speed: 3.8, max: 6, upkeep: 1.5, need: 2500, gas: 'струм', fuel: 0.42, wire: true, age: 2 },
 	{ name: 'Мамут', kind: 'важкий тепловоз', price: 2300, speed: 2.4, max: 8, upkeep: 1.4, need: 1500, gas: 'дизель', fuel: 0.7, age: 1, tier: 1.5 }, // tier: місце в ряду кращих, якщо воно не таке, як номер
 	{ name: 'Блискавка', kind: 'швидкісний електровоз', price: 6800, speed: 4.6, max: 6, upkeep: 2.4, need: 6000, gas: 'струм', fuel: 0.55, wire: true, age: 2, tier: 4 },
+	{ name: 'Бізон', kind: 'здвоєний тепловоз', price: 5200, speed: 2.8, max: 10, upkeep: 2, need: 6000, gas: 'дизель', fuel: 0.9, age: 3, tier: 1.7 },
+	{ name: 'Рись', kind: 'газотурбовоз', price: 8200, speed: 3.6, max: 8, upkeep: 2.4, need: 9000, gas: 'газ', fuel: 0.85, age: 4, tier: 1.9 },
+	{ name: 'Вепр', kind: 'вантажний електровоз', price: 11500, speed: 3.9, max: 12, upkeep: 2.8, need: 12000, gas: 'струм', fuel: 0.75, wire: true, age: 5, tier: 2.5 },
+	{ name: 'Яструб', kind: 'швидкісний експрес', price: 17000, speed: 5.8, max: 8, upkeep: 3.4, need: 18000, gas: 'струм', fuel: 0.8, wire: true, age: 6, tier: 5 },
+	{ name: 'Атлант', kind: 'атомовоз', price: 26000, speed: 4.2, max: 14, upkeep: 4, need: 26000, gas: 'атом', fuel: 0.6, age: 7, tier: 6 },
+	{ name: 'Промінь', kind: 'сонячний локомотив', price: 34000, speed: 5.2, max: 12, upkeep: 3.2, need: 35000, gas: 'струм', fuel: 0.35, age: 8, tier: 7 },
+	{ name: 'Комета', kind: 'магнітний експрес', price: 60000, speed: 7.6, max: 12, upkeep: 5, need: 60000, gas: 'струм', fuel: 0.7, wire: true, age: 9, tier: 8 },
 ];
 /** Ціни на паливо, вибирають для острова: множник до fuel (монет за клітинку шляху). */
 export const FUEL = { free: 0, norm: 1, hard: 2.2 };
@@ -107,7 +177,7 @@ export const UPGRADES = {
 export const UPGRADE_PRICE = [500, 1200, 2600];
 /** Середня клітинка станції або єдина клітинка зупинки. */
 export const mid = st => { const c = st.tracks ? st.tracks[0] : st.cells; return c[c.length >> 1]; };
-export const WAGON_CAP = 10, MONTH = 15, MAX_LOAN = 6000, RICH = 1e9; // RICH: каса творчого режиму
+export const WAGON_CAP = 10, MONTH = 15, RICH = 1e9; // RICH: каса творчого режиму
 const LOCO_LEN = 0.74, WAGON_LEN = 0.56;
 export const trainLength = n => LOCO_LEN + n * WAGON_LEN;
 /** Відстань від голови потяга до середини вагона i (0 = локомотив). */
@@ -223,19 +293,19 @@ export class Heap {
 }
 
 export class Sim {
-	/** opts: size, towns, sites, кожне 's', 'm' або 'l'; land зі списку LANDS. */
-	constructor(seed = 7, opts = {}) {
+	/** opts: size, towns, sites, кожне 's', 'm' або 'l'; land зі списку LANDS; eco зі списку ECO. fresh: новий острів, а не збереження. */
+	constructor(seed = 7, opts = {}, fresh = true) {
 		this.seed = seed;
-		this.opts = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'free', era: 'n', plan: 'n', mode: 'n', ...opts }; // острови до версії 1.6 палива не платили, до 4.0 не мали епох, а до 4.1 міста мали однакові вулиці (plan) і не було творчого режиму (mode)
+		this.opts = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'free', era: 'n', plan: 'n', mode: 'n', eco: 'norm', ...opts }; // острови до версії 1.6 палива не платили, до 4.0 не мали епох, а до 4.1 міста мали однакові вулиці (plan) і не було творчого режиму (mode)
 		if (!Object.hasOwn(FUEL, this.opts.fuel)) this.opts.fuel = 'free';
 		for (const k in RULES) if (!RULES[k].includes(this.opts[k])) this.opts[k] = RULES[k][0]; // острови до версії 1.9 їздять за старими правилами
-		const o = this.opts; for (const k of ['era', 'plan', 'mode']) if (o[k] !== 'y') o[k] = 'n'; if (!Object.hasOwn(SIZES, o.size)) o.size = 'm'; if (!LANDS.includes(o.land)) o.land = 'm'; for (const k of ['towns', 'sites']) if (!['s', 'm', 'l'].includes(o[k])) o[k] = 'm';
+		const o = this.opts; for (const k of ['era', 'plan', 'mode']) if (o[k] !== 'y') o[k] = 'n'; if (!Object.hasOwn(SIZES, o.size)) o.size = 'm'; if (!LANDS.includes(o.land)) o.land = 'm'; for (const k of ['towns', 'sites']) if (!['s', 'm', 'l'].includes(o[k])) o[k] = 'm'; if (!Object.hasOwn(ECO, o.eco)) o.eco = 'norm'; this.eco = ECO[o.eco]; // до версії 5.0 економіка була одна
 		this.modern = o.era === 'y'; this.free = o.mode === 'y'; this.varied = o.plan === 'y'; this.era = this.modern ? { n: this.free ? ERAS.length - 1 : 0, done: [] } : null; this.vast = SIZES[o.size] >= 100;
 		this.purse = this.common = {}; this.team = null; this.me = this.now = 0; this.by = -1; this.hand = null; // спільна гра: team.js
-		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || k === 'mode' || RULES[k] || v === (k === 'era' || k === 'plan' ? 'n' : 'm')); // звичайний острів має лишатися таким, як у версії 1.0
+		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || k === 'mode' || k === 'eco' || RULES[k] || v === (k === 'era' || k === 'plan' ? 'n' : 'm')); // звичайний острів має лишатися таким, як у версії 1.0
 		this.wake(); this.routes = []; this.deed = new Uint8Array(N * N); // deed: хто проклав колію чи дорогу
 		this.listen = () => {};       // (подія, дані) для графіки та інтерфейсу
-		this.money = this.free ? RICH : 4000; this.loan = 0; this.time = 0;
+		this.money = this.free ? RICH : this.eco.start; this.loan = 0; this.time = 0;
 		this.stations = []; this.trains = []; this.nextId = 1;
 		const few = () => (this.vast ? {} : new Int32Array(N * N)); this.freshGrid(); // на великому острові тримаємо лише зайняті клітинки
 		this.sheds = []; this.shedAt = few(); this.signals = []; this.ways = new Map(); this.held = new Map(); this.turnMemo = new Map();
@@ -248,8 +318,8 @@ export class Sim {
 		this.road = new Uint8Array(N * N); this.haltAt = few(); this.depotAt = few();
 		this.siteAt = new Int16Array(N * N).fill(-1);
 		this.sites = []; this.indexSignals(); this.razed = false;
-		if (this.vast) { this.generateWide(); this.hideLater(); return; }
-		this.H = new Float32Array(N * N); this.tree = new Uint8Array(N * N); this.generate(); this.H0 = this.H.slice(); this.tree0 = this.tree.slice(); this.razed = false; this.hideLater();
+		if (this.vast) this.generateWide(); else { this.H = new Float32Array(N * N); this.tree = new Uint8Array(N * N); this.generate(); this.H0 = this.H.slice(); this.tree0 = this.tree.slice(); this.razed = false; }
+		this.hideLater(); this.born = this.sites.length; if (fresh && this.free && this.era) this.spawnAll(); // born: скільки об'єктів було від початку
 	}
 	/** Повертає світові його розмір, якщо тим часом створювали інший. */
 	wake() { N = SIZES[this.opts.size]; }
@@ -261,7 +331,7 @@ export class Sim {
 			this.siteAt.fill(-1); this.road.fill(0); this.roadKind.fill(0); this.tree.fill(0); this.sites = []; this.lay(this.seed + i * 7919);
 			if (this.plain) return;
 			const land = this.H.reduce((n, h) => n + (h > 0.25), 0) / this.H.length, towns = this.sites.filter(s => s.kind === 'town').length;
-			if (land > 0.3 && towns > 2 && Object.keys(SITES).every(k => (SITES[k].mod && !this.modern) || this.sites.some(s => s.kind === k)) && this.sites.length >= Math.min(12 + EXTRA[this.opts.size][this.opts.sites] * 0.7, 30) && (this.opts.land === 'm' || this.joined())) return;
+			if (land > 0.3 && towns > 2 && Object.keys(SITES).every(k => (SITES[k].mod && !this.modern) || SITES[k].age > 2 || this.sites.some(s => s.kind === k)) && this.sites.length >= Math.min(12 + EXTRA[this.opts.size][this.opts.sites] * 0.7, 30) && (this.opts.land === 'm' || this.joined())) return;
 		}
 	}
 	/** Чи можна дістатися колією чи мостом від першого об'єкта до всіх інших: гори не мають нікого замкнути. */
@@ -560,7 +630,7 @@ export class Sim {
 	kindOf(t) { return t.plane !== undefined ? 'plane' : t.ship !== undefined ? 'ship' : t.type !== undefined ? 'car' : 'train'; }
 	/** Список моделей цього виду й поле, де записано номер моделі. */
 	models(t) { return { plane: [PLANES, 'plane'], ship: [SHIPS, 'ship'], car: [CARS, 'type'], train: [LOCOS, 'model'] }[this.kindOf(t)]; }
-	upkeepOf(t) { const [all, k] = this.models(t); return t.state === 'depot' && t.home ? 0 : all[t[k]].upkeep; }
+	upkeepOf(t) { const [all, k] = this.models(t); return t.state === 'depot' && t.home ? 0 : all[t[k]].upkeep * this.eco.keep; }
 	riders(r) { return this.fleet().filter(t => t.route === r.id); }
 	/** Маршрут із тими самими зупинками, хоч би з якої він починався, або новий. У спільній грі в кожного гравця маршрути свої. */
 	routeFor(kind, stops) {
@@ -638,8 +708,8 @@ export class Sim {
 	capacity(s) { return (SITES[s.kind].turn ? 200 : 60 + 40 * s.level) + 80 * (s.up?.store || 0); }
 	power(s) { return (0.75 + 0.25 * s.level) * (1 + 0.35 * (s.up?.speed || 0)) * this.juice(s); }
 	/** Як струм змінює швидкість роботи. */
-	juice(s) { return SITES[s.kind].volt ? 0.25 + 0.95 * (s.volt || 0) : s.volt && s.kind !== 'power' ? 1 + 0.5 * s.volt : 1; }
-	upgrades(s) { return s.kind === 'town' ? [] : s.kind === 'power' ? ['quality'] : ['speed', 'store', 'quality']; }
+	juice(s) { return SITES[s.kind].volt ? 0.25 + 0.95 * (s.volt || 0) : s.volt && !SITES[s.kind].plant ? 1 + 0.5 * s.volt : 1; }
+	upgrades(s) { return s.kind === 'town' ? [] : SITES[s.kind].plant ? SITES[s.kind].wind ? ['speed'] : ['quality'] : ['speed', 'store', 'quality']; }
 	upgrade(s, k) {
 		const n = s.up?.[k]; if (n === undefined || n >= UPGRADE_PRICE.length || !this.upgrades(s).includes(k) || !this.pay(UPGRADE_PRICE[n], 'build')) return false;
 		s.up[k]++; s.live = true; this.listen('upgrade', s); return true;
@@ -655,7 +725,7 @@ export class Sim {
 				if (!to) continue;
 				const src = this.stop(w.src), b = mid(st), a = src ? mid(src) : b;
 				const dist = Exact.hypot(cx(a) - cx(b), cz(a) - cz(b));
-				const cash = w.n * dist * CARGO[w.cargo].rate * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
+				const cash = w.n * dist * CARGO[w.cargo].rate * this.eco.pay * this.demand(w.cargo) * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
 				sum += cash; got[w.cargo] = (got[w.cargo] || 0) + w.n; this.deliver(to, w.cargo, w.n); w.n = 0;
 			}
 			if (sum > 0) { sum = Math.round(sum); this.earn(sum); t.earned += sum; this.enter(t, 0, sum); this.listen('sale', { t, st, sum, got }); }
@@ -696,24 +766,24 @@ export class Sim {
 		const was = this.total; this.total += n; if (this.hand) this.hand.cargo += n;
 		if (!this.era) for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
 		if (s.kind === 'town') {
-			s.growth += n * ({ pax: 0.6, planks: 1.2, food: 1.6, toys: 3, furniture: 2.2, tech: 4 }[c] || 1) * (1 + 0.5 * (s.volt || 0));
+			s.growth += n * (GROW[c] || 1) * (1 + 0.5 * (s.volt || 0));
 			while (s.growth > 16 + s.houses * 2.5) { s.growth -= 16 + s.houses * 2.5; if (!this.addHouse(s)) break; this.listen('house', s); this.promote(s); }
-		} else if (s.kind === 'power') this.stoke(s, c, n); else if (SITES[s.kind].turn) s.stock[c] = Math.min(300 + 80 * s.up.store, (s.stock[c] || 0) + n);
+		} else if (SITES[s.kind].boost === c) { s.fed = Math.min(300, (s.fed || 0) + n); s.live = true; } else if (SITES[s.kind].plant) this.stoke(s, c, n); else if (SITES[s.kind].turn) s.stock[c] = Math.min(300 + 80 * s.up.store, (s.stock[c] || 0) + n);
 	}
 
 	promote(s) {
 		const n = townLevel(s.houses); if (n <= s.level) return;
 		s.level = n; const cells = this.streets(s); if (cells.length) this.touchRoad(cells);
-		const fresh = n > (s.best || 0); if (fresh) { s.best = n; this.earn(200 * n, 'prize'); } this.listen('town', { s, fresh }); // за відбудоване вдруге не платимо
+		const fresh = n > (s.best || 0); if (fresh) { s.best = n; this.earn(this.prizeOf(200 * n), 'prize'); } this.listen('town', { s, fresh }); // за відбудоване вдруге не платимо
 	}
 
 	step(dt) {
 		this.time += dt; this.stir(dt); if (this.poles.size) this.stepGrid(dt);
 		for (const s of this.sites) {
 			if (s.dead || (this.vast && !s.live) || (this.era && this.shut(s))) continue;
-			const k = SITES[s.kind];
+			const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
 			for (const c in k.make) {
-				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) : k.make[c] * this.power(s);
+				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) : k.make[c] * this.power(s) * twice;
 				s.stock[c] = Math.min(this.capacity(s), (s.stock[c] || 0) + r * dt);
 			}
 			if (k.turn) {
@@ -729,7 +799,7 @@ export class Sim {
 		this.watch(dt); this.settle(dt);
 	}
 	setLoan(k) {
-		if (k > 0) { if (this.loan + k <= MAX_LOAN) { this.loan += k; this.money += k; } }
+		if (k > 0) { if (this.loan + k <= this.eco.limit) { this.loan += k; this.money += k; } }
 		else { const n = Math.min(this.loan, -k); if (this.money >= n) { this.loan -= n; this.money -= n; } } // після поділу каси борг може бути не круглий
 	}
 
@@ -742,10 +812,10 @@ export class Sim {
 		each(this.road, (c, m) => { if (!lane?.has(c)) road.push(c, m); }); each(this.roadKind, (c, m) => { if (!lane?.has(c) && this.hasRoad(c)) roadKind.push(c, m); });
 		if (lane) for (const [c, v] of lane) { if (this.road[c] !== (v & 15)) road.push(c, this.road[c]); if (this.roadKind[c] !== v >> 4) roadKind.push(c, this.roadKind[c]); } // вулиці великого острова будуються разом із ним: пишемо лише зміни
 		return JSON.stringify({
-			...this.saveTeam(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			...this.saveTeam(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
-			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, up: s.up })),
+			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, up: s.up })),
 			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
 			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false })),
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
@@ -754,12 +824,12 @@ export class Sim {
 	static load(text) {
 		const d = JSON.parse(text);
 		if (d.v !== 1) throw new Error('unknown save');
-		const s = new Sim(d.seed, d.opts);
+		const s = new Sim(d.seed, d.opts, false);
 		for (const k of ['money', 'loan', 'time', 'nextId', 'done', 'total', 'goal', 'year', 'lastYear', 'stations']) s[k] = d[k];
 		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
-		if (d.era && s.era) s.era = d.era; s.loadVeil(d);
+		if (d.era && s.era) s.era = d.era; if (s.free && s.era) s.era.n = ERAS.length - 1; s.loadVeil(d); s.loadGrown(d);
 		if (d.road && !s.vast) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
 		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
 		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;
@@ -771,7 +841,7 @@ export class Sim {
 		for (let i = 0; i < road.length; i += 2) { s.road[road[i]] = road[i + 1]; s.tree[road[i]] = 0; }
 		d.sites.forEach((q, i) => {
 			const t = s.sites[q.n ?? i]; if (q.dead) { s.vanish(t); return; }
-			if (s.vast) t.live = true; if (q.charge !== undefined) t.charge = q.charge; if (q.best) t.best = q.best; t.stock = q.stock; t.level = q.level; t.taken = q.taken; if (q.up) t.up = q.up;
+			if (s.vast) t.live = true; if (q.charge !== undefined) t.charge = q.charge; if (q.best) t.best = q.best; if (q.fed) t.fed = q.fed; t.stock = q.stock; t.level = q.level; t.taken = q.taken; if (q.up) t.up = q.up;
 			if (t.kind === 'town') {
 				t.growth = q.growth;
 				for (const c of t.homes) if (!q.homes.includes(c)) { s.siteAt[c] = -1; t.cells = t.cells.filter(k => k !== c); }
@@ -803,8 +873,8 @@ export class Sim {
 		for (const t of s.trains) if (!s.route(t.route)) t.route = s.routeFor('rail', t.stops).id; // до версії 1.2 маршрутів не було
 		for (const t of s.cars) if (!s.route(t.route)) t.route = s.routeFor('road', t.stops).id;
 		if (s.team) for (const r of s.routes) r.own ??= s.whose(s.riders(r)[0]); // у версії 3.0 маршрути не мали власника
-		s.hideOld(d);
+		s.hideOld(d); if (s.free && s.era && !d.grown) s.spawnAll(); // творчий острів до версії 5.0 мав заводи лише трьох епох
 		return s;
 	}
 }
-Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, gridMethods); purses(Sim.prototype);
+Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, gridMethods, economyMethods); purses(Sim.prototype);

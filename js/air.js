@@ -10,9 +10,15 @@ export const PLANES = [
 	{ name: 'Пелікан', kind: 'вантажний літак', pax: false, price: 3200, speed: 5, max: 3, upkeep: 1.5, need: 500, age: 1, gas: 'гас', fuel: 1 },
 	{ name: 'Альбатрос', kind: 'реактивний лайнер', pax: true, price: 9500, speed: 9, max: 6, upkeep: 3, need: 4000, age: 2, gas: 'гас', fuel: 1.8 },
 	{ name: 'Кондор', kind: 'важкий вантажний літак', pax: false, price: 10500, speed: 8, max: 8, upkeep: 3.2, need: 4000, age: 2, gas: 'гас', fuel: 2 },
+	{ name: 'Журавель', kind: 'широкий лайнер', pax: true, price: 18000, speed: 9.6, max: 10, upkeep: 4, need: 9000, age: 4, gas: 'гас', fuel: 2.4 },
+	{ name: 'Гриф', kind: 'вантажний гігант', pax: false, price: 20000, speed: 8.6, max: 13, upkeep: 4.4, need: 9000, age: 4, gas: 'гас', fuel: 2.8 },
+	{ name: 'Стріла', kind: 'надзвуковий лайнер', pax: true, price: 36000, speed: 14, max: 10, upkeep: 6, need: 26000, age: 7, gas: 'гас', fuel: 3.6 },
+	{ name: 'Титан', kind: 'шестимоторний велетень', pax: false, price: 40000, speed: 9.4, max: 22, upkeep: 6.4, need: 26000, age: 7, gas: 'гас', fuel: 3.8 },
+	{ name: 'Зоря', kind: 'пасажирський космоплан', pax: true, price: 75000, speed: 18, max: 16, upkeep: 9, need: 60000, age: 9, gas: 'водень', fuel: 3.4 },
+	{ name: 'Сатурн', kind: 'вантажний космоплан', pax: false, price: 80000, speed: 15, max: 28, upkeep: 9.5, need: 60000, age: 9, gas: 'водень', fuel: 4 },
 ];
 /** Що беруть вантажні літаки: сировина для неба заважка. */
-export const AIR_CARGO = ['food', 'planks', 'steel', 'toys', 'furniture', 'cable', 'alu', 'tech'];
+export const AIR_CARGO = ['food', 'planks', 'steel', 'toys', 'furniture', 'cable', 'alu', 'tech', 'meds', 'plastic', 'tyres', 'motors', 'chips', 'computers', 'robots', 'atomfuel', 'scanners', 'battery', 'solar', 'alloy', 'sats', 'moon'];
 export const AIR_REACH = 5, BAYS = [-1.7, 0, 1.7];
 const LINE = -1.08, PARK = 0.15; // вісь смуги й місце стоянки впоперек аеропорту
 const R = 2.4, TAXI = 1.2, LAND = 2.6, SLOPE = 9, FINAL = 3, APART = 10, UNEVEN = 0.8;

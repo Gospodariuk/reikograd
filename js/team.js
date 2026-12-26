@@ -2,7 +2,7 @@
 // Кожен гравець рахує весь острів у себе. Щоб острови збігалися, змінювати їх можна лише командами act(гравець, назва, дані).
 import { N, GOALS, CARS, SHIPS, PLANES, MONTH, RICH, each } from './sim.js';
 
-export const MAX_PLAYERS = 4, START_MONEY = 4000;
+export const MAX_PLAYERS = 4;
 export const HUES = ['#ff4238', '#2f86f0', '#ffb400', '#a24bff'];
 /** Поля каси. Sim бере їх з purse: в одного гравця каса одна, у спільній грі спільна або своя в кожного. */
 export const PURSE = ['money', 'loan', 'done', 'total', 'year', 'lastYear', 'recent', 'fuelRate', 'spent'];
@@ -80,7 +80,7 @@ export const teamMethods = {
 	seat(p) { const t = this.team; if (!t) return; this.now = t.players[p ?? 0] ? p ?? 0 : 0; this.purse = this.purseOf(this.now); this.hand = t.players[this.now].stat; },
 	/** Повертає касу того, хто дивиться на екран. */
 	unseat() { this.by = -1; this.hand = null; if (this.team) { this.now = this.team.players[this.me] ? this.me : 0; this.purse = this.purseOf(this.now); } },
-	freshPurse() { return { money: this.free ? RICH : START_MONEY, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
+	freshPurse() { return { money: this.free ? RICH : this.eco.start, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
 	upkeepBy(p) { let sum = 0; for (const t of this.fleet()) if (this.whose(t) === p) sum += this.upkeepOf(t); return sum + this.civicUpkeep(p); },
 	upkeep() { return this.team?.own ? this.upkeepBy(this.now) : this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); },
 	/** Кінець кроку: утримання, відсотки, рік і цілі для кожної каси. */
@@ -88,7 +88,7 @@ export const teamMethods = {
 		const t = this.team, y = Math.floor(this.time / (MONTH * 12)), fresh = y !== Math.floor((this.time - dt) / (MONTH * 12));
 		const close = u => {
 			this.fuelRate += (this.spent / dt - this.fuelRate) * Math.min(1, dt / 15); this.money -= u; this.year.upkeep += u;
-			if (this.loan) { const i = this.loan * 0.06 * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
+			if (this.loan) { const i = this.loan * this.eco.rate * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
 			while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
 			if (fresh) { this.lastYear = this.year; this.year = this.freshYear(); }
 		};
@@ -108,7 +108,7 @@ export const teamMethods = {
 		const g = GOALS[this.goal]; if (!g) return null; if (!this.team?.own) return g.at(this);
 		const was = this.purse, all = this.pooled(); this.purse = all; const out = g.at(this); this.purse = was; return out;
 	},
-	pooled() { const all = { ...this.freshPurse(), money: 0 }; for (const q of this.team.players) if (q) { const u = q.purse; all.money += u.money; all.loan += u.loan; all.total += u.total - (q.base || 0); for (const c in u.done) all.done[c] = (all.done[c] || 0) + u.done[c]; } return all; },
+	pooled() { const all = { ...this.freshPurse(), money: 0 }; for (const q of this.team.players) if (q) { const u = q.purse; all.money += u.money; all.loan += u.loan; all.total += u.total - (q.base || 0); for (const c in u.done) all.done[c] = (all.done[c] || 0) + u.done[c]; for (const c in u.year) all.year[c] = (all.year[c] || 0) + u.year[c]; } return all; },
 	/** Весь транспорт маршруту, для якого вже відкрито кращу модель: [[транспорт, найкраща заміна]]. */
 	renewal(r) { const p = this.by >= 0 ? this.by : this.me; return this.riders(r).filter(t => !this.team || this.team.touch === 'all' || this.whose(t) === p).map(t => [t, this.better(t).filter(o => o.open && !o.lack).pop()]).filter(q => q[1]); },
 

@@ -29,6 +29,8 @@ export const RAILS = [
 	{ name: 'Звичайна', full: 'Звичайна колія', price: 20, speed: 2.2, way: 1 },
 	{ name: 'Швидкісна', full: 'Швидкісна колія', price: 45, speed: 3, way: 0.85, age: 1 },
 	{ name: 'З дротами', full: 'Швидкісна колія з дротами', price: 75, speed: 4.8, way: 0.8, age: 2 },
+	{ name: 'Експресна', full: 'Високошвидкісна колія', price: 130, speed: 6, way: 0.75, age: 6, need: 18000 },
+	{ name: 'Магнітна', full: 'Магнітна колія', price: 240, speed: 8, way: 0.7, age: 9, need: 60000 },
 ];
 const BACK = 1000; // задки або з розворотом їдемо лише тоді, коли вперед дороги немає зовсім
 const STOP = 0.2, PUSH = [0.55, 0.7, 0.85], EXTRA_TRACK = 120, LONGER = 40;
@@ -95,7 +97,7 @@ export const railMethods = {
 	gauge(cells, kind) { for (const c of cells) this.railKind[c] = this.rail[c] ? Math.max(this.railKind[c], kind) : kind; },
 	wires(t) { return !!LOCOS[t.model].wire; },
 	/** Чи проїде клітинкою електровоз: дроти є або це депо. */
-	live(c) { return this.railKind[c] === 2 || this.shedAt[c] > 0; },
+	live(c) { return this.railKind[c] >= 2 || this.shedAt[c] > 0; },
 	/** Чи пройде електровоз увесь маршрут під дротами. */
 	wired(stops) { const k = 'wire:' + stops.join(); if (!this.turnMemo.has(k)) this.turnMemo.set(k, !!this.circuit(stops, true)); return this.turnMemo.get(k); },
 	/** Усі клітинки маршруту, гірші за kind, разом із запасними платформами та виїздом із депо: {cells, cost}. */
@@ -487,7 +489,7 @@ export const railMethods = {
 			if (!shut && t.v > 0.1) t.stuck = 0;
 		}
 		const left = Math.max(0, end - t.s), load = t.cars.reduce((s, w) => s + 0.3 + w.n / WAGON_CAP, 0), [x, z] = this.at(p, t.s), [bx, bz] = this.at(p, t.s - 0.6), climb = Math.max(-0.1, Math.min(0.55, (this.deck(x, z) - this.deck(bx, bz)) * 1.6));
-		let top = L.speed * (1 - load * 0.03) * (1 - climb) * (t.rev ? PUSH[t.model] : 1); const i = this.headAt(t), q = p.steps[i], r = p.steps[i + 1];
+		let top = L.speed * (1 - load * 0.03) * (1 - climb) * (t.rev ? PUSH[t.model] ?? 0.85 : 1); const i = this.headAt(t), q = p.steps[i], r = p.steps[i + 1];
 		top = Math.min(top, RAILS[this.railKind[q[0]]].speed); if (bend(q[1], q[2]) > 1 || (r && bend(r[1], r[2]) > 1 && p.ends[i] - t.s < 0.4)) top = Math.min(top, 1.3); if (t.slow > t.s) top = Math.min(top, 1.6); if (p.b && i === n - 1) top = Math.min(top, 1);
 		top = left < 0.004 ? 0 : Math.min(top, Math.sqrt(3.2 * left) + 0.08);
 		t.v = top < t.v ? Math.max(top, t.v - 5 * dt) : Math.min(top, t.v + 0.9 * dt); const way = Math.min(t.v * dt, left);

@@ -6,6 +6,10 @@ export const SHIPS = [
 	{ name: 'Чайка', kind: 'катер', price: 1000, speed: 1.4, max: 4, upkeep: 0.6, need: 0, gas: 'дизель', fuel: 0.45 },
 	{ name: 'Дельфін', kind: 'пароплав', price: 3400, speed: 1.6, max: 8, upkeep: 1.4, need: 1000, age: 1, gas: 'вугілля', fuel: 1.1 },
 	{ name: 'Кит', kind: 'контейнеровоз', price: 9000, speed: 1.9, max: 14, upkeep: 2.6, need: 4000, age: 2, gas: 'дизель', fuel: 1.9 },
+	{ name: 'Касатка', kind: 'газовоз', price: 15000, speed: 2.2, max: 20, upkeep: 3.4, need: 9000, age: 4, gas: 'дизель', fuel: 2.3 },
+	{ name: 'Скат', kind: 'судно на підводних крилах', price: 19000, speed: 3.8, max: 14, upkeep: 3.6, need: 18000, age: 6, gas: 'дизель', fuel: 2.6 },
+	{ name: 'Нарвал', kind: 'атомний контейнеровоз', price: 32000, speed: 2.8, max: 32, upkeep: 5, need: 26000, age: 7, gas: 'атом', fuel: 1.6 },
+	{ name: 'Левіафан', kind: 'корабель без екіпажу', price: 60000, speed: 3.6, max: 44, upkeep: 6.5, need: 60000, age: 9, gas: 'струм', fuel: 2 },
 ];
 
 export const PORT_REACH = 4; // берег рідко буває впритул до заводу

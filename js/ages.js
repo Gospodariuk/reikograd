@@ -1,8 +1,9 @@
 // Епохи: у кожної свої цілі, транспорт, заводи й рецепти. Методи додаються до класу Sim у кінці sim.js.
 // Щоб додати епоху: новий запис у кінці ERAS, а нові моделі, заводи, колії й дороги отримують поле age з її номером (рахуємо від нуля).
-import { N, SITES, RAILS, ROADS, LOCOS, CARS, SHIPS, PLANES, CARGO, id } from './sim.js';
+import { N, SITES, SIZES, RAILS, ROADS, LOCOS, CARS, SHIPS, PLANES, CARGO, DX, DZ, DECK, id, cx, cz, mid, random } from './sim.js';
+import { LATE, MORE, brought } from './eras.js';
+import { Exact } from './exact.js';
 
-const brought = (c, n, text, show, prize) => ({ text, show, prize, at: s => [s.done[c] || 0, n] });
 const upgraded = s => s.sites.reduce((n, t) => n + (t.up && !t.dead ? t.up.speed + t.up.store + t.up.quality : 0), 0);
 const homes = s => s.sites.reduce((n, t) => Math.max(n, t.houses && !s.asleep(t) ? t.houses : 0), 0);
 export const ERAS = [
@@ -46,7 +47,12 @@ export const ERAS = [
 			{ text: 'Перевезіть усього 6 000 одиниць вантажу', prize: 3000, at: s => [s.total, 6000] },
 		],
 	},
+	...LATE,
 ];
+MORE.forEach((l, i) => ERAS[i].goals.push(...l));
+
+/** Чи береться завод такого виду за вантаж c: як за сировину або як за те, що прискорює роботу. */
+export const wants = (kind, c) => SITES[kind].take.includes(c) || SITES[kind].boost === c;
 
 export const ageMethods = {
 	/** Чи відкрито модель транспорту, колію або дорогу: в епохах за епохою, інакше за перевезеним вантажем. */
@@ -70,8 +76,52 @@ export const ageMethods = {
 		const level = Math.round(sum / cells.length * 100) / 100; if (cells.some(c => Math.abs(this.H[c] - level) > 0.03)) for (const c of cells) this.H[c] = level;
 		for (const c of cells) this.claim(s, c); return true;
 	},
+	/** Клітинки, до яких можна дістатися колією чи мостом від першого міста: нові заводи ставимо лише там. Великий острів цілком не обходимо. */
+	mainland() {
+		if (this.vast) return null; const h = c => Math.max(DECK, this.H[c]), home = this.sites.find(s => s.kind === 'town' && s.cells.length) || this.sites.find(s => s.cells.length); if (!home) return null;
+		const seen = new Uint8Array(N * N), todo = [home.cells[0]]; seen[todo[0]] = 1;
+		while (todo.length) { const c = todo.pop(), x = cx(c), z = cz(c); for (let d = 0; d < 4; d++) { const u = x + DX[d], v = z + DZ[d], e = id(u, v); if (u > 1 && v > 1 && u < N - 2 && v < N - 2 && !seen[e] && Math.abs(h(c) - h(e)) <= 0.45) { seen[e] = 1; todo.push(e); } } }
+		return seen;
+	},
+	/** Ставить на острів заводи епохи n (їх не було під час створення острова): набір поруч із гравцем, а на великих островах ще й біля інших міст. */
+	spawnAge(n) {
+		const plan = ERAS[n].grow, out = []; if (!plan) return out; const rnd = random(this.seed * 31 + 5000 + n * 977), land = this.mainland(), st = this.stations[0] || this.halts[0], towns = this.sites.filter(s => s.kind === 'town' && !s.dead);
+		const hub = st ? { x: cx(mid(st)), z: cz(mid(st)) } : this.sites[0], sets = this.vast ? Math.max(1, Math.min(80, Math.round(towns.length / 10))) : SIZES[this.opts.size] > 90 ? 2 : 1;
+		const room = (x, z, size, gap, rough, low = 0.25) => {
+			if (x < 5 || z < 5 || x + size > N - 5 || z + size > N - 5) return false; let min = 9, max = -9;
+			for (let b = -gap; b < size + gap; b++) for (let a = -gap; a < size + gap; a++) {
+				const c = id(x + a, z + b), own = a >= 0 && b >= 0 && a < size && b < size; if (this.busy(c) || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c]) return false; if (!own) continue;
+				if (this.poles.has(c) || (land && !land[c]) || this.H[c] < low) return false; min = Math.min(min, this.H[c]); max = Math.max(max, this.H[c]);
+			}
+			return max - min <= rough;
+		};
+		const spot = (o, lo, hi, size) => {
+			for (let i = 0; i < 160; i++) { const a = rnd() * 6.283, d = (lo + (hi - lo) * rnd()) * (1 + i / 160), x = Math.round(o.x + Exact.cos(a) * d), z = Math.round(o.z + Exact.sin(a) * d); if (room(x, z, size, i < 110 ? 2 : 1, 0.4 + i / 400)) return [x, z]; }
+			for (const [gap, rough, low] of [[1, 0.8, 0.25], [0, 1.2, 0.25], [0, 3, 0.05]]) for (let r = lo; r < Math.min(N, 90); r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a += Math.abs(b) === r ? 1 : 2 * r) if (room(o.x + a, o.z + b, size, gap, rough, low)) return [o.x + a, o.z + b];
+			return null;
+		};
+		for (let k = 0; k < sets; k++) {
+			const o = k ? towns[rnd() * towns.length | 0] : hub, mine = {}; if (!o) break;
+			for (const [kind, by, lo, hi] of plan) {
+				let near = mine[by]; if (!near) { let far = this.vast ? 90 * 90 : 1e9; near = o; for (const s of this.sites) if (s.kind === by && !s.dead && !s.veil) { const d = (s.x - o.x) * (s.x - o.x) + (s.z - o.z) * (s.z - o.z); if (d < far) { far = d; near = s; } } }
+				const at = spot(near, lo, hi, SITES[kind].size); if (!at) continue; const s = this.raise(kind, at[0], at[1]); let sum = 0; for (const c of s.cells) sum += this.H[c]; const level = Math.round(sum / s.cells.length * 100) / 100; for (const c of s.cells) this.H[c] = level;
+				for (const c in SITES[kind].make) if (this.vast) s.stock[c] = Math.round(this.capacity(s) / 2); mine[kind] = s; out.push(s);
+			}
+		}
+		return out;
+	},
+	/** Додає об'єкт у кінець списку, щоб номери решти не змінилися. */
+	raise(kind, x, z, dead) {
+		const k = SITES[kind], same = this.sites.reduce((n, s) => n + (s.kind === kind), 0), s = { id: this.sites.length, kind, x, z, size: k.size, name: k.name + (same ? ' ' + (same + 1) : ''), stock: {}, level: 1, taken: 0, cells: [], up: { speed: 0, store: 0, quality: 0 } };
+		this.sites.push(s); if (!dead) for (let b = 0; b < k.size; b++) for (let a = 0; a < k.size; a++) this.claim(s, id(x + a, z + b)); return s;
+	},
+	/** Творчий режим: заводи всіх епох одразу. */
+	spawnAll() { for (let n = 0; n < ERAS.length; n++) this.spawnAge(n); },
+	/** Для збереження: заводи, що з'явилися вже під час гри. */
+	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => [s.kind, s.x, s.z]) } : {}; },
+	loadGrown(d) { const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))); for (const [kind, x, z] of d.grown || []) this.raise(kind, x, z, gone.has(this.sites.length)); },
 	/** Почалася нова епоха: її заводи з'являються на острові. */
-	revealAll() { const out = []; for (const s of this.sites) if (s.veil && !this.shut(s) && this.reveal(s)) out.push(s); if (out.length) this.listen('rise', out); return out; },
+	revealAll() { const out = this.spawnAge(this.era.n); for (const s of this.sites) if (s.veil && !this.shut(s) && this.reveal(s)) out.push(s); if (out.length) this.listen('rise', out); return out; },
 	/** Для збереження: які майбутні заводи все ж показано (острови до версії 4.2) і які стали не на своє місце. */
 	saveVeil() { if (!this.era || this.free) return {}; return { shown: this.sites.filter(s => !s.dead && !s.veil && this.shut(s)).map(s => s.id), moved: this.sites.filter(s => s.moved && !s.dead).flatMap(s => [s.id, s.x, s.z]) }; },
 	loadVeil(d) {
@@ -87,7 +137,7 @@ export const ageMethods = {
 	/** Чи ще не працює об'єкт, бо його епоха попереду. */
 	shut(s) { return !!this.era && (SITES[s.kind].age || 0) > this.era.n; },
 	/** Чи приймає об'єкт цей вантаж. */
-	takes(s, c) { return SITES[s.kind].take.includes(c) && !this.shut(s); },
+	takes(s, c) { return wants(s.kind, c) && !this.shut(s); },
 	/** Чи буває такий вантаж на цьому острові. */
 	trades(c) { return this.modern || !CARGO[c].mod; },
 	/** Номер епохи, без якої команда ще недоступна, або 0. */
@@ -98,7 +148,7 @@ export const ageMethods = {
 	},
 	/** Стан цілі епохи: [зроблено, треба]. Перевезене гравцями з різними касами додається. */
 	tally(g) { if (!this.team?.own) return g.at(this); const was = this.purse; this.purse = this.pooled(); const out = g.at(this); this.purse = was; return out; },
-	award(sum) { const t = this.team; if (!t?.own) { this.earn(sum, 'prize'); return; } t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(sum, 'prize'); } }); this.unseat(); },
+	award(sum) { sum = this.prizeOf(sum); const t = this.team; if (!t?.own) { this.earn(sum, 'prize'); return; } t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(sum, 'prize'); } }); this.unseat(); },
 	/** Двічі на секунду перевіряє цілі епохи; коли виконано досить, відкриває наступну. */
 	stepEra(dt) {
 		const e = this.era; if (this.free || Math.floor(this.time * 2) === Math.floor((this.time - dt) * 2)) return; const now = ERAS[e.n];

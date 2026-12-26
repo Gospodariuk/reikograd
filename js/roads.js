@@ -11,12 +11,22 @@ export const CARS = [
 	{ name: 'Тур', kind: 'важка вантажівка', bus: false, cap: 20, price: 1000, speed: 2.3, upkeep: 0.3, need: 800, age: 1, gas: 'дизель', fuel: 0.55 },
 	{ name: 'Сокіл', kind: 'електробус', bus: true, cap: 36, price: 2200, speed: 3.1, upkeep: 0.5, need: 3000, age: 2, gas: 'струм', fuel: 0.45 },
 	{ name: 'Зубр', kind: 'тягач', bus: false, cap: 32, price: 2400, speed: 2.7, upkeep: 0.5, need: 3000, age: 2, gas: 'дизель', fuel: 0.8 },
+	{ name: 'Жираф', kind: 'двоповерховий автобус', bus: true, cap: 48, price: 3600, speed: 3.3, upkeep: 0.7, need: 6000, age: 3, gas: 'дизель', fuel: 0.8 },
+	{ name: 'Буйвіл', kind: 'будівельний автопоїзд', bus: false, cap: 44, price: 4000, speed: 3, upkeep: 0.7, need: 6000, age: 3, gas: 'дизель', fuel: 1 },
+	{ name: 'Вивірка', kind: 'міжміський експрес', bus: true, cap: 54, price: 5800, speed: 4.1, upkeep: 0.9, need: 12000, age: 5, gas: 'дизель', fuel: 0.9 },
+	{ name: 'Лось', kind: 'магістральний тягач', bus: false, cap: 54, price: 6200, speed: 3.8, upkeep: 0.9, need: 12000, age: 5, gas: 'дизель', fuel: 1.1 },
+	{ name: 'Світлячок', kind: 'безпілотний автобус', bus: true, cap: 62, price: 8500, speed: 4.4, upkeep: 0.8, need: 18000, age: 6, gas: 'струм', fuel: 0.7 },
+	{ name: 'Мураха', kind: 'безпілотна вантажівка', bus: false, cap: 62, price: 9000, speed: 4.1, upkeep: 0.8, need: 18000, age: 6, gas: 'струм', fuel: 0.8 },
+	{ name: 'Бджола', kind: 'сонячний електробус', bus: true, cap: 80, price: 13000, speed: 5.2, upkeep: 1, need: 35000, age: 8, gas: 'струм', fuel: 0.5 },
+	{ name: 'Носоріг', kind: 'електричний автопоїзд', bus: false, cap: 80, price: 14000, speed: 4.8, upkeep: 1, need: 35000, age: 8, gas: 'струм', fuel: 0.6 },
 ];
 /** Види доріг. speed: найбільша швидкість, way: наскільки охоче сюди звертають, менше краще. */
 export const ROADS = [
 	{ name: 'Ґрунтова', full: 'Ґрунтова дорога', price: 4, speed: 1.3, way: 1.5 },
 	{ name: 'Бруківка', full: 'Бруківка', price: 9, speed: 2, way: 1.1 },
 	{ name: 'Асфальт', full: 'Асфальтова дорога', price: 16, speed: 3.2, way: 1, age: 1 },
+	{ name: 'Автострада', full: 'Автострада', price: 40, speed: 4.4, way: 0.9, age: 5, need: 12000 },
+	{ name: 'Розумна', full: 'Розумна дорога', price: 75, speed: 5.6, way: 0.85, age: 8, need: 35000 },
 ];
 /** Скільки місць у депо на кожному рівні та скільки коштує наступний рівень. Те саме для машин і потягів. */
 export const SLOTS = [8, 12, 18, 26], SLOT_PRICE = [500, 1200, 2500];

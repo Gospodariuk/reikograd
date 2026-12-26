@@ -4,7 +4,7 @@ import { N, SITES, DOZER, id, cx, cz } from './sim.js';
 import { Exact as Math } from './exact.js';
 
 export const SPAN = 4, WIRE_REACH = 2, POLE = { price: 30, water: 40, longest: 120 };
-const TARIFF = 0.2, BURN = 0.03, OUTPUT = 14, STORE = 400; // монет за одиницю струму за секунду, палива на одиницю, потужність станції, запас палива
+const TARIFF = 0.2, BURN = 0.03, STORE = 400, HEAT = { coal: 1, fuel: 2.5, atomfuel: 9 }; // монет за одиницю струму за секунду, палива на одиницю струму, запас палива, скільки дає одиниця вантажу
 const RING = []; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) RING.push([a, b]); RING.sort((p, q) => p[0] * p[0] + p[1] * p[1] - q[0] * q[0] - q[1] * q[1]);
 
 export const gridMethods = {
@@ -44,19 +44,19 @@ export const gridMethods = {
 		}
 	},
 	/** Скільки струму бере об'єкт. */
-	appetite(s) { const k = SITES[s.kind]; return s.dead || this.shut(s) || s.kind === 'power' ? 0 : s.kind === 'town' ? 1 + s.houses * 0.1 : k.volt ? 4 : 2; },
+	appetite(s) { const k = SITES[s.kind]; return s.dead || this.shut(s) || k.plant ? 0 : s.kind === 'town' ? 1 + s.houses * 0.1 : k.volt ? 4 : 2; },
 	stepGrid(dt) {
 		const g = this.current; if (g.dirty) this.solveGrid(); if (!g.nets.length) return;
 		for (const n of g.nets) {
-			let need = 0, have = 0, sold = 0; const plants = []; for (const i of n.sites) { const s = this.sites[i]; if (s.kind === 'power') { if (!s.dead && s.charge > 0) { plants.push(s); have += OUTPUT * this.power(s); } } else need += this.appetite(s); }
+			let need = 0, have = 0, sold = 0, wind = 0; const plants = []; for (const i of n.sites) { const s = this.sites[i], w = SITES[s.kind].plant; if (!w) { need += this.appetite(s); continue; } if (s.dead) continue; if (SITES[s.kind].wind) { wind += w * this.power(s); have += w * this.power(s); } else if (s.charge > 0) { plants.push(s); have += w * this.power(s); } }
 			const k = need && have ? Math.min(1, have / need) : 0; n.need = need; n.have = have; n.share = k;
-			for (const i of n.sites) { const s = this.sites[i]; if (s.kind === 'power' || s.dead) continue; s.volt = k; if (s.kind === 'town') sold += this.appetite(s) * k; }
-			for (const s of plants) s.charge = Math.max(0, s.charge - need * k * BURN * dt / plants.length); g.sold[n.own] += sold * TARIFF * dt;
+			for (const i of n.sites) { const s = this.sites[i]; if (SITES[s.kind].plant || s.dead) continue; s.volt = k; if (s.kind === 'town') sold += this.appetite(s) * k; }
+			for (const s of plants) s.charge = Math.max(0, s.charge - Math.max(0, need * k - wind) * BURN * dt / plants.length); g.sold[n.own] += sold * TARIFF * dt * this.eco.pay; // вітер палива не просить
 		}
 		if (dt && Math.floor(this.time / 5) !== Math.floor((this.time - dt) / 5)) g.sold.forEach((v, p) => { const sum = Math.floor(v); if (sum < 1) return; g.sold[p] -= sum; this.seat(p); this.earn(sum); }); // місто платить за струм власникові лінії
 	},
 	/** Електростанція запасає привезене паливо. */
-	stoke(s, c, n) { s.charge = Math.min(STORE, (s.charge || 0) + n * (c === 'fuel' ? 2.5 : 1)); },
+	stoke(s, c, n) { s.charge = Math.min(STORE, (s.charge || 0) + n * (HEAT[c] || 1)); },
 	netOf(s) { return this.current.nets.find(n => n.sites.includes(s.id)); },
 	saveGrid() { if (!this.poles.size) return {}; const list = [...this.poles.keys()], at = new Map(list.map((c, i) => [c, i])); return { poles: list.map(c => { const q = this.poles.get(c); return [c, q.own, ...q.to.map(e => at.get(e))]; }), sold: this.current.sold }; },
 	loadGrid(d) { if (!d.poles) return; for (const [c, own] of d.poles) this.poles.set(c, { own, to: [] }); for (const [c, , ...to] of d.poles) this.poles.get(c).to = to.map(i => d.poles[i][0]); if (d.sold) this.current.sold = d.sold; this.stepGrid(0); },
