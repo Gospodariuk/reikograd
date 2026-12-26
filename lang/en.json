@@ -2058,5 +2058,6 @@
 "Показати все дерево": "Show the whole tree",
 "Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "You can zoom the tech tree in and out with the mouse wheel, two fingers or the buttons below. The last button shows the whole tree at once",
 "Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "The branches look nicer: each has its own colour, name and count of what is unlocked, and the lines run straight like on a metro map",
-"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "The tech tree window is bigger, and the path to the selected node is highlighted"
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "The tech tree window is bigger, and the path to the selected node is highlighted",
+"Дерево розвитку більше не зникає, коли його сильно віддалити": "The tech tree no longer disappears when you zoom far out"
 }

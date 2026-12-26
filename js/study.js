@@ -85,7 +85,7 @@ export function makeStudy(kit) {
 	/** Прокручує дерево так, щоб вибраний вузол було видно. */
 	S.see = box => { const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; const a = f.getBoundingClientRect(), b = el.getBoundingClientRect(); f.scrollBy(b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2); };
 	/** Показує масштаб S.z на екрані. Здалеку на картках лишаються самі картинки. */
-	const size = f => { f.style.setProperty('--z', S.z); f.classList.toggle('tiny5', S.z < 0.58); f.classList.toggle('dot5', S.z < 0.35); const b = f.parentNode.querySelector('.now5'); b.textContent = `${Math.round(S.z * 100)}%`; };
+	const size = f => { f.style.setProperty('--z', S.z); f.classList.toggle('tiny5', S.z < 0.58); f.classList.toggle('speck5', S.z < 0.35); const b = f.parentNode.querySelector('.now5'); b.textContent = `${Math.round(S.z * 100)}%`; };
 	/** Змінює масштаб так, щоб точка (x, y) екрана лишилася на місці. */
 	const zoom = (f, z, x, y) => {
 		const wood = f.querySelector('.wood5'), a = wood.getBoundingClientRect(), old = S.z; z = Math.max(AWAY, Math.min(NEAR, z)); if (Math.abs(z - old) < 0.001) return;

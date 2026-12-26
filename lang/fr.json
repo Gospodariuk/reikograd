@@ -2058,5 +2058,6 @@
 "Показати все дерево": "Afficher tout l'arbre",
 "Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "L'arbre de développement peut être agrandi ou réduit avec la molette, deux doigts ou les boutons en bas. Le dernier bouton affiche tout l'arbre",
 "Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "Les branches sont plus belles : chacune a sa couleur, son nom et son compteur, et les lignes sont droites comme sur un plan de métro",
-"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "La fenêtre de l'arbre est plus grande et le chemin vers le nœud choisi est mis en évidence"
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "La fenêtre de l'arbre est plus grande et le chemin vers le nœud choisi est mis en évidence",
+"Дерево розвитку більше не зникає, коли його сильно віддалити": "L'arbre de développement ne disparaît plus quand on dézoome beaucoup"
 }

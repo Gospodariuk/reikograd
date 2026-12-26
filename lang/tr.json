@@ -2058,5 +2058,6 @@
 "Показати все дерево": "Tüm ağacı göster",
 "Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "Gelişim ağacını fare tekerleği, iki parmak veya alttaki düğmelerle yakınlaştırıp uzaklaştırabilirsiniz. Son düğme tüm ağacı gösterir",
 "Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "Dallar daha güzel: her birinin kendi rengi, adı ve sayacı var, çizgiler metro haritasındaki gibi düz",
-"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "Gelişim ağacı penceresi daha büyük ve seçilen düğüme giden yol vurgulanıyor"
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "Gelişim ağacı penceresi daha büyük ve seçilen düğüme giden yol vurgulanıyor",
+"Дерево розвитку більше не зникає, коли його сильно віддалити": "Gelişim ağacı çok uzaklaştırıldığında artık kaybolmuyor"
 }
