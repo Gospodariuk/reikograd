@@ -1,6 +1,7 @@
 // Екран «Дерево розвитку»: картки вузлів із лініями між ними, а поруч подробиці вибраного вузла. Самі правила в tree.js.
 import { SITES, CARGO } from './sim.js';
 import { NODES, nodeOf, givesOf } from './tree.js';
+import { ERAS } from './ages.js';
 
 const LOCK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0110 0v3" fill="none" stroke="#5d6683" stroke-width="2.600"/><rect x="4" y="10.500" width="16" height="11" rx="3" fill="#aab4cc" stroke="#5d6683" stroke-width="1.600"/></svg>';
 const NAMES = { road0: 'Машини', rail0: 'Залізниця', sea0: 'Кораблі', air1: 'Літаки', grid: 'Електромережа' };
@@ -8,12 +9,16 @@ const OWN = { car: 'Машини й автобуси на острові', bus: 
 const TABS = { work: 'Заводи', road: 'Машини', rail: 'Потяги', sea: 'Кораблі', air: 'Літаки' };
 /** Підписи гілок транспорту: рядок дерева та його назва. */
 const ROWS = { road: ['Туристичні автобуси', 'Міські автобуси', 'Вантажівки', 'Важкі вантажівки', 'Дороги'], rail: ['Паровози', 'Тепловози', 'Колії', 'Електровози', 'Швидкісні потяги', 'Майбутнє'], sea: ['Пасажирські та швидкі', 'Вантажні кораблі'], air: ['Пасажирські літаки', 'Вантажні літаки'] };
+/** Кольори гілок транспорту, рядок за рядком. */
+const HUES = { road: ['#d9571f', '#7d4fe0', '#2676c9', '#a87200', '#5d6b88'], rail: ['#4d5678', '#1f8f59', '#96632f', '#2676c9', '#d13a70', '#11859a'], sea: ['#11859a', '#2f5fc0'], air: ['#d9571f', '#7d4fe0'] };
+/** Межі масштабу дерева. */
+const NEAR = 1.8, AWAY = 0.15;
 /** Що ще дає вузол, крім моделей і заводів. */
 const ALSO = { rail0: 'станції, депо й світлофори', sea0: 'порти', air1: 'аеропорти', grid: 'лінії струму' };
 
 /** kit: {btn, esc, fmt, ic, coin, picture, vista, sim(), fresh(q): картинки того, що відкриває вузол}. */
 export function makeStudy(kit) {
-	const { btn, fmt, ic, picture, vista } = kit, S = { on: false, tab: 'work', at: '' }, sim = () => kit.sim();
+	const { btn, fmt, ic, picture, vista } = kit, S = { on: false, tab: 'work', at: '', z: 1 }, sim = () => kit.sim();
 	/** Модель, якою показуємо вузол транспорту: [вид, номер, вантаж, модель]. */
 	const star = q => { const g = givesOf(q), kind = ['locos', 'ships', 'planes', 'cars'].find(k => g[k].length), l = g[kind], [i, m] = kind === 'cars' && l[1] ? l[1] : l[0]; return [{ locos: 'loco', ships: 'ship', planes: 'plane', cars: 'car' }[kind], i, kind === 'cars' ? (m.bus ? 'pax' : 'coal') : kind === 'ships' ? 'toys' : kind === 'planes' ? (m.pax ? 'pax' : 'toys') : '', m]; };
 	S.name = q => NAMES[q.id] || (q.icon ? CARGO[q.icon].name : q.sites.length ? SITES[q.sites[0]].name : way(q) ? way(q)[2].full : star(q)[3].kind);
@@ -35,13 +40,27 @@ export function makeStudy(kit) {
 		return `<span class="badge">Розвиток</span> <small>Відкрито ${paid.filter(q => s.knows(q.id)).length} із ${paid.length}</small>`
 			+ (list.map(([q, st]) => { const j = st === 'study' && late(q); return `<div class="step grow5"><div class="row"><button class="plain" data-act="leaf ${q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}</button></div>${j ? `${bar(j[2], j[3])}<small class="muted">${label(j)}: ${fmt(j[2])} із ${fmt(j[3])}</small>` : buy(q)}</div>`; }).join('') || '<p><b>Усе дерево відкрито!</b></p>') + btn('tree', 'Дерево розвитку');
 	};
+	/** Колір вузла: у транспорту колір гілки, у заводів колір епохи. */
+	const hue = q => (HUES[q.tab] ? HUES[q.tab][q.y] : ERAS[q.t].color);
+	/** Місце стовпця: перед гілками транспорту лишаємо простір, щоб лінії розходилися плавно. */
+	const col = q => q.x + (HUES[q.tab] && q.x ? 0.25 : 0);
 	const card = q => {
 		const s = sim(), st = s.stateOf(q), p = st === 'study' ? part(q) : 0;
-		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}" style="--x:${q.x};--y:${q.y}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}<span class="foot5">${st === 'have' ? '<em>✓</em>' : st === 'ready' ? `<strong>${kit.coin()}${fmt(s.priceOf(q))}</strong>` : st === 'study' ? `${bar(p, 1)}<small>${Math.floor(p * 100)}%</small>` : LOCK}</span></button>`;
+		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}" style="--x:${col(q)};--y:${q.y};--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' ? `<em class="mark5">${LOCK}</em>` : ''}</button>`;
 	};
-	/** Лінії між картками: від правого краю попереднього вузла до лівого краю наступного. */
-	const lines = list => list.flatMap(q => q.up.map(nodeOf).filter(p => p.tab === q.tab).map((p, i) => { const s = sim(), a = p.x + 0.86, b = q.x + 0.02, y0 = p.y + 0.42, y1 = q.y + 0.42, m = (a + b) / 2; return `<path class="${s.knows(p.id) ? s.knows(q.id) ? 'have' : 'next' : ''}${i ? ' side' : ''}" d="M${a} ${y0}C${m} ${y0} ${m} ${y1} ${b} ${y1}"/>`; })).join('');
-	const wood = () => { const l = NODES.filter(q => q.tab === S.tab), w = Math.max(...l.map(q => q.x)) + 1, h = Math.max(...l.map(q => q.y)) + 1; return `<div class="wood5" style="--cols:${w};--rows:${h}"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${lines(l)}</svg>${(ROWS[S.tab] || []).map((t, y) => { const x = Math.min(...l.filter(q => q.y === y && q.up.length && q.x).map(q => q.x)); return `<small class="row5" style="--x:${x};--y:${y}">${t}</small>`; }).join('')}${l.map(card).join('')}</div>`; };
+	/** Лінії між картками, як на схемі метро: рівно, плавний поворот, рівно. Шлях до вибраного вузла підсвічено. */
+	const lines = list => {
+		const s = sim(), road = new Set([S.at]), out = []; for (const id of road) for (const k of nodeOf(id)?.up || []) if (!s.knows(id)) road.add(k);
+		for (const q of list) q.up.map(nodeOf).filter(p => p.tab === q.tab).forEach((p, i) => {
+			const low = i ? 0.2 : 0, a = col(p) + 0.74, b = col(q) + 0.01, y0 = p.y + 0.37 + low, y1 = q.y + 0.37 + low, m = b - (b - a > 0.4 && !p.x ? 0.24 : 0.13), dy = y1 - y0, rx = Math.min(0.11, b - m, m - a), ry = Math.sign(dy) * Math.min(0.15, Math.abs(dy) / 2);
+			const d = Math.abs(dy) < 0.01 ? `M${a} ${y0}H${b}` : `M${a} ${y0}H${m - rx}Q${m} ${y0} ${m} ${y0 + ry}V${y1 - ry}Q${m} ${y1} ${m + rx} ${y1}H${b}`;
+			const st = s.knows(p.id) ? (s.knows(q.id) ? 'have' : 'next') : ''; out.push([(st === 'have' ? 1 : st ? 2 : 0) + (road.has(q.id) && road.has(p.id) && !s.knows(q.id) ? 3 : 0), d, `${st}${i ? ' side' : ''}`, hue(q)]);
+		});
+		return out.sort((a, b) => a[0] - b[0]).map(([k, d, c, h]) => `<path class="rim5${k > 2 ? ' trace' : ''}" d="${d}"/><path class="${c}${k > 2 ? ' trace' : ''}" style="--c:${h}" d="${d}"/>`).join('');
+	};
+	/** Смуга під кожною гілкою транспорту з назвою та тим, скільки вже відкрито. */
+	const lanes = l => (ROWS[S.tab] || []).map((t, y) => { const row = l.filter(q => q.y === y && q.x), x = Math.min(...row.map(col)), n = row.filter(q => sim().knows(q.id)).length; return `<div class="lane5" style="--x:${x};--y:${y};--n:${row.length};--c:${HUES[S.tab][y]}"><b>${t}</b><small>${n} із ${row.length}</small></div>`; }).join('');
+	const wood = () => { const l = NODES.filter(q => q.tab === S.tab), w = Math.max(...l.map(col)) + 1, h = Math.max(...l.map(q => q.y)) + 1; return `<div class="room5" style="--cols:${w};--rows:${h}"><div class="wood5">${lanes(l)}<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${lines(l)}</svg>${l.map(card).join('')}</div></div>`; };
 	const detail = () => {
 		const s = sim(), q = nodeOf(S.at); if (!q) return ''; const st = s.stateOf(q), need = q.up.map(nodeOf), jobs = s.jobs(q);
 		return `<div class="row"><i class="pic ${S.pic(q)}" aria-hidden="true"></i><div class="grow"><h2 class="cap">${S.name(q)}</h2><small class="${st === 'have' || st === 'ready' ? 'good' : 'muted'}">${{ have: 'Уже відкрито', ready: 'Вивчено, можна купити', study: 'Вивчаємо: виконайте завдання', far: 'Спершу відкрийте попереднє' }[st]}</small></div></div>`
@@ -51,10 +70,10 @@ export function makeStudy(kit) {
 				+ (st === 'ready' ? '' : `<p class="muted">Нагорода за завдання: ${fmt(s.bonusOf(q))}. Потім купити за ${fmt(s.priceOf(q))}.</p>`))
 			+ `<div><h3>Що відкриває</h3>${kit.fresh(S.gives(q))}</div>`;
 	};
-	S.shell = () => `<section class="card" role="dialog" aria-label="Дерево розвитку"><header></header><div class="split5"><div class="field5" tabindex="0"></div><aside></aside></div></section>`;
+	S.shell = () => `<section class="card" role="dialog" aria-label="Дерево розвитку"><header></header><div class="split5"><div class="pane5"><div class="field5" tabindex="0"></div><div class="lens5"><button data-act="lens -1" aria-label="Віддалити">−</button><button data-act="lens 0" class="now5" aria-label="Звичайний масштаб">100%</button><button data-act="lens 1" aria-label="Наблизити">+</button><button data-act="lens all" aria-label="Показати все дерево"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div><aside></aside></div></section>`;
 	/** Перемальовує лише те, що змінилося, тому дерево не стрибає під час гри. */
 	S.draw = box => {
-		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); } const set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; }, s = sim(), $ = q => box.querySelector(q);
+		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); size(box.querySelector('.field5')); } const set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; }, s = sim(), $ = q => box.querySelector(q);
 		set($('header'), `<h2>Дерево розвитку</h2><nav>${Object.entries(TABS).map(([k, t]) => { const n = NODES.filter(q => q.tab === k && s.stateOf(q) === 'ready').length; return `<button data-act="grove ${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${t}${n ? ` <i>${n}</i>` : ''}</button>`; }).join('')}</nav><b class="purse5">${kit.coin()}${fmt(s.money)}</b><button data-act="untree" aria-label="Закрити">×</button>`);
 		$('.field5').dataset.tab = S.tab; set($('.field5'), wood()); set($('aside'), detail());
 	};
@@ -64,9 +83,27 @@ export function makeStudy(kit) {
 	};
 	S.turn = tab => { S.tab = tab; const s = sim(), l = NODES.filter(q => q.tab === tab), q = l.find(q => s.stateOf(q) === 'ready') || l.find(q => s.stateOf(q) === 'study') || l[0]; S.at = q.id; };
 	/** Прокручує дерево так, щоб вибраний вузол було видно. */
-	S.see = box => { const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; f.scrollTo({ left: el.offsetLeft - f.clientWidth / 2 + el.offsetWidth / 2, top: el.offsetTop - f.clientHeight / 2 + el.offsetHeight / 2 }); };
-	/** Дерево можна тягнути мишею; пальцем воно гортається саме. */
+	S.see = box => { const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; const a = f.getBoundingClientRect(), b = el.getBoundingClientRect(); f.scrollBy(b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2); };
+	/** Показує масштаб S.z на екрані. Здалеку на картках лишаються самі картинки. */
+	const size = f => { f.style.setProperty('--z', S.z); f.classList.toggle('tiny5', S.z < 0.58); f.classList.toggle('dot5', S.z < 0.35); const b = f.parentNode.querySelector('.now5'); b.textContent = `${Math.round(S.z * 100)}%`; };
+	/** Змінює масштаб так, щоб точка (x, y) екрана лишилася на місці. */
+	const zoom = (f, z, x, y) => {
+		const wood = f.querySelector('.wood5'), a = wood.getBoundingClientRect(), old = S.z; z = Math.max(AWAY, Math.min(NEAR, z)); if (Math.abs(z - old) < 0.001) return;
+		S.z = z; size(f); const b = wood.getBoundingClientRect(); f.scrollBy(b.left + (x - a.left) / old * z - x, b.top + (y - a.top) / old * z - y);
+	};
+	/** Кнопки й клавіші масштабу: how це 1 ближче, -1 далі, 0 звичайний, all усе дерево. */
+	S.lens = (box, how) => {
+		const f = box.querySelector('.field5'); if (!f) return; const r = f.getBoundingClientRect(), mid = [r.left + r.width / 2, r.top + r.height / 2];
+		if (how === 'all') { const w = f.querySelector('.room5').getBoundingClientRect(); zoom(f, Math.min(1, S.z * (f.clientWidth - 4) / w.width, S.z * (f.clientHeight - 4) / w.height), ...mid); f.scrollTo(0, 0); } else { zoom(f, +how ? S.z * (+how > 0 ? 1.25 : 0.8) : 1, ...mid); if (!+how) S.see(box); }
+	};
+	/** Дерево можна тягнути мишею; пальцем воно гортається саме. Коліщатко й два пальці міняють масштаб. */
 	function grab(f) {
+		f.addEventListener('wheel', e => { // рух двома пальцями по сенсорній панелі гортає, коліщатко наближає
+			if (!e.ctrlKey && (e.shiftKey || e.deltaX || (!e.deltaMode && Math.abs(e.deltaY) < 40))) return; e.preventDefault(); const d = e.deltaMode ? e.deltaY * 33 : e.deltaY; zoom(f, S.z * Math.exp(-Math.max(-120, Math.min(120, d)) * (e.ctrlKey && Math.abs(d) < 40 ? 0.012 : 0.0016)), e.clientX, e.clientY);
+		}, { passive: false });
+		let pinch = 0; const span = e => { const [a, b] = e.touches; return [Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2]; };
+		f.addEventListener('touchstart', e => { pinch = e.touches.length === 2 ? span(e) : 0; }, { passive: true }); f.addEventListener('touchend', () => { pinch = 0; });
+		f.addEventListener('touchmove', e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const n = span(e); f.scrollBy(pinch[1] - n[1], pinch[2] - n[2]); zoom(f, S.z * n[0] / Math.max(1, pinch[0]), n[1], n[2]); pinch = n; }, { passive: false });
 		let from = null, moved = false; f.addEventListener('pointerdown', e => { moved = false; if (e.pointerType === 'mouse') from = [e.clientX, e.clientY, f.scrollLeft, f.scrollTop]; });
 		addEventListener('pointermove', e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (Math.hypot(x, y) > 6) moved = true; if (moved) f.scrollTo(from[2] - x, from[3] - y); }); addEventListener('pointerup', () => { from = null; });
 		f.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);

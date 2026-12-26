@@ -2051,5 +2051,12 @@
 "Удвічі більше транспорту: 49 нових моделей. Маршрутки й довгі автобуси, самоскиди й дорожні потяги, тепловози, електровози, кораблі та літаки": "El doble de vehículos: 49 modelos nuevos. Minibuses y autobuses largos, volquetes y trenes de carretera, locomotoras diésel y eléctricas, barcos y aviones",
 "Дерево розвитку має окремі гілки: автобуси, вантажівки, тепловози, електровози, швидкісні потяги, кораблі й літаки. Розвивайте те, що вам потрібно": "El árbol de desarrollo tiene ramas separadas: autobuses, camiones, locomotoras diésel y eléctricas, trenes rápidos, barcos y aviones. Desarrolle lo que necesite",
 "У купівлі потяга локомотиви розділені за видами: паровози, тепловози, електровози": "Al comprar un tren, las locomotoras están ordenadas por tipo: vapor, diésel, eléctricas",
-"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Todo lo que ya desbloqueó en sus islas sigue desbloqueado"
+"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Todo lo que ya desbloqueó en sus islas sigue desbloqueado",
+"Віддалити": "Alejar",
+"Наблизити": "Acercar",
+"Звичайний масштаб": "Tamaño normal",
+"Показати все дерево": "Mostrar todo el árbol",
+"Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "El árbol de desarrollo se puede acercar y alejar con la rueda del ratón, con dos dedos o con los botones de abajo. El último botón muestra todo el árbol",
+"Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "Las ramas son más bonitas: cada una tiene su color, su nombre y su contador, y las líneas van rectas como en un plano de metro",
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "La ventana del árbol es más grande y el camino hasta el nodo elegido está resaltado"
 }

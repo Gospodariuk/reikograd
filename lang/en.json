@@ -2051,5 +2051,12 @@
 "Удвічі більше транспорту: 49 нових моделей. Маршрутки й довгі автобуси, самоскиди й дорожні потяги, тепловози, електровози, кораблі та літаки": "Twice as many vehicles: 49 new models. Minibuses and long buses, dump trucks and road trains, diesel and electric locomotives, ships and planes",
 "Дерево розвитку має окремі гілки: автобуси, вантажівки, тепловози, електровози, швидкісні потяги, кораблі й літаки. Розвивайте те, що вам потрібно": "The tech tree now has separate branches: buses, trucks, diesel and electric locomotives, high-speed trains, ships and planes. Develop what you need",
 "У купівлі потяга локомотиви розділені за видами: паровози, тепловози, електровози": "When you buy a train, locomotives are sorted by type: steam, diesel, electric",
-"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Everything you have already unlocked on your islands stays unlocked"
+"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Everything you have already unlocked on your islands stays unlocked",
+"Віддалити": "Zoom out",
+"Наблизити": "Zoom in",
+"Звичайний масштаб": "Normal size",
+"Показати все дерево": "Show the whole tree",
+"Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "You can zoom the tech tree in and out with the mouse wheel, two fingers or the buttons below. The last button shows the whole tree at once",
+"Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "The branches look nicer: each has its own colour, name and count of what is unlocked, and the lines run straight like on a metro map",
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "The tech tree window is bigger, and the path to the selected node is highlighted"
 }

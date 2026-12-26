@@ -2051,5 +2051,12 @@
 "Удвічі більше транспорту: 49 нових моделей. Маршрутки й довгі автобуси, самоскиди й дорожні потяги, тепловози, електровози, кораблі та літаки": "İki kat daha fazla araç: 49 yeni model. Minibüsler ve uzun otobüsler, damperli kamyonlar ve karayolu trenleri, dizel ve elektrikli lokomotifler, gemiler ve uçaklar",
 "Дерево розвитку має окремі гілки: автобуси, вантажівки, тепловози, електровози, швидкісні потяги, кораблі й літаки. Розвивайте те, що вам потрібно": "Gelişim ağacının artık ayrı dalları var: otobüsler, kamyonlar, dizel ve elektrikli lokomotifler, hızlı trenler, gemiler ve uçaklar. Size gerekeni geliştirin",
 "У купівлі потяга локомотиви розділені за видами: паровози, тепловози, електровози": "Tren alırken lokomotifler türlerine göre ayrılır: buharlı, dizel, elektrikli",
-"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Adalarınızda zaten açtığınız her şey açık kalır"
+"Усе, що ви вже відкрили на своїх островах, лишається відкритим": "Adalarınızda zaten açtığınız her şey açık kalır",
+"Віддалити": "Uzaklaştır",
+"Наблизити": "Yakınlaştır",
+"Звичайний масштаб": "Normal boyut",
+"Показати все дерево": "Tüm ağacı göster",
+"Дерево розвитку можна наближати й віддаляти: коліщатком миші, двома пальцями або кнопками внизу. Остання кнопка показує все дерево одразу": "Gelişim ağacını fare tekerleği, iki parmak veya alttaki düğmelerle yakınlaştırıp uzaklaştırabilirsiniz. Son düğme tüm ağacı gösterir",
+"Гілки стали гарнішими: кожна має свій колір, назву й лічильник відкритого, а лінії йдуть рівно, як на схемі метро": "Dallar daha güzel: her birinin kendi rengi, adı ve sayacı var, çizgiler metro haritasındaki gibi düz",
+"Вікно дерева розвитку більше, а шлях до вибраного вузла підсвічено": "Gelişim ağacı penceresi daha büyük ve seçilen düğüme giden yol vurgulanıyor"
 }
