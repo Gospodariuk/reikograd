@@ -20,7 +20,7 @@ export function railPoint(c, h, d, t, off = 0) {
 	return [x - u * u * ax + t * t * bx - (u * az + t * bz) / l * off, z - u * u * az + t * t * bz + (u * ax + t * bx) / l * off];
 }
 
-export const SHED_SIZE = 8, TRACKS = 8, LENGTHS = [3, 4, 5, 6];
+export const TRACKS = 8, LENGTHS = [3, 4, 5, 6];
 export const LOOKS = { mast: { name: 'Щогловий', price: 80 }, dwarf: { name: 'Карликовий', price: 40 } };
 /** Правила залізниці: значення для островів до версії 1.9. Нові острови отримують вибір гравця. */
 export const RULES = { rules: ['easy', 'real'], spin: ['y', 'n'], back: ['y', 'n'], shed: ['n', 'y'], sharp: ['n', 'y'] }; // sharp: повороти на перехрестях навхрест, лишилися тільки там, де на них тримається старий маршрут
@@ -459,8 +459,8 @@ export const railMethods = {
 		const st = stops.map(i => this.station(i)); if (st.length < 2 || st.some(q => !q)) return 'Виберіть дві станції';
 		if (wire && !this.wired(stops) && this.circuit(stops)) return 'Електровоз їздить лише під дротами, а на цьому шляху вони не всюди';
 		if (!this.circuit(stops, wire)) { const cut = st.find((q, i) => this.gap(this.rail, q.cells, st[(i + 1) % st.length].cells)); return cut ? 'Ці станції не з\'єднані колією' : this.mayTurn() ? 'Колія є, але її перекриває напрямок або світлофор, що стоїть лише з одного боку' : 'Потягові ніде розвернутися: прокладіть петлю або дозвольте здавати задки'; }
-		let best = null, full = false; for (const q of this.sheds) { const r = this.rail[q.cell] && this.railWay([[this.next(q.cell, q.dir), q.dir, 0]], st[0], null, false, wire)[0]; if (!r) continue; if (this.trains.filter(t => t.shed === q.id).length >= SHED_SIZE) { full = true; continue; } if (!best || r.cost < best.cost) best = { q, cost: r.cost }; }
-		if (best) return best.q; if (this.opts.shed !== 'y') return null; return full ? 'У депо немає місця. Збудуйте ще одне' : wire && typeof this.trainStart(stops) === 'object' && this.sheds.length ? 'Від депо до станції немає дротів: електровоз не виїде' : this.sheds.length ? 'Депо потягів не з\'єднане колією з першою станцією' : 'Потрібне депо потягів: поставте його біля колії';
+		let best = null, full = false; for (const q of this.sheds) { const r = this.rail[q.cell] && this.railWay([[this.next(q.cell, q.dir), q.dir, 0]], st[0], null, false, wire)[0]; if (!r) continue; if (this.trains.filter(t => t.shed === q.id).length >= this.slots(q)) { full = true; continue; } if (!best || r.cost < best.cost) best = { q, cost: r.cost }; }
+		if (best) return best.q; if (this.opts.shed !== 'y') return null; return full ? 'У депо немає місця. Розширте його або збудуйте ще одне' : wire && typeof this.trainStart(stops) === 'object' && this.sheds.length ? 'Від депо до станції немає дротів: електровоз не виїде' : this.sheds.length ? 'Депо потягів не з\'єднане колією з першою станцією' : 'Потрібне депо потягів: поставте його біля колії';
 	},
 	buyTrain(model, wagons, stops) {
 		const q = this.trainStart(stops, model); if (typeof q === 'string') { this.listen('note', q); return null; }

@@ -18,7 +18,7 @@ const CMD = {
 	depot(c, dir) { return this.buildDepot(c, dir); }, shed(c, dir) { return this.buildShed(c, dir); }, port(c, dir) { return this.buildPort(c, dir); }, airport(c, dir) { return this.buildAirport(c, dir); },
 	signal(c, look) { return this.buildSignal(c, look); }, way(c) { return this.buildWay(c); }, light(c) { return this.buildLight(c); }, unsign(c) { return this.signalOn(c) ? this.removeSignal(c) : false; },
 	line(a, b) { return this.buildLine(a, b); },
-	civic(c, kind, size) { return this.buildCivic(c, kind, size); }, raze(c) { return this.remove(c); },
+	slots(i) { return this.expand(this.garage(i)); }, civic(c, kind, size) { return this.buildCivic(c, kind, size); }, raze(c) { return this.remove(c); },
 	soil(kind, c, size, h, skip) { const p = this.planSoil(kind, c, size, h, new Set(skip)); return this.buildSoil(p) && p.list.map(q => q[0]); },
 	lift(stops, k) { return this.stop(stops[0])?.tracks ? this.buildLift(stops, k) : this.buildPave(stops, k); }, yard(i) { return this.buildYard(this.station(i)); },
 	rule(k, v) { this.setRule(k, v); return true; }, fuel(v) { if (['free', 'norm', 'hard'].includes(v)) this.opts.fuel = v; return true; },
@@ -60,7 +60,7 @@ export const teamMethods = {
 	refuse(p, name, args) {
 		const t = this.team; if (p === 0) return ''; if (LEAD.includes(name)) return 'Це змінює лише лідер'; if (name === 'speed' && t.time === 'lead') return 'Швидкість гри змінює лише лідер';
 		if (t.touch === 'all') return '';
-		const who = ['paint', 'name', 'forget'].includes(name) ? this.whose(this.route(args[0])) : RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
+		const who = ['paint', 'name', 'forget'].includes(name) ? this.whose(this.route(args[0])) : RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'slots' ? this.whose(this.garage(args[0])) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
 		return who === p || who < 0 ? '' : `Це власність гравця ${t.players[who].name}`;
 	},
 	/** Номер гравця, якому належить об'єкт. Усе, що було до спільної гри, належить лідерові. */

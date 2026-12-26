@@ -5,6 +5,7 @@ import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, s
 
 import { peopleMethods, civicHouse } from './people.js';
 import { tileMethods } from './tiles.js';
+import { chainMethods } from './chains.js';
 
 const WIRE = 0.565; // висота дроту над колією: якраз над струмоприймачем електровоза
 const DIR = (a, b) => DX.findIndex((x, i) => x === a && DZ[i] === b); // номер напрямку
@@ -82,7 +83,7 @@ export class View {
 		this.sim = sim; this.calm = false; sim.wake(); this.big = sim.vast; this.K = Math.ceil(N / CH); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false;
 		if (this.world) { this.scene.remove(this.world); this.world.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 		this.world = new THREE.Group(); this.scene.add(this.world);
-		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = [];
+		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = []; this.risers = []; this.hold = false; this.chain = null;
 		this.dirty = new Set(this.big ? [] : Array(this.K ** 2).keys()); this.terrain(); this.water(); if (this.big) this.openTiles(); else this.forest(); this.buildings(); this.sky();
 		this.stationsDirty = true; this.resetPeople();
 	}
@@ -202,7 +203,7 @@ export class View {
 	}
 	buildings() {
 		this.houseGeo = houses(); this.hallGeo = townHall(); this.blockGeo = blocks();
-		if (!this.big) for (const s of this.sim.sites) if (!s.dead) this.building(s);
+		if (!this.big) for (const s of this.sim.sites) if (!s.dead && !s.veil) this.building(s);
 	}
 	/** Переліт: далеко одразу, поруч плавно. */
 	jump(x, z, dist) { this.focus(x, z, dist); if (this.big && Math.hypot(x - this.look.x, z - this.look.z) > 90) { this.look.copy(this.goal); this.fresh = true; } }
@@ -214,6 +215,18 @@ export class View {
 			for (const q of d.spin) { const w = solid(q.geo, 0.012); w.position.set(...q.pos); g.add(w); this.spins.push({ w, q, s }); }
 			for (const v of d.smoke) this.vents.push({ s, x: x + v[0], y: y + v[1], z: z + v[2], white: v[3], t: Math.random() });
 			this.siteMesh.set(s.id, g); this.world.add(g); this.upgrade(s);
+	}
+	/** Нові заводи виростають із землі один за одним. Поки hold, чекають: вікно нової епохи ще відкрите. */
+	rise(list, hold = false) {
+		this.hold = hold; this.risers ||= []; let i = 0;
+		for (const s of list) {
+			this.soilChanged(s.cells); if (this.big) { for (const l of this.siteIn.values()) { const k = s.moved ? l.indexOf(s) : -1; if (k >= 0) l.splice(k, 1); } const q = this.tileOf(s.x, s.z), l = this.siteIn.get(q); if (!l) this.siteIn.set(q, [s]); else if (!l.includes(s)) l.push(s); if (!this.live.has(q)) continue; }
+			this.building(s); const g = this.siteMesh.get(s.id); g.scale.setScalar(0.001); this.risers.push({ g, s, t: -0.3 - 0.22 * i++ });
+		}
+	}
+	stepRisers(dt) {
+		if (!this.risers?.length || this.hold) return;
+		this.risers = this.risers.filter(r => { const was = r.t; r.t += dt; if (r.t < 0) return true; if (was < 0) r.s.cells.forEach(c => this.burst(c)); const t = Math.min(1, r.t / 0.9), k = 1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1); r.g.scale.set(Math.max(0.001, Math.min(1.15, t * 4) * (t < 1 ? 1 + (k - 1) * 0.3 : 1)), Math.max(0.001, t < 1 ? k : 1), Math.max(0.001, Math.min(1.15, t * 4) * (t < 1 ? 1 + (k - 1) * 0.3 : 1))); if (t < 1) return true; r.g.scale.setScalar(1); return false; });
 	}
 	/** Прибудови, що показують покращення виробництва. */
 	upgrade(s) {
@@ -366,7 +379,7 @@ export class View {
 			if (!q.cargo) { put('halt', halt, q.cells[0], q.axis ? HALF : 0, 0.03); continue; }
 			const yard = q.yard >= 0, u = q.up; put(`dock:${yard}:${u.speed}${u.pack}${u.reach}`, () => dock(yard, u), q.cells[0], yard ? Math.atan2(-DZ[q.side], DX[q.side]) : q.axis ? HALF : 0, 0.03);
 		}
-		for (const q of s.sheds) { put('shed', shed, q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02); if (s.tight(q.cell)) { const m = g.children[g.children.length - 1]; m.scale.set(0.76, 0.85, 0.8); m.position.x -= DX[q.dir] * 0.1; m.position.z -= DZ[q.dir] * 0.1; } } // давнє депо впритул до навскісної колії: вужче й далі від рейок
+		for (const q of s.sheds) { put('shed' + (q.lvl || 0), () => shed(q.lvl), q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02); if (s.tight(q.cell)) { const m = g.children[g.children.length - 1]; m.scale.set(0.76, 0.85, 0.8); m.position.x -= DX[q.dir] * 0.1; m.position.z -= DZ[q.dir] * 0.1; } } // давнє депо впритул до навскісної колії: вужче й далі від рейок
 		this.rows = []; this.aspects = []; this.aspectAt = 0; // залізничні світлофори: стоять праворуч від колії, лицем до потяга
 		for (const [key, q] of s.sigMap) {
 			const c = key >> 3, h = key & 7, d = bitsOf(s.rail[c]).find(e => e !== opp8(h)); if (d === undefined) continue; const tall = q.look === 'mast', [x, z] = railPoint(c, h, d, 0.1, 0.33), ry = Math.atan2(-DX[h], -DZ[h]); put(q.look, tall ? mast : dwarf, c, ry, 0);
@@ -375,7 +388,7 @@ export class View {
 		}
 		if (this.dots) this.dots.dispose(); this.dots = null;
 		if (this.rows.length) { const b = this.dots = new THREE.InstancedMesh(this.dotGeo ||= new THREE.SphereGeometry(0.03, 10, 8), this.bulbLook ||= new THREE.MeshBasicMaterial(), this.rows.length); this.dotGeo.keep = true; b.frustumCulled = false; this.rows.forEach((l, i) => { b.setMatrixAt(i, new THREE.Matrix4().makeTranslation(l[2], l[3], l[4])); b.setColorAt(i, new THREE.Color()); }); g.add(b); }
-		for (const q of this.sim.depots) put('depot', depot, q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02);
+		for (const q of this.sim.depots) put('depot' + (q.lvl || 0), () => depot(q.lvl), q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02);
 		this.lamps = [];
 		for (const q of this.sim.lights) for (let d = 0; d < 4; d++) if (this.sim.road[q.cell] >> d & 1) { // стовп праворуч перед перехрестям
 			const h = opp(d), x = DX[d] * 0.44 - DZ[h] * 0.37, z = DZ[d] * 0.44 + DX[h] * 0.37; put('light', lightPole, q.cell, Math.atan2(DX[d], DZ[d]), 0.03);
@@ -600,8 +613,8 @@ export class View {
 		if (this.big) for (const c of this.clouds) { const w = (v, m) => m - 60 + (((v - m + 60) % 120) + 120) % 120; c.position.set(w(c.position.x + dt * 0.35, this.look.x), 11, w(c.position.z, this.look.z)); }
 		else this.clouds.forEach((c, i) => { c.position.x += dt * 0.35; if (c.position.x > N + 8) { c.position.x = -8; c.position.z = (c.position.z + 17) % N; } });
 		this.boats.forEach((b, i) => { const a = b.userData.a + this.time * 0.012 * (i % 2 ? 1 : -1), r = N / 2 + 4 + i * 2; b.position.set(N / 2 + Math.cos(a) * r, Math.sin(this.time * 1.3 + i) * 0.04, N / 2 + Math.sin(a) * r); b.rotation.set(Math.sin(this.time + i) * 0.06, -a + (i % 2 ? 0 : Math.PI), Math.cos(this.time * 0.8 + i) * 0.06); });
-		if (this.pop) { this.pop.t += dt; const t = Math.min(1, this.pop.t / 0.7); this.pop.m.scale.setScalar(1.12 * (1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1)) || 0.01); if (t === 1) this.pop = null; }
+		this.stepRisers(dt); this.stepChain(dt); if (this.pop) { this.pop.t += dt; const t = Math.min(1, this.pop.t / 0.7); this.pop.m.scale.setScalar(1.12 * (1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1)) || 0.01); if (t === 1) this.pop = null; }
 		this.camera(dt); this.atmosphere(dt); if (this.big) this.stream(); this.gl.render(this.scene, this.cam);
 	}
 }
-Object.assign(View.prototype, peopleMethods, tileMethods);
+Object.assign(View.prototype, peopleMethods, tileMethods, chainMethods);

@@ -15,8 +15,8 @@ import { Exact } from './exact.js';
 export { SHIPS } from './sea.js';
 export { PLANES, AIR_CARGO } from './air.js';
 export { HOMES, CIVIC, CALLS } from './city.js';
-export { LOOKS, LENGTHS, SHED_SIZE, RAILS, bend, bitsOf, opp8, railPoint } from './rails.js';
-export { CARS, ROADS, DEPOT_SIZE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
+export { LOOKS, LENGTHS, RAILS, bend, bitsOf, opp8, railPoint } from './rails.js';
+export { CARS, ROADS, SLOTS, SLOT_PRICE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
 
 /** Розмір світу в клітинках. Залежить від острова, тому в грі одночасно живе лише один Sim. */
 export let N = 64;
@@ -248,8 +248,8 @@ export class Sim {
 		this.road = new Uint8Array(N * N); this.haltAt = few(); this.depotAt = few();
 		this.siteAt = new Int16Array(N * N).fill(-1);
 		this.sites = []; this.indexSignals(); this.razed = false;
-		if (this.vast) { this.generateWide(); return; }
-		this.H = new Float32Array(N * N); this.tree = new Uint8Array(N * N); this.generate(); this.H0 = this.H.slice(); this.tree0 = this.tree.slice(); this.razed = false;
+		if (this.vast) { this.generateWide(); this.hideLater(); return; }
+		this.H = new Float32Array(N * N); this.tree = new Uint8Array(N * N); this.generate(); this.H0 = this.H.slice(); this.tree0 = this.tree.slice(); this.razed = false; this.hideLater();
 	}
 	/** Повертає світові його розмір, якщо тим часом створювали інший. */
 	wake() { N = SIZES[this.opts.size]; }
@@ -742,7 +742,7 @@ export class Sim {
 		each(this.road, (c, m) => { if (!lane?.has(c)) road.push(c, m); }); each(this.roadKind, (c, m) => { if (!lane?.has(c) && this.hasRoad(c)) roadKind.push(c, m); });
 		if (lane) for (const [c, v] of lane) { if (this.road[c] !== (v & 15)) road.push(c, this.road[c]); if (this.roadKind[c] !== v >> 4) roadKind.push(c, this.roadKind[c]); } // вулиці великого острова будуються разом із ним: пишемо лише зміни
 		return JSON.stringify({
-			...this.saveTeam(), ...this.saveGrid(), era: this.era || undefined, v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			...this.saveTeam(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
 			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, up: s.up })),
@@ -759,7 +759,7 @@ export class Sim {
 		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
-		if (d.era && s.era) s.era = d.era;
+		if (d.era && s.era) s.era = d.era; s.loadVeil(d);
 		if (d.road && !s.vast) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
 		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
 		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;
@@ -803,6 +803,7 @@ export class Sim {
 		for (const t of s.trains) if (!s.route(t.route)) t.route = s.routeFor('rail', t.stops).id; // до версії 1.2 маршрутів не було
 		for (const t of s.cars) if (!s.route(t.route)) t.route = s.routeFor('road', t.stops).id;
 		if (s.team) for (const r of s.routes) r.own ??= s.whose(s.riders(r)[0]); // у версії 3.0 маршрути не мали власника
+		s.hideOld(d);
 		return s;
 	}
 }

@@ -152,6 +152,19 @@ button.later{opacity:.5}
 #lang .card{padding:10px;width:min(330px,calc(100vw - 36px));max-height:calc(100vh - 90px);overflow-y:auto}
 .flag{width:30px;height:20px;flex:none;border-radius:4px;box-shadow:0 0 0 1px #1f2b5640}#lang>button .flag{width:48px;height:32px;border-radius:7px}
 .langs{display:grid;grid-template-columns:1fr 1fr;gap:7px}#intro .langs button,.langs button{display:flex;align-items:center;gap:9px;min-height:44px;padding:7px 10px;font-size:14px;text-align:left;line-height:1.15}
+#chart svg{vertical-align:-4px;margin-right:5px}
+.mates{display:grid;gap:5px;margin:5px 0 4px 12px}.mates button{display:flex;align-items:center;gap:8px;width:100%;min-height:36px;padding:4px 10px;text-align:left;font-size:14px}.mates .grow{flex:1}.mates b{white-space:nowrap}
+.chips button{min-height:40px;min-width:40px;padding:6px;line-height:0}.chips .ic{width:26px;height:26px;vertical-align:0}.kinds button{min-height:34px;padding:5px 10px;font-size:13px}
+#epoch{position:fixed;inset:0;z-index:5;display:grid;place-items:center;padding:14px;background:#12244fb8;animation:dim .4s ease-out}
+#epoch section{position:relative;width:min(620px,100%);max-height:calc(100vh - 28px);max-height:calc(100dvh - 28px);display:flex;flex-direction:column;overflow:hidden;padding:0}
+#epoch .party{animation:pop5 .7s cubic-bezier(.2,1.5,.4,1)}
+#epoch .crown{padding:20px 22px 18px;background:var(--era);color:#fff;text-align:center;border-radius:16px 16px 0 0;box-shadow:inset 0 -5px 0 #0002}
+#epoch h1{margin:4px 0 6px;font-size:clamp(30px,6vw,50px);line-height:1.05;text-shadow:0 3px 0 #1f2b5680}#epoch small{font-size:15px;font-weight:700}
+#epoch .gift{display:inline-block;margin-top:10px;padding:5px 16px;border-radius:12px;background:var(--sun);color:var(--ink);font-size:18px}
+#epoch .body{flex:1;overflow-y:auto;padding:16px 22px;display:grid;gap:11px;align-content:start}#epoch ul,#epoch ol{margin:0;padding-left:22px;display:grid;gap:5px}#epoch .fresh{grid-template-columns:repeat(auto-fill,minmax(125px,1fr))}
+#epoch section>.wrap{padding:12px 22px 16px;box-shadow:0 -1px 0 var(--line)}#epoch section>.wrap button{flex:1;min-height:48px}
+.rain{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:1}.rain i{position:absolute;top:-24px;width:11px;height:17px;border-radius:3px;animation:fall5 3s linear infinite}
+@keyframes dim{from{opacity:0}}@keyframes pop5{from{transform:scale(.4) rotate(-5deg);opacity:0}}@keyframes fall5{to{transform:translate(40px,112vh) rotate(760deg)}}
 #cabbar{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);padding:10px;display:flex;align-items:center;gap:12px;white-space:nowrap}
 #opts{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:6px;padding:7px 9px}#opts button{padding:7px 12px;font-size:14px}#opts i{width:10px}#opts span{padding:0 4px}
 .rule{display:grid;grid-template-columns:1fr;gap:6px}.rule .muted{font-size:14px}#start h3{margin:4px 0 0;font-size:18px}
@@ -159,8 +172,8 @@ button.later{opacity:.5}
 @media(max-width:1500px){#side{max-height:calc(100% - 190px)}#side.up{max-height:calc(100% - 280px)}#side.up.up2{max-height:calc(100% - 345px)}}
 @media(max-width:1000px){#side{max-height:calc(100% - 300px)}}
 @media(max-width:1400px){#news{bottom:215px}}
-@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;left:8px;right:8px;top:8px}#money{font-size:20px}#bank svg{width:30px;height:30px}#nav{margin:0;gap:6px;width:100%}#nav button{flex:1;min-width:0}#nav #alarm{flex:none;padding:4px 9px}#nav button,#clock button{min-height:44px;padding:6px 10px}#nav button{padding:6px 3px}#goal{left:8px;top:188px;width:210px;padding:8px 12px}#dock{bottom:8px;gap:6px;width:calc(100% - 16px)}#tools,#sub{width:100%;gap:5px;padding:6px}#tools button,#sub button{flex:1;width:auto;font-size:12px;padding:5px 2px}#tools svg,#sub svg{width:27px;height:27px;margin-bottom:1px}#side{left:8px;right:8px;width:auto;top:auto;bottom:88px;max-height:44%}#side.up{bottom:166px;max-height:40%}#side.up.up2{bottom:226px;max-height:34%}#opts{gap:4px;padding:5px}#opts button{padding:8px 5px;font-size:11px;min-height:38px}#opts i{width:0}#opts span{font-size:12px}#hint{font-size:14px}#side.up:not([hidden])~#dock #hint{display:none}#sub button{font-size:11px;padding:5px 1px}#tools{gap:2px;padding:6px 3px}#tools button{flex:1 1 auto;font-size:9.500px;letter-spacing:-.45px;padding:5px 0}#sub.dozer,#sub.roads,#sub.rails,#sub.town{gap:3px;padding:6px 4px}#sub.dozer button,#sub.roads button,#sub.rails button,#sub.town button{font-size:9.500px}#goal .step+.step{display:none}#sub.rails{gap:2px}#sub.rails button{font-size:9px;letter-spacing:-.2px}#news{display:none}#nav #mates:not([hidden])~button,#nav #mates{padding:6px 4px;font-size:14px}}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;left:8px;right:8px;top:8px}#money{font-size:20px}#bank svg{width:30px;height:30px}#nav{margin:0;gap:6px;width:100%}#nav button{flex:1;min-width:0}#nav #alarm{flex:none;padding:4px 9px}#nav button,#clock button{min-height:44px;padding:6px 10px}#nav button{padding:6px 3px}#goal{left:8px;top:188px;width:210px;padding:8px 12px}#dock{bottom:8px;gap:6px;width:calc(100% - 16px)}#tools,#sub{width:100%;gap:5px;padding:6px}#tools button,#sub button{flex:1;width:auto;font-size:12px;padding:5px 2px}#tools svg,#sub svg{width:27px;height:27px;margin-bottom:1px}#side{left:8px;right:8px;width:auto;top:auto;bottom:88px;max-height:44%}#side.up{bottom:166px;max-height:40%}#side.up.up2{bottom:226px;max-height:34%}#opts{gap:4px;padding:5px}#opts button{padding:8px 5px;font-size:11px;min-height:38px}#opts i{width:0}#opts span{font-size:12px}#hint{font-size:14px}#side.up:not([hidden])~#dock #hint{display:none}#sub button{font-size:11px;padding:5px 1px}#tools{gap:2px;padding:6px 3px}#tools button{flex:1 1 auto;font-size:9.500px;letter-spacing:-.45px;padding:5px 0}#sub.dozer,#sub.roads,#sub.rails,#sub.town{gap:3px;padding:6px 4px}#sub.dozer button,#sub.roads button,#sub.rails button,#sub.town button{font-size:9.500px}#goal .step+.step{display:none}#sub.rails{gap:2px}#sub.rails button{font-size:9px;letter-spacing:-.2px}#news{display:none}#nav #mates:not([hidden])~button,#nav #mates{padding:6px 4px;font-size:14px}#chart svg{display:none}#epoch .body,#epoch .crown,#epoch section>.wrap{padding-left:14px;padding-right:14px}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}.rain{display:none}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
 </head>
@@ -171,7 +184,7 @@ button.later{opacity:.5}
 	<div id="top">
 		<div id="bank" class="card"></div>
 		<div id="clock" class="card"></div>
-		<div id="nav"><button id="alarm" data-act="open trouble" aria-label="Проблеми" title="Проблеми" hidden></button><button id="mates" data-act="open team" hidden>Гравці</button><button data-act="open map" id="chart">Мапа</button><button data-act="open routes">Маршрути</button><button data-act="open money">Фінанси</button><button data-act="open menu">Меню</button></div>
+		<div id="nav"><button id="alarm" data-act="open trouble" aria-label="Проблеми" title="Проблеми" hidden></button><button id="mates" data-act="open team" hidden>Гравці</button><button data-act="open map" id="chart" title="Мапа й пошук, клавіша F"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><circle cx="10" cy="10" r="6.500" fill="#d3f3ff" stroke="#1f2b56" stroke-width="2.400"/><path d="M15 15l6 6" stroke="#1f2b56" stroke-width="3.400" stroke-linecap="round"/></svg>Мапа</button><button data-act="open routes">Маршрути</button><button data-act="open money">Фінанси</button><button data-act="open menu">Меню</button></div>
 	</div>
 	<div id="goal" class="card"></div>
 	<div id="news" aria-live="polite"></div>
@@ -185,6 +198,7 @@ button.later{opacity:.5}
 	</div>
 	<div id="cabbar" class="card" hidden></div>
 </div>
+<div id="epoch" hidden></div>
 <div id="intro">
 	<div id="lang"></div>
 	<h1>Рейкоград</h1>
@@ -193,7 +207,7 @@ button.later{opacity:.5}
 </div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang'.split(' ');
+const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз

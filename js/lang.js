@@ -53,7 +53,7 @@ const CUTS = [/([.!?…]\s+)/, /(;\s+)/, /(\s+→\s+)/, /(:\s+)/, /(\s+–\s+)/,
 const QUOTES = { fr: "\u00ab\u00bb", es: "\u00ab\u00bb", it: "\u00ab\u00bb", de: "\u201e\u201c", pl: "\u201e\u201d", ja: "\u300c\u300d", ko: '""' };
 /** Перекладає text. ok: чи все знайшлося. */
 function look(text, deep = 0) {
-	const m = /^([\s.,:;)(]*)([^]*?)([\s.,:;)(]*)$/.exec(text), a = m[1], t = m[2], z = m[3]; if (!UK.test(t)) return { s: text, ok: true };
+	const m = /^([\s.,:;)(→]*)([^]*?)([\s.,:;)(→+]*)$/.exec(text), a = m[1], t = m[2], z = m[3]; if (!UK.test(t)) return { s: text, ok: true };
 	const end = CJK.test(now) ? z.replace(/^\./, '。') : z, done = (s, ok = true) => ({ s: a + s + end, ok });
 	const w = words.get(low(t)); if (w) return done(dress(t, w[0], w[1]));
 	if (towns.has(t)) return done(latin(t));

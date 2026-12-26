@@ -38,7 +38,7 @@ export const tileMethods = {
 	regrove(cells) { const all = new Set(cells.map(c => (c / N / CH | 0) * this.K + (c % N / CH | 0))); for (const q of all) this.grove(q); },
 	loadTile(q, step) {
 		const old = this.live.get(q); if (old) { old.step = step; this.soilChunk(q, step); return; }
-		this.live.set(q, { step, cells: new Map(), mats: null }); this.soilChunk(q, step); this.buildChunk(q); this.grove(q); for (const s of this.siteIn.get(q) || []) if (!s.dead) this.building(s);
+		this.live.set(q, { step, cells: new Map(), mats: null }); this.soilChunk(q, step); this.buildChunk(q); this.grove(q); for (const s of this.siteIn.get(q) || []) if (!s.dead && !s.veil) this.building(s);
 	},
 	dropTile(q) {
 		this.live.delete(q); this.groveRev++; for (const l of [this.soils, this.chunks]) if (l[q]) { this.world.remove(l[q]); l[q].geometry.dispose(); delete l[q]; }

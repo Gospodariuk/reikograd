@@ -18,7 +18,8 @@ export const ROADS = [
 	{ name: 'Бруківка', full: 'Бруківка', price: 9, speed: 2, way: 1.1 },
 	{ name: 'Асфальт', full: 'Асфальтова дорога', price: 16, speed: 3.2, way: 1, age: 1 },
 ];
-export const DEPOT_SIZE = 8;
+/** Скільки місць у депо на кожному рівні та скільки коштує наступний рівень. Те саме для машин і потягів. */
+export const SLOTS = [8, 12, 18, 26], SLOT_PRICE = [500, 1200, 2500];
 const STOP_AT = 0.62, HOME_AT = 0.5; // де машина стає в клітинці
 
 /** Чи можна перетнути клітинку c курсом d, якщо там уже лежить інша мережа: лише прямо й під прямим кутом. */
@@ -111,9 +112,14 @@ export const roadMethods = {
 		this.halts.push(st); this.haltAt[c] = this.haltAt[p.yard] = st.id; this.tree[c] = this.tree[p.yard] = 0;
 		this.listen('station', st); this.touchRoad([c, p.yard]); return st;
 	},
+	slots(q) { return SLOTS[q.lvl || 0]; },
+	/** Депо машин або потягів за номером. */
+	garage(i) { return this.depot(i) || this.shed(i); },
+	/** Додає депо місць. */
+	expand(q) { const n = q?.lvl || 0; if (!q || n >= SLOT_PRICE.length || !this.pay(SLOT_PRICE[n], 'build')) return null; q.lvl = n + 1; this.listen('station', q); return q; },
 	planDepot(c, dir) {
 		let why = '';
-		if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c)) why = 'Тут зайнято';
+		if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято';
 		else if (this.H[c] < 0.25) why = 'Депо не можна ставити на воді';
 		const joins = d => { const b = this.next(c, d); return b >= 0 && this.hasRoad(b) && this.roadFree(b, opp(d)) && Math.abs(this.H[b] - this.H[c]) <= 0.5; };
 		const to = [dir, (dir + 1) & 3, (dir + 2) & 3, (dir + 3) & 3].find(joins);
@@ -185,10 +191,10 @@ export const roadMethods = {
 		let best = null, full = false;
 		for (const q of this.depots) {
 			const r = this.roadRoute(this.goalsOf(q)[0], st[0]); if (!r) continue;
-			if (this.cars.filter(t => t.depot === q.id).length >= DEPOT_SIZE) { full = true; continue; }
+			if (this.cars.filter(t => t.depot === q.id).length >= this.slots(q)) { full = true; continue; }
 			if (!best || r.cost < best.cost) best = { q, cost: r.cost };
 		}
-		return best ? best.q : full ? 'У депо немає місця. Збудуйте ще одне' : 'Жодне депо не з\'єднане дорогою з цими зупинками';
+		return best ? best.q : full ? 'У депо немає місця. Розширте його або збудуйте ще одне' : 'Жодне депо не з\'єднане дорогою з цими зупинками';
 	},
 	carUnlocked(m) { return this.opened(CARS[m]); },
 	buyCar(type, stops) {
