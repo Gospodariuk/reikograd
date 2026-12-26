@@ -170,6 +170,14 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 	<div id="start"><span id="wait">Готуємо острів…</span></div>
 </div>
 <script type="module">
+// Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
+const FILES = 'account air city main models people pictures rails roads sea sim store traffic trouble view'.split(' ');
+async function fresh() {
+	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
+	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз
+	if (made && Date.parse(made) > Date.parse(document.lastModified) && sessionStorage.getItem('reikograd-page') !== made) { sessionStorage.setItem('reikograd-page', made); location.reload(); return new Promise(() => {}); }
+}
+if (!window.claude) await Promise.race([fresh().catch(() => null), new Promise(r => setTimeout(r, 5000))]);
 import('./js/main.js').catch(e => {
 	console.error(e);
 	document.getElementById('wait').textContent = 'Гру не вдалося запустити. Потрібен сучасний браузер з увімкненим WebGL 2. ' + String(e.message || e).slice(0, 160);
