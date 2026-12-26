@@ -39,7 +39,7 @@ export class Room {
 		on('host', 'value', v => { this.host = v; if (this.leading && (v?.uid !== me || v.s !== this.session)) { this.leading = false; this.offAsk?.(); this.waiting = true; this.asked = -1e9; } });
 		on('live', 'value', v => { this.live = v || {}; if (this.online && !this.closed) { if (!this.live[me]) this.arrive(); else if (this.live[me] !== this.session && this.settled) this.end('twice'); else if (this.live[me] === this.session) this.settled = true; } this.on.change(); });
 		on('members/' + me, 'value', v => { if (v === null && this.settled) this.end('kick'); }); on('no/' + me, 'value', v => { if (v) this.end(v); });
-		on('cur', 'value', v => { this.cur = v || {}; }); on('pulse', 'value', v => { if (v && !this.leading) this.pulse = v; });
+		on('cur', 'value', v => this.trace(v || {})); on('pulse', 'value', v => { if (v && !this.leading) this.pulse = v; });
 		on('log', 'added', (v, k) => { if (this.leading) return; if (+k > this.done) this.log.set(+k, v); while (this.log.has(this.reach + 1)) this.reach++; if (v.c === 'sync' && this.waiting && JSON.parse(v.a)[0] === this.helloKey) this.fetchSnap(this.helloKey, +k); });
 		this.offs.push(db.state(v => { this.online = v; if (v) this.arrive(); this.on.change(); }));
 	}
@@ -141,8 +141,29 @@ export class Room {
 		if (!this.ready) return false; const k = `${this.session}:${++this.count}`; if (then) this.pending.set(k, then);
 		if (this.leading) this.stamp(c, a, this.sim.seatOf(this.me.uid), k); else this.db.push(this.path('ask'), { u: this.me.uid, k, c, a: JSON.stringify(a) }).catch(e => { this.pending.delete(k); console.warn('ask', e?.code || e); }); return true;
 	}
-	/** Показує іншим, де зараз курсор: клітинка або -1. */
-	point(c) { const now = performance.now(); if (c === this.pointed || now - (this.pointAt || 0) < 250 || !this.online || Object.keys(this.live).length < 2) return; this.pointed = c; this.pointAt = now; this.set('cur/' + this.me.uid, c); }
+	/** Показує іншим, де зараз курсор: точка острова [x, z]. Викликати щокадру: зайве відкидає сама. */
+	point(p) {
+		const now = performance.now(); if (!p || now - (this.pointAt || 0) < 90 || !this.online || Object.keys(this.live).length < 2) return;
+		const v = Math.round((p[0] + 1) * 64) * 65536 + Math.round((p[1] + 1) * 64); if (v === this.pointed) return; this.pointed = v; this.pointAt = now; this.set('cur/' + this.me.uid, v); // правила бази дозволяють тут лише число
+	}
+	/** Запам'ятовує останні точки чужих курсорів, щоб вести їх плавно. */
+	trace(all) {
+		const now = performance.now(); this.cur = all; this.trails ||= new Map(); for (const u of this.trails.keys()) if (!(u in all)) this.trails.delete(u);
+		for (const u in all) {
+			const v = all[u]; let q = this.trails.get(u); if (!q) this.trails.set(u, q = { v: null, list: [] }); if (q.v === v || !(v >= 0)) continue; q.v = v;
+			const p = { t: now, x: Math.floor(v / 65536) / 64 - 1, z: v % 65536 / 64 - 1 }, last = q.list[q.list.length - 1];
+			if (last && now - last.t > 200) q.list.push({ ...last, t: now - 120 }); q.list.push(p); while (q.list.length > 12) q.list.shift(); // після паузи рушаємо з місця, а не доганяємо здалеку
+		}
+	}
+	/** Де малювати курсор гравця: [x, z, скільки мс він стоїть] або null. Показуємо з невеликим запізненням, зате без ривків. */
+	spot(uid) {
+		const p = this.track(uid); if (!p) return null; const q = this.trails.get(uid), now = performance.now(), k = q.at ? 1 - Math.exp((q.seen - now) / 55) : 1; q.seen = now; // мережа приносить точки нерівно, тому ще трохи згладжуємо
+		q.at = q.at ? [q.at[0] + (p[0] - q.at[0]) * k, q.at[1] + (p[1] - q.at[1]) * k] : [p[0], p[1]]; return [...q.at, p[2]];
+	}
+	track(uid) {
+		const l = this.trails?.get(uid)?.list; if (!l?.length) return null; const now = performance.now(), t = now - 150, end = l[l.length - 1]; if (t >= end.t) return [end.x, end.z, now - end.t];
+		let i = l.length - 1; while (i > 0 && l[i - 1].t > t) i--; if (!i) return [l[0].x, l[0].z, 0]; const a = l[i - 1], b = l[i], k = (t - a.t) / (b.t - a.t || 1); return [a.x + (b.x - a.x) * k, a.z + (b.z - a.z) * k, 0];
+	}
 	kick(p) { const uid = this.sim.team.players[p]?.id; if (!uid || !this.lead) return; this.send('drop', [p]); this.set('ban/' + uid, true); this.set('members/' + uid, null); }
 	setMeta(k, v) { if (this.lead) this.set('meta/' + k, v); }
 }

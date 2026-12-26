@@ -3,7 +3,7 @@
 import { N, GOALS, CARS, SHIPS, PLANES, MONTH } from './sim.js';
 
 export const MAX_PLAYERS = 4, START_MONEY = 4000;
-export const HUES = ['#ff5a4e', '#3f8fd9', '#2f9d57', '#8a5cf0'];
+export const HUES = ['#ff4238', '#2f86f0', '#ffb400', '#a24bff'];
 /** Поля каси. Sim бере їх з purse: в одного гравця каса одна, у спільній грі спільна або своя в кожного. */
 export const PURSE = ['money', 'loan', 'done', 'total', 'year', 'lastYear', 'recent', 'fuelRate', 'spent'];
 /** Правила острова, які міняє лише лідер: допустимі значення, перше звичайне. */
@@ -53,16 +53,16 @@ export const teamMethods = {
 		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
 	},
 	/** Усе, що має власника. */
-	owned() { return [this.trains, this.cars, this.ships, this.planes, this.stations, this.halts, this.depots, this.sheds, ...this.sites.map(s => s.civic || [])].flat(); },
+	owned() { return [this.trains, this.cars, this.ships, this.planes, this.stations, this.halts, this.depots, this.sheds, this.routes, ...this.sites.map(s => s.civic || [])].flat(); },
 	/** Чому гравцеві p цього не можна, або порожній текст. */
 	refuse(p, name, args) {
 		const t = this.team; if (p === 0) return ''; if (LEAD.includes(name)) return 'Це змінює лише лідер'; if (name === 'speed' && t.time === 'lead') return 'Швидкість гри змінює лише лідер';
 		if (t.touch === 'all') return '';
-		const who = RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
+		const who = ['paint', 'name', 'forget'].includes(name) ? this.whose(this.route(args[0])) : RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
 		return who === p || who < 0 ? '' : `Це власність гравця ${t.players[who].name}`;
 	},
 	/** Номер гравця, якому належить об'єкт. Усе, що було до спільної гри, належить лідерові. */
-	whose(o) { const p = o?.own ?? 0; return this.team?.players[p] ? p : 0; },
+	whose(o) { const p = o?.own ?? Math.max(0, this.by ?? 0); return this.team?.players[p] ? p : 0; },
 	/** Кому належить споруда в клітинці: номер гравця або -1. Будинки й заводи під захистом лідера. */
 	ownerAt(c) {
 		const o = this.shedAt[c] ? this.shed(this.shedAt[c]) : this.haltAt[c] ? this.stop(this.haltAt[c]) : this.depotAt[c] ? this.depot(this.depotAt[c]) : this.stationAt[c] ? this.station(this.stationAt[c]) : this.civicAt(c); if (o) return this.whose(o);
@@ -138,7 +138,7 @@ export const teamMethods = {
 		t.own = own; this.seat(this.by >= 0 ? this.by : 0); return true;
 	},
 	saveTeam() { return this.team ? { team: this.team, deed: Array.from(this.deed).reduce((a, m, c) => (m && a.push(c, m), a), []) } : {}; },
-	loadTeam(d) { this.common = this.purse; if (!d.team) return; this.team = d.team; for (let i = 0; i < d.deed.length; i += 2) this.deed[d.deed[i]] = d.deed[i + 1]; this.unseat(); },
+	loadTeam(d) { this.common = this.purse; if (!d.team) return; this.team = d.team; this.team.players.forEach((q, p) => { if (q) q.hue = HUES[p]; }); for (let i = 0; i < d.deed.length; i += 2) this.deed[d.deed[i]] = d.deed[i + 1]; this.unseat(); },
 };
 /** Гроші й підсумки Sim лежать у касі: this.money означає касу того, чия зараз черга. */
 export function purses(proto) { for (const k of PURSE) Object.defineProperty(proto, k, { get() { return this.purse[k]; }, set(v) { this.purse[k] = v; } }); }

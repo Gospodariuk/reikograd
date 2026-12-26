@@ -44,8 +44,8 @@ export function makeTogether(kit) {
 	/** Стан зв'язку для стрічки вгорі або порожньо. */
 	T.status = () => { const r = T.room; if (!r) return ''; if (!r.online) return 'Немає зв\'язку, гра чекає…'; if (r.away) return 'Лідер вийшов. Острів чекає на нього'; return r.waiting || r.busy || !r.live[r.host?.uid] ? 'Звіряємо острів…' : ''; };
 	T.live = p => { const r = T.room, q = r?.sim?.team.players[p]; return !!q && !!r.live[q.id]; };
-	/** Курсори інших гравців: [{p, name, hue, cell}]. */
-	T.peers = () => { const r = T.room; if (!r?.sim) return []; return r.sim.team.players.map((q, p) => q && q.id !== r.me.uid && r.live[q.id] && r.cur[q.id] >= 0 ? { p, name: q.name, hue: q.hue, cell: r.cur[q.id] } : null).filter(Boolean); };
+	/** Курсори інших гравців: [{p, name, hue, at: [x, z, скільки мс стоїть]}]. */
+	T.peers = () => { const r = T.room; if (!r?.sim) return []; return r.sim.team.players.map((q, p) => { const at = q && q.id !== r.me.uid && r.live[q.id] && r.spot(q.id); return at ? { p, name: q.name, hue: q.hue, at } : null; }).filter(Boolean); };
 	const note = () => (busy ? `<p class="muted">${busy}</p>` : word ? `<p class="${bad ? 'poor' : 'good'}">${esc(word)}</p>` : ''), dot = on => `<i class="lamp${on ? ' on' : ''}" title="${on ? 'у грі' : 'немає в мережі'}"></i>`;
 	T.coop = setup => `<h3>Спільна гра</h3>${Object.keys(RULES).map(k => `<div class="rule"><b>${RULES[k][0]}</b>${seg('coset', k, setup.team[k])}${RULES[k][2][setup.team[k]] ? `<p class="muted">${RULES[k][2][setup.team[k]]}</p>` : ''}</div>`).join('')}<p class="muted">Правила можна змінити й під час гри.</p>`;
 	T.note = note; T.busy = () => !!busy;

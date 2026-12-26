@@ -232,7 +232,7 @@ export class View {
 			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + s.level * 0.03); g.add(m);
 			if (old && !still && i && i === s.homes.length - 1) { m.scale.setScalar(0.01); this.pop = { m, t: 0 }; }
 		});
-		for (const q of s.civic) { const [geo, out] = this.model('civic:' + q.kind, () => civicHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(out, ink)); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
+		for (const q of s.civic) { const [geo] = this.model('civic:' + q.kind, () => civicHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim('civic:' + q.kind, this.hues?.[this.sim.whose(q)])); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
 		this.homes.set(s.id, g); this.world.add(g); this.walkRev++; this.repave(s);
 	}
 	sky() {
@@ -281,6 +281,7 @@ export class View {
 			if (!rail && kind === 1 && own) for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { const a = (i + 0.08) / 8, o = -0.235 + j * 0.115 + (i % 2) * 0.03, hue = (x * 5 + z * 3 + i * 7 + j * 11) % 4; if (a >= t0) top(a, a + 0.105, o, o + 0.1, ['#b9b2ab', '#aaa39e', '#c6beb2', '#b0a7a6'][hue]); }
 			if (ds.length < 3 && !rail && kind === 2) for (const a of [0.08, 0.42, 0.76]) if (a >= t0) S(a, a + 0.16, -0.013, 0.013, this.hill ? 0.068 : 0.06, 0.012, '#ffffff', h !== d ? 2 : 1);
 		}
+		const tone = !rail && !st && pairs.length === 1 && this.tone(c); if (tone) for (const o of bridge ? [-0.33, 0.29] : [-0.3, 0.262]) this.slab(k, c, pairs[0][0], pairs[0][1], pairs[0][2], 1, o, o + (bridge ? 0.04 : 0.038), bridge ? 0.152 : 0.05, 0.03, tone, pairs[0][0] !== pairs[0][1] ? 7 : 2); // бордюр кольору власника
 		if (bridge) { const y = s.deck(x, z); for (const [a, b] of [[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]]) k.box(0.1, y + 2, 0.1, '#a9b1c6', x + a, -2.05, z + b); }
 		if (rail) for (const e of [-1, 1]) { // переїзд: знаки перед коліями
 			const d = m & 2 ? 1 : 2, px = x + DX[d] * e * 0.46 - DZ[d] * e * 0.33, pz = z + DZ[d] * e * 0.46 + DX[d] * e * 0.33, y = s.deck(px, pz);
@@ -300,6 +301,7 @@ export class View {
 			for (const r of [-0.1, 0.1]) { S(0, 1, r - 0.017, r + 0.017, 0.06, 0.012, '#6b4a3c', n); S(0, 1, r - 0.009, r + 0.009, 0.086, 0.028, kind ? '#dbe4f2' : '#b4bdd0', n); }
 			if (kind === 2 && !shed) { S(0, 1, -0.007, 0.007, WIRE, 0.012, '#3b4268', n); S(0, 1, -0.006, 0.006, WIRE + 0.1, 0.01, '#59617e', n); for (const t of [0.25, 0.75]) S(t - 0.005, t + 0.005, -0.004, 0.004, WIRE + 0.09, 0.09, '#59617e', 1); }
 		});
+		const tone = pairs.length === 1 && !st && !shed && this.tone(c); if (tone) { const [h, d, t0] = pairs[0]; for (const o of bridge ? [-0.27, 0.23] : [-0.3, 0.262]) this.slab(k, c, h, d, t0, 1, o, o + 0.038, bridge ? 0.182 : 0.03, 0.03, tone, h !== d ? 7 : d > 3 ? 3 : 2, railPoint); }
 		const y0 = s.deck(x, z);
 		if (kind === 2 && ds.length === 2 && !shed && !st && !s.hasRoad(c)) { // стовпи контактної мережі: через клітинку, на поворотах щоразу
 			const h = opp8(ds[0]), d = ds[1], every = h !== d || !((h > 3 || h & 1 ? x : z) & 1), busy = o => { const [u, v] = railPoint(c, h, d, 0.5, o); return [0, 1, 2, 3, 4, 5, 6, 7].some(e => { const q = s.next(c, e); return q >= 0 && !ds.includes(e) && (s.rail[q] || s.hasRoad(q)) && (cx(q) - x) * (u - x) + (cz(q) - z) * (v - z) > 0.2; }); };
@@ -332,13 +334,13 @@ export class View {
 		for (const st of s.stations) {
 			const tr = st.tracks, row = t => (st.axis ? cz(t[0]) : cx(t[0])), next = i => i + 1 < tr.length && row(tr[i + 1]) - row(tr[i]) === 1;
 			const lay = (t, kind, far) => { // far: з боку більшої координати
-				const a = t[0], b = t[t.length - 1], [geo, out] = this.model(`plat:${t.length}${kind}`, () => platform(t.length, kind)), m = new THREE.Mesh(geo, roof), flip = far === !!st.axis; m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(out, ink));
+				const a = t[0], b = t[t.length - 1], key = `plat:${t.length}${kind}`, [geo] = this.model(key, () => platform(t.length, kind)), m = new THREE.Mesh(geo, roof), flip = far === !!st.axis; m.castShadow = m.receiveShadow = true; m.add(this.rim(key, this.hues?.[s.whose(st)]));
 				const tilt = Math.atan2(up(b) - up(a), t.length - 1), y = t.reduce((n, c) => n + up(c), 0) / t.length; m.position.set((cx(a) + cx(b)) / 2, y, (cz(a) + cz(b)) / 2); m.rotation.order = 'YXZ'; m.rotation.y = (st.axis ? HALF : 0) + (flip ? Math.PI : 0); m.rotation.x = flip ? tilt : -tilt; g.add(m); this.decks.push({ st: st.id, l: t.length, x: m.position.x, y, z: m.position.z, ry: m.rotation.y });
 			};
 			lay(tr[0], 'house', false); let done = 0; // колія, що вже має платформу
 			for (let i = 1; i < tr.length; i++) if (done < i) { if (next(i)) { lay(tr[i], 'island', true); done = i + 1; } else { lay(tr[i], 'side', true); done = i; } }
 		}
-		const put = (key, make, c, ry, lift) => { const [q, o] = this.model(key, make), m = new THREE.Mesh(q, roof); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(o, ink)); m.position.set(cx(c), this.sim.deck(cx(c), cz(c)) + lift, cz(c)); m.rotation.y = ry; g.add(m); };
+		const put = (key, make, c, ry, lift) => { const [q] = this.model(key, make), m = new THREE.Mesh(q, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim(key, this.tone(c))); m.position.set(cx(c), this.sim.deck(cx(c), cz(c)) + lift, cz(c)); m.rotation.y = ry; g.add(m); };
 		for (const q of this.sim.halts) {
 			if (q.air) { const u = q.up; put(`air:${u.speed}${u.pack}${u.reach}`, () => airport(u), q.cells[0], Math.atan2(DX[q.side], DZ[q.side]), 0); g.children[g.children.length - 1].position.set(q.mid[0], s.fieldY(q) - 0.012, q.mid[1]); continue; }
 			if (q.port) {
@@ -387,6 +389,19 @@ export class View {
 
 	// --- Потяги ----------------------------------------------------------------------------
 	model(key, make) { return this.kinds[key] ||= (() => { const g = make(), o = shell(g, 0.0085); g.keep = o.keep = true; return [g, o]; })(); }
+	/** Кольори гравців для обведення споруд і транспорту або null, коли обводити не треба. */
+	paintOwners(hues) {
+		if (String(hues) === String(this.hues ?? null)) return; this.hues = hues; for (let q = 0; q < (N / CH) ** 2; q++) this.dirty.add(q); this.stationsDirty = true;
+		for (const s of this.sim.sites) if (s.kind === 'town' && !s.dead && s.civic.length) this.town(s, true);
+	}
+	/** Колір власника клітинки або порожньо. */
+	tone(c) { const p = this.hues ? this.sim.ownerAt(c) : -1; return p < 0 ? '' : this.hues[p]; }
+	/** Контур моделі key: темний, а у спільній грі ширший і кольору власника. */
+	rim(key, hue, on = null) {
+		const e = this.kinds[key], m = on || new THREE.Mesh(); let look = ink, geo = e[1];
+		if (hue) { look = (this.rims ||= {})[hue] ||= new THREE.MeshBasicMaterial({ color: hue, side: THREE.BackSide }); if (!e[2]) { e[2] = shell(e[0], 0.024); e[2].keep = true; } geo = e[2]; }
+		if (m.material !== look) m.material = look; if (m.geometry !== geo) m.geometry = geo; return m;
+	}
 	/** Ставить машину на дорогу колесами: нахил уздовж і впоперек схилу. */
 	seat(m, x, z, ax, az, bx, bz) {
 		const s = this.sim, l = Math.hypot(ax - bx, az - bz) || 1, ay = s.deck(ax, az), by = s.deck(bx, bz), rx = (az - bz) / l * 0.07, rz = -(ax - bx) / l * 0.07, r = s.deck(x + rx, z + rz), q = s.deck(x - rx, z - rz), mid = s.deck(x, z);
@@ -462,6 +477,7 @@ export class View {
 			if (t.plane > 1 && high) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.1; for (const o of [-0.3, 0.3]) this.emit(q.x - Math.sin(q.yaw) * 0.6 + Math.cos(q.yaw) * o, q.y + 0.1, q.z - Math.cos(q.yaw) * 0.6 - Math.sin(q.yaw) * o, 1, 0.018); } }
 		}
 		for (const [i, e] of this.trainMeshes) if (!seen.has(i)) { this.world.remove(e.g); this.trainMeshes.delete(i); }
+		if (this.hues || this.rimmed) { this.rimmed = !!this.hues; for (const t of s.fleet()) for (const m of this.trainMeshes.get(t.id)?.cars || []) this.rim(m.userData.key, this.hues?.[s.whose(t)], m.children[0]); }
 	}
 	emit(x, y, z, white, size) { if (this.smoke.length < 250) this.smoke.push({ x, y, z, white, size, t: 0, a: Math.random() * 6 }); }
 	burst(c, color = 1) { for (let i = 0; i < 3; i++) this.emit(cx(c) + Math.random() - 0.5, this.sim.deck(cx(c), cz(c)) + 0.05, cz(c) + Math.random() - 0.5, color, 0.045); }
@@ -531,14 +547,16 @@ export class View {
 	}
 	ray(px, py) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(px / this.canvas.clientWidth * 2 - 1, 1 - py / this.canvas.clientHeight * 2), this.cam); return r.ray; }
 	/** Клітинка під курсором або -1. */
-	pick(px, py) {
+	pick(px, py) { const p = this.spot(px, py); return p ? id(Math.round(p[0]), Math.round(p[1])) : -1; }
+	/** Точка острова під курсором [x, z] або null. */
+	spot(px, py) {
 		const { origin: o, direction: d } = this.ray(px, py); let t = 0;
 		for (let i = 0; i < 900; i++) {
 			const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t, inside = x > -0.5 && z > -0.5 && x < N - 0.5 && z < N - 0.5, h = inside ? Math.max(0, this.sim.ground(x, z)) : 0;
-			if (y <= h) return inside ? id(Math.round(x), Math.round(z)) : -1;
+			if (y <= h) return inside ? [x, z] : null;
 			t += Math.max(0.04, Math.min(1.5, (y - (y > 6 ? 5 : h)) * 0.5)); if (t > 250) break;
 		}
-		return -1;
+		return null;
 	}
 	/** Екранні координати точки світу або null, якщо вона позаду камери. */
 	screen(x, y, z) { const v = (this.tmp ||= new THREE.Vector3()).set(x, y, z).project(this.cam); return v.z > 1 ? null : [(v.x + 1) / 2 * this.canvas.clientWidth, (1 - v.y) / 2 * this.canvas.clientHeight]; }

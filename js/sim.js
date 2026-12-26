@@ -523,10 +523,10 @@ export class Sim {
 	models(t) { return { plane: [PLANES, 'plane'], ship: [SHIPS, 'ship'], car: [CARS, 'type'], train: [LOCOS, 'model'] }[this.kindOf(t)]; }
 	upkeepOf(t) { const [all, k] = this.models(t); return t.state === 'depot' && t.home ? 0 : all[t[k]].upkeep; }
 	riders(r) { return this.fleet().filter(t => t.route === r.id); }
-	/** Маршрут із тими самими зупинками, хоч би з якої він починався, або новий. */
+	/** Маршрут із тими самими зупинками, хоч би з якої він починався, або новий. У спільній грі в кожного гравця маршрути свої. */
 	routeFor(kind, stops) {
 		const turn = stops.map((_, i) => [...stops.slice(i), ...stops.slice(0, i)].join());
-		const old = this.routes.find(r => r.kind === kind && turn.includes(r.stops.join())); if (old) return old;
+		const old = this.routes.find(r => r.kind === kind && turn.includes(r.stops.join()) && (!this.team || this.whose(r) === this.now)); if (old) return old;
 		const color = ROUTE_COLORS.find(c => !this.routes.some(r => r.color === c)) || ROUTE_COLORS[this.routes.length % ROUTE_COLORS.length];
 		const r = { id: this.nextId++, kind, color, stops: [...stops], name: '' }; r.name = this.routeName(r); this.routes.push(r); return r;
 	}
@@ -759,6 +759,7 @@ export class Sim {
 		s.routes = (d.routes || []).map(r => ({ ...r, color: ROUTE_COLORS.includes(r.color) ? r.color : ROUTE_COLORS[0] }));
 		for (const t of s.trains) if (!s.route(t.route)) t.route = s.routeFor('rail', t.stops).id; // до версії 1.2 маршрутів не було
 		for (const t of s.cars) if (!s.route(t.route)) t.route = s.routeFor('road', t.stops).id;
+		if (s.team) for (const r of s.routes) r.own ??= s.whose(s.riders(r)[0]); // у версії 3.0 маршрути не мали власника
 		return s;
 	}
 }
