@@ -4,6 +4,8 @@ import { DX, DZ, DECK, PRICE, DOZER, opp, id, cx, cz, trackPoint, resample } fro
 import { Exact as Math } from './exact.js';
 
 export const ROAD_LANE = 0.13;
+/** Наскільки половина довгої машини (len) довша за звичайну: на стільки більша дистанція в черзі. */
+const extra = t => ((CARS[t.type]?.len || 0.48) - 0.48) / 2;
 export const CARS = [
 	{ name: 'Зайчик', kind: 'автобус', bus: true, cap: 12, price: 300, speed: 2.0, upkeep: 0.15, need: 0, gas: 'бензин', fuel: 0.35 },
 	{ name: 'Віл', kind: 'вантажівка', bus: false, cap: 10, price: 350, speed: 1.8, upkeep: 0.15, need: 0, gas: 'бензин', fuel: 0.35 },
@@ -19,6 +21,23 @@ export const CARS = [
 	{ name: 'Мураха', kind: 'безпілотна вантажівка', bus: false, cap: 62, price: 9000, speed: 4.1, upkeep: 0.8, need: 18000, age: 6, gas: 'струм', fuel: 0.8 },
 	{ name: 'Бджола', kind: 'сонячний електробус', bus: true, cap: 80, price: 13000, speed: 5.2, upkeep: 1, need: 35000, age: 8, gas: 'струм', fuel: 0.5 },
 	{ name: 'Носоріг', kind: 'електричний автопоїзд', bus: false, cap: 80, price: 14000, speed: 4.8, upkeep: 1, need: 35000, age: 8, gas: 'струм', fuel: 0.6 },
+	{ name: 'Горобець', kind: 'маршрутка', bus: true, cap: 15, price: 520, speed: 2.6, upkeep: 0.2, need: 700, age: 1, gas: 'бензин', fuel: 0.35 },
+	{ name: 'Кенгуру', kind: 'туристичний автобус', bus: true, cap: 32, price: 1700, speed: 3.0, upkeep: 0.4, need: 3000, age: 2, gas: 'дизель', fuel: 0.6 },
+	{ name: 'Гусінь', len: 0.58, kind: 'зчленований автобус', bus: true, cap: 64, price: 3900, speed: 2.7, upkeep: 0.8, need: 6500, age: 3, gas: 'дизель', fuel: 0.95 },
+	{ name: 'Коала', kind: 'газовий автобус', bus: true, cap: 52, price: 4600, speed: 3.5, upkeep: 0.75, need: 10000, age: 4, gas: 'газ', fuel: 0.7 },
+	{ name: 'Фламінго', kind: 'двоповерховий туристичний автобус', bus: true, cap: 72, price: 7600, speed: 3.9, upkeep: 1, need: 14000, age: 5, gas: 'дизель', fuel: 1.05 },
+	{ name: 'Гепард', kind: 'водневий автобус', bus: true, cap: 72, price: 10800, speed: 5.0, upkeep: 0.95, need: 27000, age: 7, gas: 'водень', fuel: 0.6 },
+	{ name: 'Змій', len: 0.62, kind: 'триланковий електробус', bus: true, cap: 110, price: 15000, speed: 4.6, upkeep: 1.2, need: 36000, age: 8, gas: 'струм', fuel: 0.75 },
+	{ name: 'Фенікс', len: 0.6, kind: 'магнітний автобус', bus: true, cap: 110, price: 24000, speed: 5.7, upkeep: 1.4, need: 61000, age: 9, gas: 'струм', fuel: 0.6 },
+	{ name: 'Поні', kind: 'пікап', bus: false, cap: 12, price: 520, speed: 2.6, upkeep: 0.2, need: 700, age: 1, gas: 'бензин', fuel: 0.35 },
+	{ name: 'Мул', kind: 'тривісна вантажівка', bus: false, cap: 26, price: 1500, speed: 2.4, upkeep: 0.4, need: 700, age: 1, gas: 'дизель', fuel: 0.65 },
+	{ name: 'Верблюд', len: 0.58, kind: 'вантажівка з причепом', bus: false, cap: 40, price: 3000, speed: 2.6, upkeep: 0.6, need: 3000, age: 2, gas: 'дизель', fuel: 0.9 },
+	{ name: 'Кабан', kind: 'газова вантажівка', bus: false, cap: 50, price: 4700, speed: 3.2, upkeep: 0.75, need: 10000, age: 4, gas: 'газ', fuel: 0.85 },
+	{ name: 'Гризлі', len: 0.54, kind: 'капотний тягач', bus: false, cap: 46, price: 4900, speed: 3.6, upkeep: 0.8, need: 10000, age: 4, gas: 'дизель', fuel: 1 },
+	{ name: 'Слон', kind: 'кар\'єрний велетень', bus: false, cap: 95, price: 9500, speed: 2.8, upkeep: 1.2, need: 14000, age: 5, gas: 'дизель', fuel: 1.7 },
+	{ name: 'Мустанг', len: 0.54, kind: 'воднева фура', bus: false, cap: 72, price: 11000, speed: 4.8, upkeep: 0.95, need: 27000, age: 7, gas: 'водень', fuel: 0.7 },
+	{ name: 'Караван', len: 0.68, kind: 'дорожній потяг', bus: false, cap: 115, price: 16000, speed: 4.0, upkeep: 1.3, need: 27000, age: 7, gas: 'дизель', fuel: 1.8 },
+	{ name: 'Дракон', len: 0.62, kind: 'магнітна фура', bus: false, cap: 120, price: 26000, speed: 5.6, upkeep: 1.5, need: 61000, age: 9, gas: 'струм', fuel: 0.75 },
 ];
 /** Види доріг. speed: найбільша швидкість, way: наскільки охоче сюди звертають, менше краще. */
 export const ROADS = [
@@ -291,7 +310,7 @@ export const roadMethods = {
 	},
 	/** Найближча машина попереду в тій самій смузі: [машина, відстань між серединами] або null. */
 	leader(t) {
-		const p = t.path, far = 0.45 + t.v * t.v / 14; let [lx, lz] = this.at(p, t.s + 0.06);
+		const p = t.path, far = 0.55 + extra(t) + t.v * t.v / 14; let [lx, lz] = this.at(p, t.s + 0.06);
 		const [mx, mz] = this.at(p, t.s), me = this.spots.get(id(Math.round(mx), Math.round(mz)))?.find(e => e[0] === t);
 		for (let v = -1; me && v <= 1; v++) for (let u = -1; u <= 1; u++) for (const e of this.spots.get(id(Math.round(mx) + u, Math.round(mz) + v)) || []) { // уже торкаються: задній пропускає переднього
 			const x = e[1] - me[1], z = e[2] - me[2], on = x * me[3] + z * me[4];
@@ -320,7 +339,7 @@ export const roadMethods = {
 		const gate = this.gate(t, 0.16, this.road, this.roadMap, 3, 7, busy);
 		if (ahead !== here && ahead >> 3 !== here >> 3 && this.rail[ahead >> 3] && rails.has(ahead >> 3)) halt = true; // пропускаємо потяг
 		else if (ahead !== here && ahead >> 3 !== here >> 3 && this.rail[ahead >> 3] && t.stuck < 12 && (busy.get(this.keyAt(p, t.s + 1.45)) ?? t.id) !== t.id) { halt = true; t.stuck += dt; } // не стаємо на рейках, коли за ними затор
-		else if (next && t.stuck < (next[0].state === 'lost' ? 12 : 40)) { top = Math.min(top, Math.sqrt(14 * Math.max(0, next[1] - 0.37))); if (t.v < 0.1) t.stuck += dt; else t.stuck = 0; } // черга: тримаємо дистанцію
+		else if (next && t.stuck < (next[0].state === 'lost' ? 12 : 40)) { top = Math.min(top, Math.sqrt(14 * Math.max(0, next[1] - 0.37 - extra(t) - extra(next[0])))); if (t.v < 0.1) t.stuck += dt; else t.stuck = 0; } // черга: тримаємо дистанцію
 		else if (gate.wait) { if (!gate.red) t.stuck += dt; } else if (!next) t.stuck = 0;
 		if (gate.red) t.red = true; else delete t.red;
 		if (this.walk?.length && !this.team) { // люди в кожного гравця свої, тому в спільній грі вони чекають самі; // пропускаємо пішоходів на переході, але не довше за шість секунд

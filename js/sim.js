@@ -142,18 +142,34 @@ export const SITES = { // boost: вантаж, з яким об'єкт дає в
 	spaceport: { name: 'Космодром', size: 3, make: {}, take: ['alloy', 'sats', 'fuel'], turn: 'moon', age: 9, mod: true },
 };
 export const LOCOS = [
-	{ name: 'Джміль', kind: 'паровоз', price: 500, speed: 1.9, max: 4, upkeep: 0.5, need: 0, gas: 'вугілля', fuel: 0.55 },
-	{ name: 'Лис', kind: 'тепловоз', price: 1200, speed: 2.7, max: 5, upkeep: 0.9, need: 600, gas: 'дизель', fuel: 0.5, age: 1 },
-	{ name: 'Стриж', kind: 'електровоз', price: 2600, speed: 3.8, max: 6, upkeep: 1.5, need: 2500, gas: 'струм', fuel: 0.42, wire: true, age: 2 },
-	{ name: 'Мамут', kind: 'важкий тепловоз', price: 2300, speed: 2.4, max: 8, upkeep: 1.4, need: 1500, gas: 'дизель', fuel: 0.7, age: 1, tier: 1.5 }, // tier: місце в ряду кращих, якщо воно не таке, як номер
-	{ name: 'Блискавка', kind: 'швидкісний електровоз', price: 6800, speed: 4.6, max: 6, upkeep: 2.4, need: 6000, gas: 'струм', fuel: 0.55, wire: true, age: 2, tier: 4 },
-	{ name: 'Бізон', kind: 'здвоєний тепловоз', price: 5200, speed: 2.8, max: 10, upkeep: 2, need: 6000, gas: 'дизель', fuel: 0.9, age: 3, tier: 1.7 },
-	{ name: 'Рись', kind: 'газотурбовоз', price: 8200, speed: 3.6, max: 8, upkeep: 2.4, need: 9000, gas: 'газ', fuel: 0.85, age: 4, tier: 1.9 },
-	{ name: 'Вепр', kind: 'вантажний електровоз', price: 11500, speed: 3.9, max: 12, upkeep: 2.8, need: 12000, gas: 'струм', fuel: 0.75, wire: true, age: 5, tier: 2.5 },
-	{ name: 'Яструб', kind: 'швидкісний експрес', price: 17000, speed: 5.8, max: 8, upkeep: 3.4, need: 18000, gas: 'струм', fuel: 0.8, wire: true, age: 6, tier: 5 },
-	{ name: 'Атлант', kind: 'атомовоз', price: 26000, speed: 4.2, max: 14, upkeep: 4, need: 26000, gas: 'атом', fuel: 0.6, age: 7, tier: 6 },
-	{ name: 'Промінь', kind: 'сонячний локомотив', price: 34000, speed: 5.2, max: 12, upkeep: 3.2, need: 35000, gas: 'струм', fuel: 0.35, age: 8, tier: 7 },
-	{ name: 'Комета', kind: 'магнітний експрес', price: 60000, speed: 7.6, max: 12, upkeep: 5, need: 60000, gas: 'струм', fuel: 0.7, wire: true, age: 9, tier: 8 },
+	{ name: 'Джміль', kind: 'паровоз', price: 500, speed: 1.9, max: 4, upkeep: 0.5, need: 0, gas: 'вугілля', fuel: 0.55, tier: 0, line: 'steam' },
+	{ name: 'Лис', kind: 'тепловоз', price: 1200, speed: 2.7, max: 5, upkeep: 0.9, need: 600, gas: 'дизель', fuel: 0.5, age: 1, tier: 1, line: 'diesel' },
+	{ name: 'Стриж', kind: 'електровоз', price: 2600, speed: 3.8, max: 6, upkeep: 1.5, need: 2500, gas: 'струм', fuel: 0.42, wire: true, age: 2, tier: 2, line: 'electric' },
+	{ name: 'Мамут', kind: 'важкий тепловоз', price: 2300, speed: 2.4, max: 8, upkeep: 1.4, need: 1500, gas: 'дизель', fuel: 0.7, age: 1, tier: 1.5, line: 'diesel' }, // tier: місце в ряду кращих, якщо воно не таке, як номер
+	{ name: 'Блискавка', kind: 'швидкісний електровоз', price: 6800, speed: 4.6, max: 6, upkeep: 2.4, need: 6000, gas: 'струм', fuel: 0.55, wire: true, age: 2, tier: 4, line: 'electric' },
+	{ name: 'Бізон', kind: 'здвоєний тепловоз', price: 5200, speed: 2.8, max: 10, upkeep: 2, need: 6000, gas: 'дизель', fuel: 0.9, age: 3, tier: 1.7, line: 'diesel' },
+	{ name: 'Рись', kind: 'газотурбовоз', price: 8200, speed: 3.6, max: 8, upkeep: 2.4, need: 9000, gas: 'газ', fuel: 0.85, age: 4, tier: 1.9, line: 'future' },
+	{ name: 'Вепр', kind: 'вантажний електровоз', price: 11500, speed: 3.9, max: 12, upkeep: 2.8, need: 12000, gas: 'струм', fuel: 0.75, wire: true, age: 5, tier: 2.5, line: 'electric' },
+	{ name: 'Яструб', kind: 'швидкісний експрес', price: 17000, speed: 5.8, max: 8, upkeep: 3.4, need: 18000, gas: 'струм', fuel: 0.8, wire: true, age: 6, tier: 5, line: 'electric' },
+	{ name: 'Атлант', kind: 'атомовоз', price: 26000, speed: 4.2, max: 14, upkeep: 4, need: 26000, gas: 'атом', fuel: 0.6, age: 7, tier: 6, line: 'future' },
+	{ name: 'Промінь', kind: 'сонячний локомотив', price: 34000, speed: 5.2, max: 12, upkeep: 3.2, need: 35000, gas: 'струм', fuel: 0.35, age: 8, tier: 7, line: 'future' },
+	{ name: 'Комета', kind: 'магнітний експрес', price: 60000, speed: 7.6, max: 12, upkeep: 5, need: 60000, gas: 'струм', fuel: 0.7, wire: true, age: 9, tier: 8, line: 'electric' },
+	{ name: 'Ведмідь', kind: 'важкий паровоз', price: 1000, speed: 2.0, max: 7, upkeep: 0.8, need: 700, gas: 'вугілля', fuel: 0.8, age: 1, tier: 0.4, line: 'steam' },
+	{ name: 'Фазан', kind: 'обтічний паровоз', price: 1500, speed: 2.8, max: 5, upkeep: 0.9, need: 700, gas: 'вугілля', fuel: 0.75, age: 1, tier: 0.9, line: 'steam' },
+	{ name: 'Борсук', kind: 'маневровий тепловоз', price: 850, speed: 2.1, max: 6, upkeep: 0.7, need: 700, gas: 'дизель', fuel: 0.42, age: 1, tier: 0.6, line: 'diesel' },
+	{ name: 'Вовк', kind: 'магістральний тепловоз', price: 3600, speed: 3.0, max: 9, upkeep: 1.7, need: 3000, gas: 'дизель', fuel: 0.75, age: 2, tier: 1.62, line: 'diesel' },
+	{ name: 'Куниця', kind: 'дизель-поїзд', price: 2900, speed: 3.5, max: 5, upkeep: 1.4, need: 3000, gas: 'дизель', fuel: 0.5, age: 2, tier: 1.66, line: 'diesel' },
+	{ name: 'Пума', kind: 'швидкісний тепловоз', price: 8800, speed: 4.1, max: 8, upkeep: 2.3, need: 10000, gas: 'дизель', fuel: 0.85, age: 4, tier: 1.95, line: 'diesel' },
+	{ name: 'Буревій', kind: 'тепловоз-велетень', price: 13000, speed: 3.4, max: 15, upkeep: 3, need: 14000, gas: 'дизель', fuel: 1.1, age: 5, tier: 1.97, line: 'diesel' },
+	{ name: 'Єнот', kind: 'гібридний тепловоз', price: 18000, speed: 4.4, max: 12, upkeep: 2.7, need: 19000, gas: 'дизель', fuel: 0.6, age: 6, tier: 2.6, line: 'diesel' },
+	{ name: 'Білка', kind: 'маневровий електровоз', price: 1900, speed: 3.0, max: 6, upkeep: 1.1, need: 3000, gas: 'струм', fuel: 0.32, wire: true, age: 2, tier: 1.96, line: 'electric' },
+	{ name: 'Газель', kind: 'приміська електричка', price: 4600, speed: 4.4, max: 5, upkeep: 1.8, need: 6500, gas: 'струм', fuel: 0.42, wire: true, age: 3, tier: 2.2, line: 'electric' },
+	{ name: 'Соболь', kind: 'магістральний електровоз', price: 5800, speed: 4.0, max: 9, upkeep: 2, need: 6500, gas: 'струм', fuel: 0.55, wire: true, age: 3, tier: 2.3, line: 'electric' },
+	{ name: 'Кобра', kind: 'здвоєний електровоз', price: 9800, speed: 3.8, max: 13, upkeep: 2.7, need: 10000, gas: 'струм', fuel: 0.8, wire: true, age: 4, tier: 2.4, line: 'electric' },
+	{ name: 'Леопард', kind: 'швидкісний електропоїзд', price: 14000, speed: 5.3, max: 8, upkeep: 3, need: 14000, gas: 'струм', fuel: 0.7, wire: true, age: 5, tier: 4.5, line: 'electric' },
+	{ name: 'Тайфун', kind: 'важкий електровоз', price: 27000, speed: 4.7, max: 16, upkeep: 3.8, need: 27000, gas: 'струм', fuel: 0.9, wire: true, age: 7, tier: 5.5, line: 'electric' },
+	{ name: 'Метеор', kind: 'високошвидкісний експрес', price: 42000, speed: 6.7, max: 12, upkeep: 4.2, need: 36000, gas: 'струм', fuel: 0.75, wire: true, age: 8, tier: 7.5, line: 'electric' },
+	{ name: 'Вулкан', kind: 'водневий локомотив', price: 33000, speed: 5.0, max: 14, upkeep: 3.4, need: 36000, gas: 'водень', fuel: 0.7, age: 8, tier: 6.5, line: 'future' },
 ];
 /** Ціни на паливо, вибирають для острова: множник до fuel (монет за клітинку шляху). */
 export const FUEL = { free: 0, norm: 1, hard: 2.2 };
@@ -660,8 +676,8 @@ export class Sim {
 	nextName(base) { let n = 0; for (const t of this.fleet()) if (t.name.startsWith(base + ' ')) n = Math.max(n, +t.name.slice(base.length + 1) || 0); return `${base} ${n + 1}`; }
 	/** Кращі моделі того самого виду: [{k, model, open, price}]. */
 	better(t) {
-		const [all, key] = this.models(t), now = t[key], tier = k => all[k].tier ?? k;
-		return all.map((model, k) => ({ k, model, open: this.opened(model), lack: !!model.wire && !this.wired(t.stops), price: model.price - Math.round(all[now].price * TRADE_IN) })).filter(o => tier(o.k) > tier(now) && o.model.bus === all[now].bus && o.model.pax === all[now].pax && !(all === LOCOS && t.cars.length > o.model.max)).sort((a, b) => tier(a.k) - tier(b.k));
+		const [all, key] = this.models(t), now = t[key], tier = k => all[k].tier ?? all[k].speed * (all[k].cap || all[k].max); // сила: швидкість на місткість; у потягів свій ряд
+		return all.map((model, k) => ({ k, model, open: this.opened(model), lack: !!model.wire && !this.wired(t.stops), price: Math.max(0, model.price - Math.round(all[now].price * TRADE_IN)) })).filter(o => tier(o.k) > tier(now) && o.model.speed >= all[now].speed * 0.95 && o.model.bus === all[now].bus && o.model.pax === all[now].pax && !(all === LOCOS && t.cars.length > o.model.max)).sort((a, b) => tier(a.k) - tier(b.k));
 	}
 	/** Замінює транспорт на кращий із доплатою. Вантаж, маршрут і місце лишаються. */
 	swap(t, k) {

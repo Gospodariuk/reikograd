@@ -10,6 +10,13 @@ export const SHIPS = [
 	{ name: 'Скат', kind: 'судно на підводних крилах', price: 19000, speed: 3.8, max: 14, upkeep: 3.6, need: 18000, age: 6, gas: 'дизель', fuel: 2.6 },
 	{ name: 'Нарвал', kind: 'атомний контейнеровоз', price: 32000, speed: 2.8, max: 32, upkeep: 5, need: 26000, age: 7, gas: 'атом', fuel: 1.6 },
 	{ name: 'Левіафан', kind: 'корабель без екіпажу', price: 60000, speed: 3.6, max: 44, upkeep: 6.5, need: 60000, age: 9, gas: 'струм', fuel: 2 },
+	{ name: 'Качка', kind: 'буксир із баржею', price: 2100, speed: 1.3, max: 7, upkeep: 1, need: 700, age: 1, gas: 'дизель', fuel: 0.7 },
+	{ name: 'Лебідь', kind: 'річковий теплохід', price: 5200, speed: 2.4, max: 7, upkeep: 1.9, need: 3000, age: 2, gas: 'дизель', fuel: 1 },
+	{ name: 'Морж', kind: 'суховантаж', price: 11500, speed: 1.9, max: 17, upkeep: 3, need: 6500, age: 3, gas: 'дизель', fuel: 2 },
+	{ name: 'Пінгвін', kind: 'пором', price: 10500, speed: 2.6, max: 11, upkeep: 2.9, need: 6500, age: 3, gas: 'дизель', fuel: 1.7 },
+	{ name: 'Акула', kind: 'танкер', price: 19500, speed: 2.2, max: 26, upkeep: 4, need: 14000, age: 5, gas: 'дизель', fuel: 2.6 },
+	{ name: 'Марлін', kind: 'швидкісний катамаран', price: 16500, speed: 3.4, max: 12, upkeep: 3.3, need: 14000, age: 5, gas: 'дизель', fuel: 2.3 },
+	{ name: 'Восьминіг', kind: 'контейнерний велетень', price: 46000, speed: 3.1, max: 42, upkeep: 5.8, need: 36000, age: 8, gas: 'газ', fuel: 2.8 },
 ];
 
 export const PORT_REACH = 4; // берег рідко буває впритул до заводу

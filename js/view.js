@@ -15,7 +15,7 @@ import { RIM, shoreMethods } from './shore.js';
 
 const WIRE = 0.565; // висота дроту над колією: якраз над струмоприймачем електровоза
 const DIR = (a, b) => DX.findIndex((x, i) => x === a && DZ[i] === b); // номер напрямку
-const SMOKY = new Set([0, 1, 3, 5, 6]); // паровоз і тепловози димлять
+const SMOKY = new Set([0, 1, 3, 5, 6, 12, 13, 14, 15, 17, 18, 19]), STEAM = m => m === 0 || m === 12 || m === 13; // паровоз і тепловози димлять
 const CH = 16, SKY = '#a9e2f5', HALF = Math.PI / 2;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -454,7 +454,7 @@ export class View {
 				m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(ax - bx, az - bz); m.rotation.x = -Math.atan2(ay - by, Math.hypot(ax - bx, az - bz));
 			}
 			while (e.cars.length > t.cars.length + 1) e.g.remove(e.cars.pop());
-			if (SMOKY.has(t.model) && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = t.model ? 0.55 : 0.3; const p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (t.model ? -0.17 : 0.29), p.y + (t.model ? 0.3 : 0.42), p.z + Math.cos(r) * (t.model ? -0.17 : 0.29), t.model ? 0.6 : 1, t.model ? 0.03 : 0.045); } }
+			if (SMOKY.has(t.model) && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = STEAM(t.model) ? 0.3 : 0.55; const old = STEAM(t.model), p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (old ? 0.29 : -0.17), p.y + (old ? 0.42 : 0.3), p.z + Math.cos(r) * (old ? 0.29 : -0.17), old ? 1 : 0.6, old ? 0.045 : 0.03); } }
 		}
 		for (const t of s.cars) { // машини лежать у тому самому списку: номери спільні з потягами
 			seen.add(t.id); let e = this.trainMeshes.get(t.id);
@@ -486,7 +486,7 @@ export class View {
 			else { const q = s.stop(t.stops[t.next]), b = s.berth(q); x = cx(b); z = cz(b); yaw = Math.atan2(-DX[q.side], -DZ[q.side]); }
 			const turn = Math.atan2(Math.sin(yaw - (e.yaw ?? yaw)), Math.cos(yaw - (e.yaw ?? yaw))); e.yaw = (e.yaw ?? yaw) + turn * (1 - Math.exp(-1.6 * dt)); // корабель повертає плавно
 			m.position.set(x, 0.05 + Math.sin(this.time * 1.4 + t.id) * 0.015, z); m.rotation.order = 'YXZ'; m.rotation.set(Math.sin(this.time * 1.1 + t.id) * 0.012, e.yaw, Math.sin(this.time * 0.9 + t.id) * 0.02 - turn * 0.06);
-			if (t.v > 0.2) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.28; const back = [0.45, 0.62, 0.85, 0.85, 0.75, 0.92, 0.95][t.ship]; this.emit(x - Math.sin(e.yaw) * back, 0.03, z - Math.cos(e.yaw) * back, 1, 0.03); if (t.ship === 1) this.emit(x - Math.sin(e.yaw) * 0.33, 0.7, z - Math.cos(e.yaw) * 0.33, 0.6, 0.05); } }
+			if (t.v > 0.2) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.28; const back = [0.45, 0.62, 0.85, 0.85, 0.75, 0.92, 0.95, 0.66, 0.68, 0.85, 0.7, 0.97, 0.62, 1.05][t.ship]; this.emit(x - Math.sin(e.yaw) * back, 0.03, z - Math.cos(e.yaw) * back, 1, 0.03); if (t.ship === 1) this.emit(x - Math.sin(e.yaw) * 0.33, 0.7, z - Math.cos(e.yaw) * 0.33, 0.6, 0.05); } }
 		}
 		for (const t of s.planes) {
 			seen.add(t.id); let e = this.trainMeshes.get(t.id);
@@ -501,7 +501,7 @@ export class View {
 			}
 			for (const p of m.userData.props) p.rotation.z += dt * (t.path ? 22 : t.state === 'run' ? 8 : 0);
 			m.position.set(q.x, q.y, q.z); m.rotation.order = 'YXZ'; m.rotation.set(-q.pitch, q.yaw, q.roll);
-			if (t.plane > 1 && high) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.1; for (const o of [-0.3, 0.3]) this.emit(q.x - Math.sin(q.yaw) * 0.6 + Math.cos(q.yaw) * o, q.y + 0.1, q.z - Math.cos(q.yaw) * 0.6 - Math.sin(q.yaw) * o, 1, 0.018); } }
+			if (!PROPS[t.plane].length && t.plane !== 14 && high) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.1; for (const o of [-0.3, 0.3]) this.emit(q.x - Math.sin(q.yaw) * 0.6 + Math.cos(q.yaw) * o, q.y + 0.1, q.z - Math.cos(q.yaw) * 0.6 - Math.sin(q.yaw) * o, 1, 0.018); } }
 		}
 		for (const [i, e] of this.trainMeshes) if (!seen.has(i)) { this.world.remove(e.g); this.trainMeshes.delete(i); }
 		if (this.hues || this.rimmed) { this.rimmed = !!this.hues; for (const t of s.fleet()) for (const m of this.trainMeshes.get(t.id)?.cars || []) this.rim(m.userData.key, this.hues?.[s.whose(t)], m.children[0]); }

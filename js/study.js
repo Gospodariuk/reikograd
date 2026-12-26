@@ -4,8 +4,10 @@ import { NODES, nodeOf, givesOf } from './tree.js';
 
 const LOCK = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 11V8a5 5 0 0110 0v3" fill="none" stroke="#5d6683" stroke-width="2.600"/><rect x="4" y="10.500" width="16" height="11" rx="3" fill="#aab4cc" stroke="#5d6683" stroke-width="1.600"/></svg>';
 const NAMES = { road0: 'Машини', rail0: 'Залізниця', sea0: 'Кораблі', air1: 'Літаки', grid: 'Електромережа' };
-const OWN = { car: 'Машини й автобуси на острові', train: 'Потяги на острові', ship: 'Кораблі на острові', plane: 'Літаки на острові' };
-const TABS = { work: 'Заводи', ride: 'Транспорт' };
+const OWN = { car: 'Машини й автобуси на острові', bus: 'Автобуси на острові', truck: 'Вантажівки на острові', train: 'Потяги на острові', ship: 'Кораблі на острові', plane: 'Літаки на острові' };
+const TABS = { work: 'Заводи', road: 'Машини', rail: 'Потяги', sea: 'Кораблі', air: 'Літаки' };
+/** Підписи гілок транспорту: рядок дерева та його назва. */
+const ROWS = { road: ['Туристичні автобуси', 'Міські автобуси', 'Вантажівки', 'Важкі вантажівки', 'Дороги'], rail: ['Паровози', 'Тепловози', 'Колії', 'Електровози', 'Швидкісні потяги', 'Майбутнє'], sea: ['Пасажирські та швидкі', 'Вантажні кораблі'], air: ['Пасажирські літаки', 'Вантажні літаки'] };
 /** Що ще дає вузол, крім моделей і заводів. */
 const ALSO = { rail0: 'станції, депо й світлофори', sea0: 'порти', air1: 'аеропорти', grid: 'лінії струму' };
 
@@ -13,9 +15,11 @@ const ALSO = { rail0: 'станції, депо й світлофори', sea0: 
 export function makeStudy(kit) {
 	const { btn, fmt, ic, picture, vista } = kit, S = { on: false, tab: 'work', at: '' }, sim = () => kit.sim();
 	/** Модель, якою показуємо вузол транспорту: [вид, номер, вантаж, модель]. */
-	const star = q => { const g = givesOf(q), kind = ['locos', 'ships', 'planes', 'cars'].find(k => g[k].length), l = g[kind], [i, m] = kind === 'cars' ? l[1] : l[0]; return [{ locos: 'loco', ships: 'ship', planes: 'plane', cars: 'car' }[kind], i, kind === 'cars' ? 'coal' : kind === 'ships' ? 'toys' : kind === 'planes' ? 'pax' : '', m]; };
-	S.name = q => NAMES[q.id] || (q.icon ? CARGO[q.icon].name : q.sites.length ? SITES[q.sites[0]].name : star(q)[3].kind);
-	S.pic = q => { if (q.id === 'grid') return vista('ui-line'); if (q.sites.length) return vista('site-' + q.sites[q.sites.length - 1]); const [k, i, c] = star(q); return picture(k, i, c, true); };
+	const star = q => { const g = givesOf(q), kind = ['locos', 'ships', 'planes', 'cars'].find(k => g[k].length), l = g[kind], [i, m] = kind === 'cars' && l[1] ? l[1] : l[0]; return [{ locos: 'loco', ships: 'ship', planes: 'plane', cars: 'car' }[kind], i, kind === 'cars' ? (m.bus ? 'pax' : 'coal') : kind === 'ships' ? 'toys' : kind === 'planes' ? (m.pax ? 'pax' : 'toys') : '', m]; };
+	S.name = q => NAMES[q.id] || (q.icon ? CARGO[q.icon].name : q.sites.length ? SITES[q.sites[0]].name : way(q) ? way(q)[2].full : star(q)[3].kind);
+	/** Вузол, що відкриває лише дорогу або колію: [картинка, номер, шлях]. */
+	function way(q) { const g = givesOf(q); if (['locos', 'cars', 'ships', 'planes'].some(k => g[k].length)) return null; return g.roads[0] ? ['ui-road', ...g.roads[0]] : g.rails[0] ? ['ui-rail', ...g.rails[0]] : null; }
+	S.pic = q => { if (q.id === 'grid') return vista('ui-line'); if (q.sites.length) return vista('site-' + q.sites[q.sites.length - 1]); const w = way(q); if (w) return vista(w[0] + w[1]); const [k, i, c] = star(q); return picture(k, i, c, true); };
 	/** Назва вузла з великої літери: у таблицях вантажі й моделі записані з малої. */
 	S.title = q => `<b class="cap">${S.name(q)}</b>`;
 	S.gives = q => { const g = givesOf(q); return { ride: [...g.locos, ...g.cars, ...g.ships, ...g.planes].map(x => x[1]), sites: q.sites, ways: [...g.rails, ...g.roads].map(x => x[1]), also: ALSO[q.id] }; };
@@ -27,7 +31,7 @@ export function makeStudy(kit) {
 	const buy = q => { const s = sim(), p = s.priceOf(q); return btn('learn ' + q.id, `Купити за ${fmt(p)}`, 'main', s.money < p); };
 	/** Найближче на панелі ліворуч: один вузол транспорту й один завод. Спершу те, що вже можна купити. */
 	S.panel = () => {
-		const s = sim(), pick = tab => NODES.filter(q => q.tab === tab).map(q => [q, s.stateOf(q)]).filter(q => q[1] === 'ready' || q[1] === 'study').map(([q, st]) => [q, st, st === 'ready' ? 2 - q.price / 1e6 : part(q) - q.price / 1e7]).sort((a, b) => b[2] - a[2])[0], list = [pick('ride'), pick('work')].filter(Boolean), paid = NODES.filter(q => q.price);
+		const s = sim(), pick = work => NODES.filter(q => (q.tab === 'work') === work).map(q => [q, s.stateOf(q)]).filter(q => q[1] === 'ready' || q[1] === 'study').map(([q, st]) => [q, st, st === 'ready' ? 2 - q.price / 1e6 : part(q) - q.price / 1e7]).sort((a, b) => b[2] - a[2])[0], list = [pick(false), pick(true)].filter(Boolean), paid = NODES.filter(q => q.price);
 		return `<span class="badge">Розвиток</span> <small>Відкрито ${paid.filter(q => s.knows(q.id)).length} із ${paid.length}</small>`
 			+ (list.map(([q, st]) => { const j = st === 'study' && late(q); return `<div class="step grow5"><div class="row"><button class="plain" data-act="leaf ${q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}</button></div>${j ? `${bar(j[2], j[3])}<small class="muted">${label(j)}: ${fmt(j[2])} із ${fmt(j[3])}</small>` : buy(q)}</div>`; }).join('') || '<p><b>Усе дерево відкрито!</b></p>') + btn('tree', 'Дерево розвитку');
 	};
@@ -37,7 +41,7 @@ export function makeStudy(kit) {
 	};
 	/** Лінії між картками: від правого краю попереднього вузла до лівого краю наступного. */
 	const lines = list => list.flatMap(q => q.up.map(nodeOf).filter(p => p.tab === q.tab).map((p, i) => { const s = sim(), a = p.x + 0.86, b = q.x + 0.02, y0 = p.y + 0.42, y1 = q.y + 0.42, m = (a + b) / 2; return `<path class="${s.knows(p.id) ? s.knows(q.id) ? 'have' : 'next' : ''}${i ? ' side' : ''}" d="M${a} ${y0}C${m} ${y0} ${m} ${y1} ${b} ${y1}"/>`; })).join('');
-	const wood = () => { const l = NODES.filter(q => q.tab === S.tab), w = Math.max(...l.map(q => q.x)) + 1, h = Math.max(...l.map(q => q.y)) + 1; return `<div class="wood5" style="--cols:${w};--rows:${h}"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${lines(l)}</svg>${l.map(card).join('')}</div>`; };
+	const wood = () => { const l = NODES.filter(q => q.tab === S.tab), w = Math.max(...l.map(q => q.x)) + 1, h = Math.max(...l.map(q => q.y)) + 1; return `<div class="wood5" style="--cols:${w};--rows:${h}"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${lines(l)}</svg>${(ROWS[S.tab] || []).map((t, y) => { const x = Math.min(...l.filter(q => q.y === y && q.up.length && q.x).map(q => q.x)); return `<small class="row5" style="--x:${x};--y:${y}">${t}</small>`; }).join('')}${l.map(card).join('')}</div>`; };
 	const detail = () => {
 		const s = sim(), q = nodeOf(S.at); if (!q) return ''; const st = s.stateOf(q), need = q.up.map(nodeOf), jobs = s.jobs(q);
 		return `<div class="row"><i class="pic ${S.pic(q)}" aria-hidden="true"></i><div class="grow"><h2 class="cap">${S.name(q)}</h2><small class="${st === 'have' || st === 'ready' ? 'good' : 'muted'}">${{ have: 'Уже відкрито', ready: 'Вивчено, можна купити', study: 'Вивчаємо: виконайте завдання', far: 'Спершу відкрийте попереднє' }[st]}</small></div></div>`
@@ -52,7 +56,7 @@ export function makeStudy(kit) {
 	S.draw = box => {
 		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); } const set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; }, s = sim(), $ = q => box.querySelector(q);
 		set($('header'), `<h2>Дерево розвитку</h2><nav>${Object.entries(TABS).map(([k, t]) => { const n = NODES.filter(q => q.tab === k && s.stateOf(q) === 'ready').length; return `<button data-act="grove ${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${t}${n ? ` <i>${n}</i>` : ''}</button>`; }).join('')}</nav><b class="purse5">${kit.coin()}${fmt(s.money)}</b><button data-act="untree" aria-label="Закрити">×</button>`);
-		set($('.field5'), wood()); set($('aside'), detail());
+		$('.field5').dataset.tab = S.tab; set($('.field5'), wood()); set($('aside'), detail());
 	};
 	/** Відкриває дерево на вузлі id; без нього на тому, що зараз найближче. */
 	S.open = id => {

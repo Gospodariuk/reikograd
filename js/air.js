@@ -16,6 +16,15 @@ export const PLANES = [
 	{ name: 'Титан', kind: 'шестимоторний велетень', pax: false, price: 40000, speed: 9.4, max: 22, upkeep: 6.4, need: 26000, age: 7, gas: 'гас', fuel: 3.8 },
 	{ name: 'Зоря', kind: 'пасажирський космоплан', pax: true, price: 75000, speed: 18, max: 16, upkeep: 9, need: 60000, age: 9, gas: 'водень', fuel: 3.4 },
 	{ name: 'Сатурн', kind: 'вантажний космоплан', pax: false, price: 80000, speed: 15, max: 28, upkeep: 9.5, need: 60000, age: 9, gas: 'водень', fuel: 4 },
+	{ name: 'Синиця', kind: 'турбогвинтовий лайнер', pax: true, price: 5600, speed: 6.8, max: 4, upkeep: 2.2, need: 700, age: 1, gas: 'гас', fuel: 1.2 },
+	{ name: 'Сапсан', kind: 'швидкий бізнес-джет', pax: true, price: 13500, speed: 11.5, max: 6, upkeep: 3.3, need: 6500, age: 3, gas: 'гас', fuel: 1.9 },
+	{ name: 'Чапля', kind: 'далекомагістральний лайнер', pax: true, price: 25000, speed: 10.4, max: 13, upkeep: 4.8, need: 14000, age: 5, gas: 'гас', fuel: 2.7 },
+	{ name: 'Фрегат', kind: 'двопалубний лайнер', pax: true, price: 32000, speed: 10.0, max: 18, upkeep: 5.6, need: 19000, age: 6, gas: 'гас', fuel: 3.2 },
+	{ name: 'Колібрі', kind: 'електричний лайнер', pax: true, price: 54000, speed: 13, max: 17, upkeep: 5.8, need: 36000, age: 8, gas: 'струм', fuel: 2.2 },
+	{ name: 'Гусак', kind: 'чотиримоторний вантажний літак', pax: false, price: 6200, speed: 6.2, max: 5, upkeep: 2.4, need: 700, age: 1, gas: 'гас', fuel: 1.4 },
+	{ name: 'Орел', kind: 'реактивний вантажний літак', pax: false, price: 15000, speed: 8.8, max: 10, upkeep: 3.8, need: 6500, age: 3, gas: 'гас', fuel: 2.3 },
+	{ name: 'Беркут', kind: 'далекомагістральний вантажний літак', pax: false, price: 30000, speed: 9.6, max: 17, upkeep: 5.4, need: 19000, age: 6, gas: 'гас', fuel: 3.2 },
+	{ name: 'Ворон', kind: 'літаюче крило', pax: false, price: 58000, speed: 12.5, max: 25, upkeep: 7, need: 36000, age: 8, gas: 'водень', fuel: 3 },
 ];
 /** Що беруть вантажні літаки: сировина для неба заважка. */
 export const AIR_CARGO = ['food', 'planks', 'steel', 'toys', 'furniture', 'cable', 'alu', 'tech', 'meds', 'plastic', 'tyres', 'motors', 'chips', 'computers', 'robots', 'atomfuel', 'scanners', 'battery', 'solar', 'alloy', 'sats', 'moon'];

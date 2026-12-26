@@ -86,7 +86,7 @@ export function surround(sim, view, moving = true) {
 	a.sea = clamp(a.sea / n * 1.6, 0, 1); a.wood = clamp(a.wood / n * 2, 0, 1) * near; const hear = clamp(far * 0.8, 9, 34);
 	for (const s of view.big ? sim.near([sim.H.length > 0 ? id(clamp(Math.round(x), 0, N - 1), clamp(Math.round(z), 0, N - 1)) : 0], 14) : sim.sites) { if (s.dead || s.veil) continue; const d = Math.hypot(s.x - x, s.z - z), k = clamp(1 - d / hear, 0, 1); if (!k) continue; if (s.kind === 'town') a.town = Math.max(a.town, k * clamp(0.35 + s.houses / 60, 0, 1)); else if (s.busy || SITES[s.kind].plant) a.work = Math.max(a.work, k); }
 	a.town *= near; a.work *= near;
-	if (moving) for (const [i, e] of view.trainMeshes) { const p = e.cars[0]?.position, t = p && e.g.visible && sim.mover(i); if (!t || !(t.v > 0.1)) continue; const k = clamp(1 - Math.hypot(p.x - x, p.z - z) / clamp(far * 0.7, 7, 22), 0, 1) * near; if (t.model !== undefined && t.type === undefined && t.ship === undefined && t.plane === undefined) { if (k > a.train) { a.train = k; a.steam = t.model === 0; a.speed = t.v; } } else a.car = Math.max(a.car, k); }
+	if (moving) for (const [i, e] of view.trainMeshes) { const p = e.cars[0]?.position, t = p && e.g.visible && sim.mover(i); if (!t || !(t.v > 0.1)) continue; const k = clamp(1 - Math.hypot(p.x - x, p.z - z) / clamp(far * 0.7, 7, 22), 0, 1) * near; if (t.model !== undefined && t.type === undefined && t.ship === undefined && t.plane === undefined) { if (k > a.train) { a.train = k; a.steam = t.model === 0 || t.model === 12 || t.model === 13; a.speed = t.v; } } else a.car = Math.max(a.car, k); }
 	return a;
 }
 

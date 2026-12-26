@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { CARGO, random } from './sim.js';
 import { works, engine, freight } from './works.js';
 import { lateLoco, lateCar, lateShip, dart } from './rides.js';
+import { newLoco, newCar, newShip, newPlane } from './fleet.js';
 
 const ramp = new THREE.DataTexture(new Uint8Array([150, 205, 255]), 3, 1, THREE.RedFormat);
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
@@ -318,7 +319,7 @@ function load5(k, cargo, full, l, z) {
 	} else k.box(0.15, 0.135, l, col, 0, 0.06, z).box(0.153, 0.04, l * 0.6, full ? '#ffe27a' : '#fff3d6', 0, 0.11, z);
 }
 export function car(type, cargo, full, paint) {
-	const k = new Kit(); if (type > 5) return lateCar(type, cargo, full, paint, k, (l, z) => load5(k, cargo, full, l, z));
+	const k = new Kit(); if (type > 13) return newCar(type, full, paint, k, (l, z) => load5(k, cargo, full, l, z)); if (type > 5) return lateCar(type, cargo, full, paint, k, (l, z) => load5(k, cargo, full, l, z));
 	const big = type > 1, top = type > 3, bus = type % 2 === 0, L = top ? 0.47 : big ? 0.42 : 0.32, f = L / 2;
 	if (top) k.box(0.09, 0.03, 0.1, bus ? '#7fe0c3' : '#2a2f4f', 0, bus ? 0.225 : 0.183, bus ? 0.11 : f - 0.06).box(0.158, 0.012, L - 0.04, '#ffffff', 0, 0.082);
 	for (const z of big ? [-f + 0.07, -f + 0.14, f - 0.08] : [-f + 0.07, f - 0.07]) for (const s of [-1, 1]) k.tube(0.032, 0.028, '#2a2f4f', s * 0.068, 0.032, z, true, 9).tube(0.015, 0.03, '#d9dee8', s * 0.068, 0.032, z, true, 6);
@@ -378,7 +379,7 @@ export function dwarf() { return new Kit().box(0.15, 0.04, 0.11, '#8a92ab').box(
 const bogie = (k, z, r = 0.04, gap = 0.12) => { k.box(0.17, 0.03, gap + 0.1, '#30354f', 0, r - 0.005, z); for (const s of [-1, 1]) { k.box(0.014, 0.034, gap + 0.07, '#59617e', s * 0.118, r - 0.012, z); for (const d of [-1, 1]) k.tube(r, 0.026, '#8d97b3', s * 0.1, r, z + d * gap / 2, true, 10).tube(r * 0.45, 0.032, '#30354f', s * 0.1, r, z + d * gap / 2, true, 6); } };
 const buffers = (k, half) => { for (const e of [-1, 1]) { k.box(0.045, 0.028, 0.05, '#30354f', 0, 0.062, e * (half + 0.012)); for (const s of [-1, 1]) k.tube(0.013, 0.036, '#59617e', s * 0.072, 0.09, e * (half + 0.012)).tube(0.023, 0.01, '#8d97b3', s * 0.072, 0.09, e * (half + 0.029)); } };
 export function loco(m, paint) {
-	const k = new Kit(), glass = '#a8e3f7'; if (m > 4) return lateLoco(m, k, paint, bogie, buffers); if (m > 2) return engine(m, k, paint, bogie, buffers);
+	const k = new Kit(), glass = '#a8e3f7'; if (m > 11) return newLoco(m, k, paint, bogie, buffers); if (m > 4) return lateLoco(m, k, paint, bogie, buffers); if (m > 2) return engine(m, k, paint, bogie, buffers);
 	if (m === 0) { // паровоз із тендером
 		const c = '#2c7f70'; for (const z of [0, 0.115, 0.23]) for (const s of [-1, 1]) k.tube(0.054, 0.026, '#d8402f', s * 0.1, 0.054, z, true, 14).tube(0.02, 0.034, '#fff3d6', s * 0.1, 0.054, z, true, 8);
 		for (const s of [-1, 1]) k.box(0.01, 0.016, 0.26, '#e4e9f2', s * 0.124, 0.035, 0.115).box(0.045, 0.05, 0.09, '#d8402f', s * 0.105, 0.07, 0.285).tube(0.028, 0.026, '#30354f', s * 0.1, 0.028, 0.31, true, 9);
@@ -470,12 +471,12 @@ export function airport(up, len = 6, strips = 1) {
 	return all.geo();
 }
 /** Де на крилах гвинти: [x, y, z]. */
-export const PROPS = [[[-0.24, 0.17, 0.27], [0.24, 0.17, 0.27]], [[-0.28, 0.31, 0.24], [0.28, 0.31, 0.24]], [], [], [], [], [], [], [], []];
+export const PROPS = [[[-0.24, 0.17, 0.27], [0.24, 0.17, 0.27]], [[-0.28, 0.31, 0.24], [0.28, 0.31, 0.24]], [], [], [], [], [], [], [], [], [[-0.27, 0.13, 0.27], [0.27, 0.13, 0.27]], [], [], [], [], [[-0.44, 0.37, 0.24], [-0.22, 0.37, 0.27], [0.22, 0.37, 0.27], [0.44, 0.37, 0.24]], [], [], []];
 export function propeller() { return new Kit().box(0.23, 0.026, 0.008, '#454b66', 0, -0.013).box(0.026, 0.23, 0.008, '#454b66', 0, -0.115).ball(0.022, '#ffc83d', 0, 0, 0.008).geo(); }
 /** Літак носом уздовж +z, колеса на y = 0. */
 export function plane(m, cargo, full, paint, gear = true) {
-	if (m === 6 || m > 7) return dart(m, cargo, full, paint || (m > 7 ? '#6a5cf0' : '#ff5a4e'), CARGO[cargo]?.color || '#ffc83d', gear, new Kit());
-	const k = new Kit(), jet = m > 1, pax = m % 2 === 0, own = paint || '#ff5a4e', r = [0.1, 0.12, 0.125, 0.15, 0.155, 0.18, 0, 0.2][m], L = [0.92, 0.98, 1.35, 1.4, 1.58, 1.62, 0, 1.78][m], y = 0.09 + r, white = pax ? '#ffffff' : '#f1f3f8';
+	if (m === 14 || m === 18) return newPlane(m, cargo, full, paint || '#ff8a2b', CARGO[cargo]?.color || '#ffc83d', gear, new Kit()); if (m === 6 || m === 8 || m === 9) return dart(m, cargo, full, paint || (m > 7 ? '#6a5cf0' : '#ff5a4e'), CARGO[cargo]?.color || '#ffc83d', gear, new Kit());
+	const k = new Kit(), jet = !PROPS[m].length, pax = m % 2 === 0 ? m < 15 : m === 11 || m === 13, own = paint || (m > 9 ? ['#2f9e8f', '#8a5cf0', '#2f7fd1', '#e0455c', '', '#f0832e', '#3ba55d', '#b8860b'][m - 10] : '#ff5a4e'), r = [0.1, 0.12, 0.125, 0.15, 0.155, 0.18, 0, 0.2, 0, 0, 0.11, 0.095, 0.15, 0.19, 0, 0.14, 0.16, 0.185][m], L = [0.92, 0.98, 1.35, 1.4, 1.58, 1.62, 0, 1.78, 0, 0, 1.12, 1.12, 1.72, 1.74, 0, 1.16, 1.46, 1.74][m], y = 0.09 + r, white = pax ? '#ffffff' : '#f1f3f8';
 	const wing = (x0, z0, c0, x1, z1, c1, h0, h1, t, color) => { for (const s of [-1, 1]) { // пряме або стрілоподібне крило з обох боків
 		const p = (x, h, z) => [s * x, h, z], A = p(x0, h0 + t, z0 + c0 / 2), B = p(x1, h1 + t * 0.6, z1 + c1 / 2), C = p(x1, h1 + t * 0.6, z1 - c1 / 2), D = p(x0, h0 + t, z0 - c0 / 2), E = p(x0, h0, z0 + c0 / 2), F = p(x1, h1, z1 + c1 / 2), G = p(x1, h1, z1 - c1 / 2), H = p(x0, h0, z0 - c0 / 2);
 		for (const f of [[A, B, C, D], [E, H, G, F], [A, E, F, B], [D, C, G, H], [B, F, G, C]]) if (s > 0) k.quad(...f, color); else k.quad(f[3], f[2], f[1], f[0], color);
@@ -483,14 +484,16 @@ export function plane(m, cargo, full, paint, gear = true) {
 	k.tube(r, L * 0.5, white, 0, y, L * 0.06, false, 12).add(new THREE.SphereGeometry(r, 12, 8).scale(1, 1, 1.7), white, 0, y, L * 0.31).add(new THREE.CylinderGeometry(r, r * 0.3, L * 0.32, 12), white, 0, y + r * 0.25, -L * 0.345, Math.PI / 2 - 0.1);
 	k.tube(r * 1.015, L * 0.09, own, 0, y, -L * 0.13, false, 12).box(r * 1.35, r * 0.5, r * 0.5, '#5fb7dc', 0, y + r * 0.3, L * 0.31 + r * 0.95, 0, -0.5);
 	k.box(0.022, 0.24 + r * 0.6, L * 0.15, own, 0, y + r * 0.3, -L * 0.45, 0, -0.35); // кіль
-	if (m === 1) wing(0, -L * 0.47, 0.13, 0.26, -L * 0.49, 0.09, y + r * 0.3 + 0.27, y + r * 0.3 + 0.27, 0.02, own); else wing(0, -L * 0.44, 0.15, jet ? 0.27 : 0.23, -L * (jet ? 0.5 : 0.46), 0.08, y + r * 0.4, y + r * 0.4 + 0.02, 0.018, own);
+	if (m === 1 || m === 10 || m === 11 || m === 15) wing(0, -L * 0.47, 0.13, 0.26, -L * 0.49, 0.09, y + r * 0.3 + 0.27, y + r * 0.3 + 0.27, 0.02, own); else wing(0, -L * 0.44, 0.15, jet ? 0.27 : 0.23, -L * (jet ? 0.5 : 0.46), 0.08, y + r * 0.4, y + r * 0.4 + 0.02, 0.018, own);
 	if (jet) { // стрілоподібні крила й двигуни під ними
 		wing(0, 0.06, 0.36, 0.72, -0.24, 0.12, y - r * 0.55, y - r * 0.55 + 0.05, 0.026, '#dfe5ee');
-		for (const s of [-1, 1]) for (const [x, z] of m === 7 ? [[0.27, 0.08], [0.43, 0], [0.59, -0.09]] : m === 3 || m === 5 ? [[0.25, 0.08], [0.46, -0.03]] : [[0.3, 0.07]]) k.tube(0.05, 0.2, own, s * x, y - r * 0.55 - 0.025, z, false, 10).tube(0.038, 0.205, '#2a2f4f', s * x, y - r * 0.55 - 0.025, z, false, 8).box(0.012, 0.12, 0.012, '#ff5a4e', s * 0.72, y - r * 0.55 + 0.05, -0.27);
+		for (const s of [-1, 1]) for (const [x, z] of m === 11 ? [] : m === 7 ? [[0.27, 0.08], [0.43, 0], [0.59, -0.09]] : m === 3 || m === 5 || m === 13 || m === 17 ? [[0.25, 0.08], [0.46, -0.03]] : [[0.3, 0.07]]) k.tube(0.05, 0.2, own, s * x, y - r * 0.55 - 0.025, z, false, 10).tube(0.038, 0.205, '#2a2f4f', s * x, y - r * 0.55 - 0.025, z, false, 8).box(0.012, 0.12, 0.012, '#ff5a4e', s * 0.72, y - r * 0.55 + 0.05, -0.27);
 	} else {
 		const h = PROPS[m][0][1], z = 0.08; wing(0, z, 0.21, 0.56, z - 0.02, 0.14, h - 0.01, h + 0.02, 0.024, '#dfe5ee');
 		for (const [x, v, w] of PROPS[m]) k.tube(0.042, 0.22, own, x, v, w - 0.12, false, 9);
 	}
+	if (m === 11) for (const s of [-1, 1]) k.tube(0.045, 0.24, own, s * (r + 0.05), y + r * 0.45, -L * 0.24, false, 10).tube(0.034, 0.245, '#2a2f4f', s * (r + 0.05), y + r * 0.45, -L * 0.24, false, 8); if (m === 12 || m === 13 || m === 17) for (const s of [-1, 1]) k.box(0.014, 0.13, 0.1, own, s * 0.72, y - r * 0.5, -0.25, 0, -0.4);
+	if (m === 13) { k.tube(r * 0.86, L * 0.4, white, 0, y + r * 0.55, L * 0.08, false, 12).add(new THREE.SphereGeometry(r * 0.86, 12, 8).scale(1, 1, 1.5), white, 0, y + r * 0.55, L * 0.28).add(new THREE.SphereGeometry(r * 0.86, 12, 8).scale(1, 1, 1.8), white, 0, y + r * 0.5, -L * 0.12); for (let i = 0; i < 8; i++) k.box(r * 1.78, 0.034, 0.034, full ? '#ffe27a' : '#5fb7dc', 0, y + r * 0.72, L * 0.25 - i * L * 0.055); }
 	if (m === 4) { k.add(new THREE.SphereGeometry(r * 0.8, 12, 8).scale(0.9, 0.9, 2.2), white, 0, y + r * 0.62, L * 0.2); for (let i = 0; i < 4; i++) k.box(r * 1.5, 0.03, 0.03, full ? '#ffe27a' : '#5fb7dc', 0, y + r * 0.8, L * 0.24 - i * 0.07); }
 	if (m === 7) for (const s of [-1, 1]) k.box(0.02, 0.26, 0.17, own, s * 0.27, y + r * 0.3, -L * 0.49, 0, -0.3);
 	if (pax) { const n = jet ? 9 : 5; for (let i = 0; i < n; i++) k.box(r * 2.03, 0.035, 0.034, full ? '#ffe27a' : '#5fb7dc', 0, y + r * 0.12, L * 0.27 - i * L * (jet ? 0.058 : 0.09)); } else k.box(r * 2.04, r * 1.05, L * 0.13, full ? CARGO[cargo]?.color || '#ffc83d' : '#b9c3d6', 0, y - r * 0.45, L * 0.17).box(r * 2.06, 0.012, L * 0.13, '#59617e', 0, y - r * 0.02, L * 0.17);
@@ -501,7 +504,7 @@ export function plane(m, cargo, full, paint, gear = true) {
 export function ship(m, cargo, level, paint) {
 	const k = new Kit(), hull = (w, l, h, c) => k.add(new THREE.CylinderGeometry(w / 1.732, w / 2.6, h, 6).scale(1, 1, l * 1.732 / w / 2), c, 0, h / 2 - 0.1, 0).box(w * 0.86, h * 0.98, l * 0.3, c, 0, -0.1, -l * 0.27);
 	const col = CARGO[cargo]?.color || '#ff7aa8', lid = ['#ff5a4e', '#3f8fd9', '#ffc83d', '#2f9d57', '#8a5cf0'], own = paint || '#ff5a4e';
-	if (m > 2) return lateShip(m, col, level, own, k, hull, lid);
+	if (m > 6) return newShip(m, col, level, own, k, hull, lid); if (m > 2) return lateShip(m, col, level, own, k, hull, lid);
 	if (m === 0) {
 		hull(0.36, 0.92, 0.2, '#ffffff'); k.box(0.3, 0.035, 0.3, own, 0, 0.09, -0.25).box(0.24, 0.17, 0.26, '#fff3d6', 0, 0.1, 0.02).box(0.25, 0.07, 0.27, '#8fd3ee', 0, 0.17, 0.02).box(0.28, 0.03, 0.32, own, 0, 0.27, 0.01).cyl(0.01, 0.008, 0.2, '#454b66', 0, 0.3, 0.05, 5);
 		for (let i = 0; i < level; i++) k.box(0.1, 0.08, 0.1, col, (i - 1) * 0.1, 0.12, -0.27);
