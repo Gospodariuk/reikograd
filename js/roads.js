@@ -30,6 +30,9 @@ export const ROADS = [
 ];
 /** Скільки місць у депо на кожному рівні та скільки коштує наступний рівень. Те саме для машин і потягів. */
 export const SLOTS = [8, 12, 18, 26], SLOT_PRICE = [500, 1200, 2500];
+/** Розміри вантажних станцій. cells: скільки клітинок уздовж дороги, fast: у скільки разів швидше вантажить, reach: на скільки клітинок далі дістає. */
+export const DOCKS = [{ name: 'Мала', cells: 1, price: 180, fast: 1, reach: 0 }, { name: 'Середня', cells: 2, price: 420, fast: 1.8, reach: 0 }, { name: 'Велика', cells: 3, price: 800, fast: 3, reach: 1 }];
+const WINGS = [[[]], [[1], [-1]], [[1, -1], [1, 2], [-1, -2]]]; // де вздовж дороги стають решта секцій
 const STOP_AT = 0.62, HOME_AT = 0.5; // де машина стає в клітинці
 
 /** Чи можна перетнути клітинку c курсом d, якщо там уже лежить інша мережа: лише прямо й під прямим кутом. */
@@ -52,7 +55,7 @@ export const roadMethods = {
 	roadFree(c, d) { // чи пускає клітинка дорогу з боку d
 		if (this.stationAt[c] || (this.siteAt[c] >= 0 && !this.road[c])) return false;
 		if (this.depotAt[c] && this.depot(this.depotAt[c]).dir !== d) return false;
-		if (this.haltAt[c]) { const st = this.stop(this.haltAt[c]); if (st.yard === c || st.axis !== (d & 1)) return false; }
+		if (this.haltAt[c]) { const st = this.stop(this.haltAt[c]); if (this.yardAt(st, c) || st.axis !== (d & 1)) return false; }
 		return crosses(this.rail, c, d);
 	},
 	canRoad(a, d) {
@@ -106,21 +109,32 @@ export const roadMethods = {
 		this.halts.push(st); this.haltAt[c] = st.id; this.tree[c] = 0;
 		this.listen('station', st); this.touchRoad([c]); return st;
 	},
-	/** Вантажна станція: клітинка дороги й склад поруч із боку dir. */
-	planDock(c, dir, kind = 0) {
+	/** Чи стоїть у клітинці c склад станції st, а не її дорога. */
+	yardAt(st, c) { return st.yard === c || (st.wing ? st.wing.indexOf(c) % 2 === 1 : false); },
+	/** Усі клітинки зупинки: дорога, склад та додаткові секції (st.wing: дорога, склад, дорога, склад…). */
+	landOf(st) { return st.air || !(st.yard >= 0) ? st.cells : [st.cells[0], st.yard, ...(st.wing || [])]; },
+	/** Вантажна станція: клітинка дороги й склад поруч із боку dir. size: 0 мала, 1 середня, 2 велика. */
+	planDock(c, dir, kind = 0, size = 0) {
 		const m = this.road[c], ax = !m ? (dir & 1 ? 0 : 1) : !(m & 5) ? 1 : !(m & 10) ? 0 : -1, p = this.planHalt(c, Math.max(0, ax));
 		const free = k => k >= 0 && this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && this.H[k] > 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4;
-		const d = (dir & 1) === 1 - ax ? dir : (dir + 1) & 3, side = p.why ? undefined : [d, opp(d)].find(q => free(this.next(c, q)));
-		const why = p.why.replace('Зупинка потребує', 'Станція потребує').replace('Зупинку', 'Станцію') || (side === undefined ? 'Збоку від дороги потрібна вільна клітинка під склад' : ''), yard = why ? -1 : this.next(c, side);
-		return { cells: why ? [c] : [c, yard], yard, side, axis: ax, sites: why ? [] : this.near([c, yard]), cost: PRICE.dock + (m ? 0 : ROADS[kind].price), why };
+		const d = (dir & 1) === 1 - ax ? dir : (dir + 1) & 3, sides = p.why ? [] : [d, opp(d)].filter(q => free(this.next(c, q))), more = DOCKS[size] || DOCKS[0]; let side = sides[0], wing = [];
+		if (size > 0 && side !== undefined) { // решта секцій: рівна пряма дорога й вільна земля збоку
+			const e = ax ? 1 : 2, road = k => k >= 0 && !this.haltAt[k] && !this.depotAt[k] && !this.shedAt[k] && !this.rail[k] && !this.light(k) && !(this.road[k] & (ax ? 5 : 10)) && (this.road[k] || this.siteAt[k] < 0) && this.H[k] >= 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4;
+			const at = (k, n) => { const to = n < 0 ? opp(e) : e; for (let i = Math.abs(n); i > 0 && k >= 0; i--) k = this.next(k, to); return k; }, tie = (a, n) => this.canRoad(at(c, n > 0 ? n - 1 : n + 1), n > 0 ? e : opp(e)) >= 0; let hit = null;
+			for (const q of sides) for (const l of WINGS[size]) if (!hit && l.every(n => { const k = at(c, n); return road(k) && tie(c, n) && free(this.next(k, q)); })) hit = [q, l];
+			if (hit) { side = hit[0]; wing = hit[1].flatMap(n => { const k = at(c, n); return [k, this.next(k, side)]; }); } else wing = null;
+		}
+		const why = p.why.replace('Зупинка потребує', 'Станція потребує').replace('Зупинку', 'Станцію') || (side === undefined ? 'Збоку від дороги потрібна вільна клітинка під склад' : !wing ? `Така станція тут не вміститься: потрібна пряма рівна дорога й вільна смуга поруч, клітинок: ${more.cells}` : ''), yard = why ? -1 : this.next(c, side);
+		const cells = why ? [c] : [c, yard, ...wing]; return { cells, yard, side, axis: ax, wing: wing || [], sites: why ? [] : this.near(cells, 2 + more.reach), cost: more.price + cells.reduce((n, k, i) => n + (i % 2 || this.road[k] ? 0 : ROADS[kind].price), 0), why };
 	},
-	buildDock(c, dir, kind = 0) {
-		const p = this.planDock(c, dir, kind);
-		if (p.why || !this.pay(p.cost, 'build')) return null; if (!this.road[c]) this.roadKind[c] = kind;
+	buildDock(c, dir, kind = 0, size = 0) {
+		if (!DOCKS[size]) size = 0; const p = this.planDock(c, dir, kind, size);
+		if (p.why || !this.pay(p.cost, 'build')) return null; for (const k of p.cells) if (!this.road[k] && (k === c || p.wing.indexOf(k) % 2 === 0)) this.roadKind[k] = kind;
 		const base = p.sites[0] ? p.sites[0].name : 'Узбіччя', same = this.halts.filter(s => s.base === base && s.cargo).length;
 		const st = { id: this.nextId++, base, name: `${base}, вантажна${same ? ' ' + (same + 1) : ''}`, cells: [c], axis: p.axis, halt: true, cargo: true, yard: p.yard, side: p.side, up: { speed: 0, pack: 0, reach: 0 } };
-		this.halts.push(st); this.haltAt[c] = this.haltAt[p.yard] = st.id; this.tree[c] = this.tree[p.yard] = 0;
-		this.listen('station', st); this.touchRoad([c, p.yard]); return st;
+		if (size) { st.size = size; st.wing = p.wing; const line = [c, ...p.wing.filter((_, i) => i % 2 === 0)].sort((a, b) => a - b); for (let i = 1; i < line.length; i++) this.linkRoad(line[i - 1], line[i]); }
+		this.halts.push(st); for (const k of p.cells) { this.haltAt[k] = st.id; this.tree[k] = 0; }
+		this.listen('station', st); this.touchRoad(p.cells); return st;
 	},
 	slots(q) { return SLOTS[q.lvl || 0]; },
 	/** Депо машин або потягів за номером. */
@@ -147,14 +161,14 @@ export const roadMethods = {
 	removeRoad(c) {
 		if (!this.hasRoad(c)) return undefined;
 		if (this.haltAt[c]) c = this.stop(this.haltAt[c]).cells[0];
-		if (this.cars.some(t => t.state !== 'depot' && t.path && [-0.2, 0, 0.2].some(q => this.keyAt(t.path, t.s + q) >> 3 === c))) { this.listen('note', 'Тут саме їде машина'); return false; }
+		if (this.cars.some(t => t.state !== 'depot' && t.path && [-0.2, 0, 0.2].some(q => { const k = this.keyAt(t.path, t.s + q) >> 3; return k === c || (this.haltAt[c] > 0 && this.haltAt[k] === this.haltAt[c]); }))) { this.listen('note', 'Тут саме їде машина'); return false; }
 		const halt = this.haltAt[c], depot = this.depotAt[c];
 		if (halt) {
 			if (this.cars.some(t => t.stops.includes(halt))) { this.listen('note', 'Зупинкою користується машина. Спершу продайте її'); return false; }
 			if (this.ships.some(t => t.stops.includes(halt))) { this.listen('note', 'Портом користується корабель. Спершу продайте його'); return false; }
 			if (this.planes.some(t => t.stops.includes(halt))) { this.listen('note', 'Аеропортом користується літак. Спершу продайте його'); return false; }
-			if (!this.pay(this.stop(halt).air ? DOZER.airport : this.stop(halt).port ? DOZER.port : this.stop(halt).cargo ? DOZER.dock : DOZER.halt, 'build')) return false;
-			const st = this.stop(halt), cells = st.air ? st.cells : st.yard >= 0 ? [c, st.yard] : [c];
+			if (!this.pay(this.stop(halt).air ? DOZER.airport : this.stop(halt).port ? DOZER.port : this.stop(halt).cargo ? DOZER.dock * DOCKS[this.stop(halt).size || 0].cells : DOZER.halt, 'build')) return false;
+			const cells = this.landOf(this.stop(halt));
 			for (const k of cells) this.haltAt[k] = 0; this.halts = this.halts.filter(q => q.id !== halt); this.forgetStop(halt);
 			this.listen('station', null); this.listen('rail', cells); this.seaChanged(); return true;
 		}

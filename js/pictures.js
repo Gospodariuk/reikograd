@@ -1,6 +1,7 @@
 // Картинки для меню: ті самі моделі, що на острові, сфотографовані один раз. Окремий транспорт і цілі сцени (scenes.js).
 import * as THREE from 'three';
 import { both, toon, ink, shell, car, loco, ship, plane, propeller, PROPS } from './models.js';
+import { cityHouse } from './ghost.js';
 import { scenery } from './scenes.js';
 
 const done = new Set(), queue = []; let gl = null, scene, cam, sheet, busy = false;
@@ -27,7 +28,7 @@ const safe = f => { try { f(); } catch (e) { console.warn('no picture', e); } };
 /** Клас CSS із картинкою: kind 'car', 'loco', 'ship' або 'plane', model номер моделі, cargo вантаж у кузові. later: зняти трохи згодом. */
 export function picture(kind, model, cargo = '', later = false) {
 	const name = `pic-${kind}${model}${cargo}`; if (done.has(name)) return name; done.add(name);
-	const f = () => safe(() => shoot(name, kind === 'car' ? car(model, cargo, true) : kind === 'ship' ? ship(model, cargo, 2) : kind === 'plane' ? plane(model, cargo, true) : loco(model), 208, 144, 0.006, [3, 1.7, 2.1], kind === 'plane' ? PROPS[model] : []));
+	const f = () => safe(() => shoot(name, kind === 'car' ? car(model, cargo, true) : kind === 'ship' ? ship(model, cargo, 2) : kind === 'plane' ? plane(model, cargo, true) : kind === 'city' ? cityHouse(model) : loco(model), 208, 144, 0.006, [3, 1.7, 2.1], kind === 'plane' ? PROPS[model] : []));
 	if (later) put(f); else f(); return name;
 }
 /** Клас CSS із картинкою сцени. Сцени знімаємо по черзі, щоб меню відкривалося одразу. */

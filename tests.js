@@ -1,5 +1,5 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
-import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
+import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, bend, bitsOf, opp8 } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
 import { ERAS, TOLL } from './js/ages.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
@@ -735,4 +735,28 @@ export function feats() {
 		const first = c => Math.min(...Object.values(SITES).filter(k => k.turn === c || c in k.make).map(k => k.age || 0)); ok('next: every price can be paid in time', TOLL.length === ERAS.length - 1 && TOLL.every(([c, l], n) => c > 0 && Object.keys(l).every(q => CARGO[q] && first(q) <= n && Object.values(SITES).some(k => k.take.includes(q) && (k.age || 0) <= n)))); let last = null; const s = new Sim(9, { ...easy, next: 'buy' }); for (const [c, l] of TOLL) { for (const q in l) s.fund(q, 9999); s.money = c; last = s.act(0, 'era'); } ok('next: all ten can be bought', last && s.era.n === 9 && !s.ripe() && !s.act(0, 'era'));
 	}
 	return out;
+}
+
+/** Розміри вантажних станцій, кілька колій разом, вагони за довжиною платформи, міські будівлі й стилі епох. */
+export async function sizes() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, go = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
+	const same = (n, s) => { const w = Sim.load(s.save()); ok(n + ': save opens the same', w.save() === s.save()); for (const q of [s, w]) go(q, 20); ok(n + ': goes on the same', w.save() === s.save()); }, find = (s, f) => { for (let c = 0; c < s.H.length; c++) if (!f(c).why) return c; return -1; };
+	{ // вантажні станції
+		const s = new Sim(7, easy); s.money = 90000; const made = [0, 1, 2].map(k => { const c = find(s, q => s.planDock(q, 0, 0, k)), had = s.money, p = s.planDock(c, 0, 0, k), h = s.act(0, 'dock', [c, 0, 0, k]); return { h, k, paid: had - s.money, p }; });
+		ok('docks: three sizes are built', made.every(q => q.h && (q.h.size || 0) === q.k)); ok('docks: the price is as shown', made.every(q => q.paid === q.p.cost)); ok('docks: bigger ones take more land', made.every(q => s.landOf(q.h).length === 2 + q.k * 2 && s.landOf(q.h).every(c => s.haltAt[c] === q.h.id)));
+		same('docks', s); const big = made[2].h.id, all = s.landOf(s.stop(big)); ok('docks: razed as a whole', !!s.act(0, 'raze', [all[all.length - 1]]) && all.every(c => !s.haltAt[c])); ok('docks: an unknown size is the small one', !s.act(0, 'dock', [find(s, q => s.planDock(q, 0, 0, 0)), 0, 0, 9]).size);
+	}
+	{ // колії й вагони
+		const s = new Sim(7, easy); s.money = 90000; const c = find(s, q => s.planTracks(q, 0, 5, 0, 4)), st = s.act(0, 'station', [c, 0, 5, 0, 4]); ok('tracks: four at once', st?.tracks.length === 4 && st.tracks.every(t => t.length === 5) && s.stations.length === 1); ok('tracks: too many are refused', !s.act(0, 'station', [find(s, q => s.planTracks(q, 0, 3, 0, 1)), 0, 3, 0, 99]));
+		ok('wagons: longer tracks hold more', LENGTHS.every((n, i) => !i || wagonsAt(n) > wagonsAt(LENGTHS[i - 1]))); same('tracks', s);
+		const w = new Sim(7, easy); w.money = 90000; const ids = connect(w, w.sites.find(q => q.kind === 'coalmine'), w.sites.find(q => q.kind === 'power')).map(q => q.id), top = w.fit(ids), t = w.act(0, 'train', [0, 99, ids]); ok('wagons: no more than the platform holds', t && t.cars.length <= top); for (let i = 0; i < 20; i++) w.act(0, 'wagon', [t.id]); ok('wagons: none are added past the platform', t.cars.length <= Math.min(top, LOCOS[0].max));
+		let bad = 0, stops = 0; for (let i = 0; i < 4000; i++) { w.step(0.05); if (t.state === 'load') stops++; } ok('wagons: the train still runs', stops > 0 && w.total > 0); while (w.act(0, 'unhook', [t.id])) bad++; ok('wagons: unhooked down to one', bad > 0 && t.cars.length === 1);
+	}
+	{ // міські будівлі
+		const s = new Sim(7, { ...easy, mode: 'y' }), t = s.sites.find(q => q.kind === 'town'), kinds = Object.keys(CULTURE), top = kinds.filter(k => CULTURE[k].level > t.level), near = k => { for (const c of s.H.keys()) if (s.townNear(c) === t && !s.planCivic(c, k).why) return c; return -1; };
+		ok('culture: ten kinds', kinds.length === 10); ok('culture: big ones wait for a big town', top.length > 5 && top.every(k => near(k) < 0)); for (let i = 0; i < 6; i++) s.act(0, 'boom', [t.id]); const built = kinds.filter(k => { const c = near(k); return c >= 0 && s.act(0, 'civic', [c, k, 0]); });
+		ok(`culture: all are built in a big town (${built.length})`, built.length === kinds.filter(k => CULTURE[k].level <= t.level).length && built.length > 7); ok('culture: one of each', kinds.every(k => near(k) < 0)); ok('culture: it helps', s.perk(t, 'pax') > 0 && s.perk(t, 'grow') > 0 && s.perk(t, 'pay') > 0); same('culture', s);
+	}
+	const { homesOf, cultureHouse } = await import('./js/homes.js'), tris = [], one = g => { const p = g.attributes.position; tris.push(p.count / 3); return p.count > 0 && [...p.array].every(Number.isFinite); };
+	ok('homes: a style for every age', ERAS.every((_, n) => { const k = homesOf(n); return [...k.low, ...k.flat, ...k.tower, k.hall].every(one) && k.low.length > 2; })); ok('homes: city buildings have models', Object.keys(CULTURE).every(k => one(cultureHouse(k)))); ok(`homes: light enough (${Math.max(...tris)})`, Math.max(...tris) < 3500); return out;
 }

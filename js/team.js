@@ -14,7 +14,7 @@ const stat = () => ({ income: 0, prize: 0, build: 0, trains: 0, fuel: 0, upkeep:
 /** Команди гравців. Транспорт, станції й маршрути називаємо номерами. */
 const CMD = {
 	rail(a, b, k) { return this.buildRail(a, b, k); }, road(a, b, k) { return this.buildRoad(a, b, k); },
-	station(c, axis, len, k) { return this.buildStation(c, axis, len, k); }, halt(c, axis, k) { return this.buildHalt(c, axis, k); }, dock(c, dir, k) { return this.buildDock(c, dir, k); },
+	station(c, axis, len, k, n) { return this.buildStation(c, axis, len, k, n); }, halt(c, axis, k) { return this.buildHalt(c, axis, k); }, dock(c, dir, k, size) { return this.buildDock(c, dir, k, size); },
 	depot(c, dir) { return this.buildDepot(c, dir); }, shed(c, dir) { return this.buildShed(c, dir); }, port(c, dir) { return this.buildPort(c, dir); }, airport(c, dir) { return this.buildAirport(c, dir); },
 	signal(c, look) { return this.buildSignal(c, look); }, way(c) { return this.buildWay(c); }, light(c) { return this.buildLight(c); }, unsign(c) { return this.signalOn(c) ? this.removeSignal(c) : false; },
 	line(a, b) { return this.buildLine(a, b); },
@@ -24,7 +24,7 @@ const CMD = {
 	rule(k, v) { this.setRule(k, v); return true; }, fuel(v) { if (['free', 'norm', 'hard'].includes(v)) this.opts.fuel = v; return true; },
 	recall(i) { const t = this.train(i); if (t) this.recall(t); return t; }, dump(ids) { for (const i of ids) { const t = this.mover(i); if (t) this.dump(t); } return true; },
 	home(i) { const t = this.mover(i); if (t.home === undefined) return false; if (this.kindOf(t) === 'train') return this.homeTrain(t, !t.home); this.sendHome(t, !t.home); return true; },
-	full(i) { const t = this.mover(i); t.full = !t.full; return true; }, wagon(i) { return this.addWagon(this.train(i)); },
+	full(i) { const t = this.mover(i); t.full = !t.full; return true; }, wagon(i) { return this.addWagon(this.train(i)); }, unhook(i) { const t = this.train(i); return !!t && this.dropWagon(t); },
 	sell(i) { const t = this.mover(i), k = this.kindOf(t); this.seat(this.whose(t)); if (k === 'car') this.sellCar(t); else if (k === 'ship') this.sellShip(t); else if (k === 'plane') this.sellPlane(t); else this.sellTrain(t); return true; },
 	swap(i, k) { const t = this.mover(i); return this.swap(t, k) && t; }, dup(i) { return this.duplicate(this.mover(i)); },
 	renew(i) { let n = 0; for (const [t, o] of this.renewal(this.route(i))) if (this.money >= o.price && this.swap(t, o.k)) n++; return n; },
@@ -42,7 +42,7 @@ const CMD = {
 		this.money -= sum; this.hand.sent += sum; this.seat(to); this.money += sum; this.hand.got += sum; this.seat(from); this.listen('gift', { from, to, sum }); return true;
 	},
 };
-const LEAD = ['rule', 'fuel', 'team', 'drop'], RIDES = ['recall', 'home', 'full', 'wagon', 'sell', 'swap'], ONLY = ['speed', 'team', 'drop', 'nick', 'gift'];
+const LEAD = ['rule', 'fuel', 'team', 'drop'], RIDES = ['recall', 'home', 'full', 'wagon', 'unhook', 'sell', 'swap'], ONLY = ['speed', 'team', 'drop', 'nick', 'gift'];
 export const isCommand = name => Object.hasOwn(CMD, name);
 /** Дані команди від іншого гравця: лише прості короткі значення. */
 export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number.isFinite(v) || (typeof v === 'string' && v.length < 81) || (Array.isArray(v) && v.length < 400 && v.every(Number.isFinite)));

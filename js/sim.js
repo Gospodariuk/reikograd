@@ -1,11 +1,11 @@
 // Правила гри: світ, колії, потяги, гроші. Без графіки, щоб згодом це міг виконувати сервер.
-import { CARS, ROADS, roadMethods } from './roads.js';
+import { CARS, ROADS, DOCKS, roadMethods } from './roads.js';
 import { RAILS, RULES, railMethods } from './rails.js';
 import { trafficMethods } from './traffic.js';
 import { troubleMethods } from './trouble.js';
 import { SHIPS, PORT_REACH, seaMethods } from './sea.js';
 import { PLANES, AIR_REACH, airMethods } from './air.js';
-import { CIVIC, cityMethods } from './city.js';
+import { civicKind, cityMethods } from './city.js';
 import { purses, teamMethods } from './team.js';
 import { FRESH, worldMethods } from './world.js';
 import { townMethods } from './towns.js';
@@ -17,9 +17,9 @@ import { Exact } from './exact.js';
 export { ECO } from './economy.js';
 export { SHIPS } from './sea.js';
 export { PLANES, AIR_CARGO } from './air.js';
-export { HOMES, CIVIC, CALLS } from './city.js';
-export { LOOKS, LENGTHS, RAILS, bend, bitsOf, opp8, railPoint } from './rails.js';
-export { CARS, ROADS, SLOTS, SLOT_PRICE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
+export { HOMES, CIVIC, CULTURE, CALLS, civicKind } from './city.js';
+export { LOOKS, LENGTHS, TRACKS, RAILS, wagonsAt, bend, bitsOf, opp8, railPoint } from './rails.js';
+export { CARS, ROADS, DOCKS, SLOTS, SLOT_PRICE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
 
 /** Розмір світу в клітинках. Залежить від острова, тому в грі одночасно живе лише один Sim. */
 export let N = 64;
@@ -509,7 +509,7 @@ export class Sim {
 		for (const c of cells) if (c >= 0) { const x0 = Math.max(0, cx(c) - r), x1 = Math.min(N - 1, cx(c) + r), z1 = Math.min(N - 1, cz(c) + r); for (let z = Math.max(0, cz(c) - r); z <= z1; z++) for (let x = x0; x <= x1; x++) { const s = this.siteAt[id(x, z)]; if (s >= 0) hit.add(s); } }
 		return [...hit].sort((a, b) => a - b).map(i => this.sites[i]);
 	}
-	serves(st) { return this.near(st.yard >= 0 ? [st.cells[0], st.yard] : st.cells, (st.port ? PORT_REACH : st.air ? AIR_REACH : 2) + (st.up?.reach || 0)); }
+	serves(st) { return this.near(this.landOf(st), (st.port ? PORT_REACH : st.air ? AIR_REACH : 2 + (st.size ? DOCKS[st.size].reach : 0)) + (st.up?.reach || 0)); }
 	boost(st, k) {
 		const n = st.up?.[k]; if (n === undefined || n >= STOP_UPGRADES[k].max || !this.pay(STOP_UPGRADE_PRICE[n], 'build')) return false;
 		st.up[k]++; this.listen('station', st); return true;
@@ -549,7 +549,7 @@ export class Sim {
 		if (this.poles.has(c)) return own('Опора', [c], DOZER.pole);
 		if (this.light(c) || this.signalOn(c)) return own('Світлофор', [c], DOZER.light);
 		if (this.shedAt[c]) return own(this.shed(this.shedAt[c]).name, [c], DOZER.depot);
-		if (this.haltAt[c]) { const q = this.stop(this.haltAt[c]); return own(q.name, q.yard >= 0 ? [q.cells[0], q.yard] : q.cells, q.air ? DOZER.airport : q.port ? DOZER.port : q.cargo ? DOZER.dock : DOZER.halt); }
+		if (this.haltAt[c]) { const q = this.stop(this.haltAt[c]); return own(q.name, this.landOf(q), q.air ? DOZER.airport : q.port ? DOZER.port : q.cargo ? DOZER.dock * DOCKS[q.size || 0].cells : DOZER.halt); }
 		if (this.depotAt[c]) return own(this.depot(this.depotAt[c]).name, [c], DOZER.depot);
 		const s = this.sites[this.siteAt[c]];
 		if (this.road[c]) return own('Дорога', [c], DOZER.road, s ? 'Вулиці звільняться, коли знесете всі будинки міста' : '');
@@ -557,7 +557,7 @@ export class Sim {
 		if (this.rail[c]) return own('Колія', [c], DOZER.rail);
 		if (!s) return null;
 		if (s.kind !== 'town') return { ...own(s.name, s.cells, DOZER.site + DOZER.level * (s.level - 1)), site: s };
-		if (this.civicAt(c)) return { ...own(`${s.name}: ${CIVIC[this.civicAt(c).kind].name.toLowerCase()}`, [c], DOZER.civic), site: s, home: true };
+		if (this.civicAt(c)) return { ...own(`${s.name}: ${civicKind(this.civicAt(c).kind).name.toLowerCase()}`, [c], DOZER.civic), site: s, home: true };
 		const last = s.homes.length === 1;
 		return { ...own(last ? `${s.name}, останній будинок` : `${s.name}, будинок`, [c], DOZER.house, s.homes[0] === c && !last ? 'Це ратуша: її зносять останньою' : ''), site: s, home: !last };
 	}
@@ -686,9 +686,11 @@ export class Sim {
 	}
 	offers(s) { const k = SITES[s.kind]; return this.shut(s) ? [] : k.turn ? [k.turn] : Object.keys(k.make); }
 	addWagon(t) {
-		if (t.cars.length >= LOCOS[t.model].max || !this.pay(PRICE.wagon, 'trains')) return false;
+		if (t.cars.length >= Math.min(LOCOS[t.model].max, this.fit(t.stops)) || !this.pay(PRICE.wagon, 'trains')) return false;
 		t.cars.push({ cargo: t.cars[0]?.cargo || 'pax', n: 0, from: -1, at: 0, src: 0 }); this.listen('trains'); return true;
 	}
+	/** Відчіпляє останній вагон. */
+	dropWagon(t) { if (t.cars.length < 2) return false; t.cars.pop(); this.money += Math.round(PRICE.wagon * 0.6); this.listen('trains'); return true; }
 	sellTrain(t) {
 		this.money += Math.round(this.trainPrice(t.model, t.cars.length) * 0.6);
 		this.trains = this.trains.filter(q => q !== t); this.listen('trains');
@@ -705,7 +707,7 @@ export class Sim {
 	}
 
 	/** Надбавка до оплати: якість виробництв і рівень міста. */
-	bonus(from, to) { return 1 + 0.1 * ((from.up?.quality || 0) + (to.up?.quality || 0)) + (to.kind === 'town' ? 0.05 * (to.level - 1) : 0); }
+	bonus(from, to) { return 1 + 0.1 * ((from.up?.quality || 0) + (to.up?.quality || 0)) + (to.kind === 'town' ? 0.05 * (to.level - 1) + this.perk(to, 'pay') : 0); }
 	capacity(s) { return (SITES[s.kind].turn ? 200 : 60 + 40 * s.level) + 80 * (s.up?.store || 0); }
 	power(s) { return (0.75 + 0.25 * s.level) * (1 + 0.35 * (s.up?.speed || 0)) * this.juice(s); }
 	/** Як струм змінює швидкість роботи. */
@@ -732,7 +734,7 @@ export class Sim {
 			if (sum > 0) { sum = Math.round(sum); this.earn(sum); t.earned += sum; this.enter(t, 0, sum); this.log('sum', sum); this.log('trips'); this.top('best', sum); this.top('far', Math.round(way)); this.log('by.' + this.kindOf(t), Object.values(got).reduce((a, n) => a + n, 0)); this.listen('sale', { t, st, sum, got }); }
 		}
 		t.wait += dt;
-		const fast = st.up?.speed || 0; let more = false, room = 7 * (1 + 0.6 * fast) * dt;
+		const fast = st.up?.speed || 0; let more = false, room = 7 * (1 + 0.6 * fast) * (st.size ? DOCKS[st.size].fast : 1) * dt;
 		for (const w of t.cars) {
 			if (w.n >= cap) continue;
 			if (w.n === 0) {
@@ -767,7 +769,7 @@ export class Sim {
 		const was = this.total; this.total += n; if (this.hand) this.hand.cargo += n; this.log('c.' + c, n); this.log('ep', n); this.fund(c, n);
 		if (!this.era) for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
 		if (s.kind === 'town') {
-			s.growth += n * (GROW[c] || 1) * (1 + 0.5 * (s.volt || 0));
+			s.growth += n * (GROW[c] || 1) * (1 + 0.5 * (s.volt || 0)) * (1 + this.perk(s, 'grow'));
 			while (s.growth > 16 + s.houses * 2.5) { s.growth -= 16 + s.houses * 2.5; if (!this.addHouse(s)) break; this.log('grown'); this.listen('house', s); this.promote(s); this.top('town', s.level); }
 		} else if (SITES[s.kind].boost === c) { s.fed = Math.min(300, (s.fed || 0) + n); s.live = true; } else if (SITES[s.kind].plant) this.stoke(s, c, n); else if (SITES[s.kind].turn) s.stock[c] = Math.min(300 + 80 * s.up.store, (s.stock[c] || 0) + n);
 	}
@@ -784,7 +786,7 @@ export class Sim {
 			if (s.dead || (this.vast && !s.live) || (this.era && this.shut(s))) continue;
 			const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
 			for (const c in k.make) {
-				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) : k.make[c] * this.power(s) * twice;
+				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) * (1 + this.perk(s, 'pax')) : k.make[c] * this.power(s) * twice;
 				s.stock[c] = Math.min(this.capacity(s), (s.stock[c] || 0) + r * dt);
 			}
 			if (k.turn) {
@@ -835,7 +837,7 @@ export class Sim {
 		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
 		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;
 		const road = d.road || []; s.halts = d.halts || []; s.depots = d.depots || []; // у грі 1.0 доріг ще не було
-		for (const q of s.halts) { s.haltAt[q.cells[0]] = q.id; if (q.yard >= 0) s.haltAt[q.yard] = q.id; if (q.air) for (const c of q.cells) s.haltAt[c] = q.id; }
+		for (const q of s.halts) for (const c of s.landOf(q)) s.haltAt[c] = q.id;
 		for (const q of s.stations) q.up ||= { speed: 0, pack: 0, reach: 0 };
 		for (const q of s.depots) s.depotAt[q.cell] = q.id;
 		for (const [to, list] of [[s.railKind, d.railKind || []], [s.roadKind, d.roadKind || []]]) for (let i = 0; i < list.length; i += 2) to[list[i]] = list[i + 1];

@@ -2,6 +2,8 @@
 // Один гравець: this.deeds. Спільна гра: у кожного свій запис stat.deeds, тому чужа робота нікому іншому не зараховується.
 // Лічильники лише ростуть: feats.js бере з кожного острова найбільше значення, і повторний перерахунок острова нічого не додає вдруге.
 
+import { CULTURE } from './city.js';
+
 /** Які команди гравця рахуємо: назва лічильника й скільки додати. */
 const BUILT = {
 	station: ['stops'], halt: ['stops'], dock: ['stops'], port: ['stops', 'ports'], airport: ['stops', 'airports'], depot: ['yards'], shed: ['yards'], slots: ['yards'], signal: ['signals'], light: ['signals'],
@@ -18,7 +20,7 @@ export const deedMethods = {
 	/** Записує вдалу команду гравця. */
 	logAct(name, a, out) {
 		if (!out) return; for (const k of BUILT[name] || []) this.log(k);
-		if (name === 'civic') this.log(a[1] === 'home' ? 'homes' : 'service'); else if (name === 'line') this.log('poles', out.length); else if (name === 'soil') this.log('soil', out.length);
+		if (name === 'civic') this.log(a[1] === 'home' ? 'homes' : CULTURE[a[1]] ? 'culture' : 'service'); else if (name === 'line') this.log('poles', out.length); else if (name === 'soil') this.log('soil', out.length);
 		else if (name === 'renew') this.log('swaps', out); else if (name === 'yard') this.log('signals', out); else if (/^(train|car|ship|plane|dup)$/.test(name)) this.log('buy.' + this.kindOf(out));
 	},
 	/** Чиї записи отримають спільну подію, наприклад нову епоху: в одного гравця його, у спільній грі тих, хто сам перевіз у цій епосі хоч половину рівної частки. */

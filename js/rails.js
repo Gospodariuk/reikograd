@@ -20,7 +20,9 @@ export function railPoint(c, h, d, t, off = 0) {
 	return [x - u * u * ax + t * t * bx - (u * az + t * bz) / l * off, z - u * u * az + t * t * bz + (u * ax + t * bx) / l * off];
 }
 
-export const TRACKS = 8, LENGTHS = [3, 4, 5, 6];
+export const TRACKS = 8, LENGTHS = [3, 4, 5, 6, 7, 8, 9];
+/** Скільки вагонів стає біля платформи завдовжки len клітинок так, щоб хвіст не лишився на перегоні. */
+export const wagonsAt = len => { let n = 1; while (trainLength(n + 1) <= len - STOP + 1e-6) n++; return n; };
 export const LOOKS = { mast: { name: 'Щогловий', price: 80 }, dwarf: { name: 'Карликовий', price: 40 } };
 /** Правила залізниці: значення для островів до версії 1.9. Нові острови отримують вибір гравця. */
 export const RULES = { rules: ['easy', 'real'], spin: ['y', 'n'], back: ['y', 'n'], shed: ['n', 'y'], sharp: ['n', 'y'] }; // sharp: повороти на перехрестях навхрест, лишилися тільки там, де на них тримається старий маршрут
@@ -155,16 +157,28 @@ export const railMethods = {
 		const all = join ? [...join.cells, ...cells] : cells, sites = why ? [] : this.near(all);
 		return { cells, sites, join, why, cost: (join ? EXTRA_TRACK : PRICE.station) + LONGER * (len - 3) + cells.reduce((s, k) => s + (k < 0 ? 0 : !this.rail[k] ? RAILS[kind].price : Math.max(0, RAILS[kind].price - RAILS[this.railKind[k]].price)), 0) };
 	},
-	buildStation(c, axis, len = 3, kind = 0) {
-		const p = this.planStation(c, axis, len, kind); if (p.why || !this.pay(p.cost, 'build')) return null; let st = p.join; this.gauge(p.cells, kind);
-		if (st) { st.tracks.push(p.cells); st.tracks.sort((a, b) => (axis ? cz(a[0]) - cz(b[0]) : cx(a[0]) - cx(b[0]))); st.cells = st.tracks.flat(); } else {
+	/** Кілька паралельних колій одразу, клітинка c на середній. Одна колія: те саме, що planStation. */
+	planTracks(c, axis, len = 3, kind = 0, count = 1) {
+		if (!(count > 1)) { const p = this.planStation(c, axis, len, kind); return { ...p, tracks: [p.cells] }; } count = Math.min(count, TRACKS);
+		const s = axis ? 2 : 1, rows = []; let k = c; for (let i = (count - 1) >> 1; i > 0 && k >= 0; i--) k = this.next(k, opp8(s)); for (let i = 0; i < count; i++) { rows.push(k); if (k >= 0) k = this.next(k, s); }
+		const list = rows.map(q => (q < 0 ? { cells: [-1], cost: 0, why: 'Тут зайнято' } : this.planStation(q, axis, len, kind))), join = list.map(p => p.join).find(Boolean) || null; let why = list.map(p => p.why).find(Boolean) || '';
+		if (!why && list.some((p, i) => i && p.cells.some((e, j) => Math.abs(this.H[e] - this.H[list[i - 1].cells[j]]) > 0.4))) why = 'Занадто стрімкий схил';
+		if (!why && join && join.tracks.length + count > TRACKS) why = `На станції може бути не більше ніж ${TRACKS} колій`;
+		const cells = list.flatMap(p => p.cells), cost = list.reduce((n, p) => n + p.cost - (p.join ? EXTRA_TRACK : PRICE.station), 0) + (join ? EXTRA_TRACK : PRICE.station) + EXTRA_TRACK * (count - 1);
+		return { cells, tracks: list.map(p => p.cells), sites: why ? [] : this.near(join ? [...join.cells, ...cells] : cells), join, why, cost };
+	},
+	/** Найбільше вагонів для маршруту: щоб потяг уміщався на кожній його станції. */
+	fit(stops) { let n = 99; for (const i of stops) { const st = this.station(i); if (st) n = Math.min(n, wagonsAt(Math.max(...st.tracks.map(t => t.length)))); } return n; },
+	buildStation(c, axis, len = 3, kind = 0, count = 1) {
+		const p = this.planTracks(c, axis, len, kind, count); if (p.why || !this.pay(p.cost, 'build')) return null; let st = p.join; this.gauge(p.cells, kind);
+		if (st) { st.tracks.push(...p.tracks); st.tracks.sort((a, b) => (axis ? cz(a[0]) - cz(b[0]) : cx(a[0]) - cx(b[0]))); st.cells = st.tracks.flat(); } else {
 			const base = p.sites[0] ? p.sites[0].name : 'Роз\'їзд', same = this.stations.filter(s => s.base === base).length;
-			st = { id: this.nextId++, base, name: same ? `${base} ${same + 1}` : base, cells: p.cells, tracks: [p.cells], axis, up: { speed: 0, pack: 0, reach: 0 } }; this.stations.push(st);
+			st = { id: this.nextId++, base, name: same ? `${base} ${same + 1}` : base, cells: p.cells, tracks: p.tracks, axis, up: { speed: 0, pack: 0, reach: 0 } }; this.stations.push(st);
 		}
-		for (let i = 1; i < p.cells.length; i++) this.link(p.cells[i - 1], p.cells[i]);
+		for (const t of p.tracks) for (let i = 1; i < t.length; i++) this.link(t[i - 1], t[i]);
 		for (const k of p.cells) { this.stationAt[k] = st.id; this.tree[k] = 0; }
 		const near = [...p.cells];
-		for (const [k, h] of [[p.cells[0], axis ? 3 : 0], [p.cells[len - 1], axis ? 1 : 2]]) if (!(this.rail[k] >> h & 1)) { const e = this.facing(k, h); if (e >= 0) { this.link(k, e); near.push(e); } }
+		for (const t of p.tracks) for (const [k, h] of [[t[0], axis ? 3 : 0], [t[t.length - 1], axis ? 1 : 2]]) if (!(this.rail[k] >> h & 1)) { const e = this.facing(k, h); if (e >= 0) { this.link(k, e); near.push(e); } }
 		this.listen('station', st); this.touch(near); return st;
 	},
 	/** Знести станційну колію під клітинкою c, а з останньою колією і станцію. */
@@ -319,6 +333,7 @@ export const railMethods = {
 	/** Шляхи з будь-якого зі станів sources [клітинка, курс, ціна] до цілі. all: до кожного кінця станції, а не лише до найближчого. */
 	railWay(sources, to, t = null, all = false, wire = !!t && this.wires(t)) {
 		const best = new Map(), from = new Map(), heap = new Heap(), out = [], root = new Map();
+		const n = t && to.tracks ? t.cars.length : 0, short = n && to.tracks.some(q => wagonsAt(q.length) >= n) ? new Set(to.tracks.filter(q => wagonsAt(q.length) < n).flat()) : null; // надто короткі колії цієї станції
 		sources.forEach(([c, h, g], i) => { const k = c * 8 + h; if (c < 0 || !this.rail[c] || (wire && !this.live(c)) || g >= (best.get(k) ?? 1e9)) return; best.set(k, g); root.set(k, i); heap.push(g, [k, g]); });
 		while (heap.size) {
 			const [, [k, g]] = heap.pop(), c = k >> 3, h = k & 7; if (g > best.get(k)) continue;
@@ -326,7 +341,7 @@ export const railMethods = {
 				const states = [k]; let q = k; while (from.has(q)) { q = from.get(q); states.push(q); } states.reverse();
 				out.push({ cost: g, src: root.get(q), steps: states.map((s, i) => [s >> 3, s & 7, i + 1 < states.length ? states[i + 1] & 7 : h]) }); if (!all) return out; continue;
 			}
-			const only = this.only(c), list = t && this.real() ? this.held?.get(c) : null; let more = this.stationAt[c] ? 0.5 : 0; if (list) for (const o of list) if (o.t !== t.id) more += (o.hard ? 6 : 3) + (o.d === opp8(h) ? 25 : 0); // назустріч іншому потягові краще не їхати
+			const only = this.only(c), list = t && this.real() ? this.held?.get(c) : null; let more = this.stationAt[c] ? 0.5 : 0; if (short?.has(c)) more += 60; if (list) for (const o of list) if (o.t !== t.id) more += (o.hard ? 6 : 3) + (o.d === opp8(h) ? 25 : 0); // назустріч іншому потягові краще не їхати
 			for (let d = 0; d < 8; d++) {
 				if (!(this.rail[c] >> d & 1) || (only !== undefined && only !== d) || !this.joins(c, h, d)) continue;
 				const e = this.next(c, d); if (wire && e >= 0 && !this.live(e)) continue;
@@ -465,7 +480,7 @@ export const railMethods = {
 		if (best) return best.q; if (this.opts.shed !== 'y') return null; return full ? 'У депо немає місця. Розширте його або збудуйте ще одне' : wire && typeof this.trainStart(stops) === 'object' && this.sheds.length ? 'Від депо до станції немає дротів: електровоз не виїде' : this.sheds.length ? 'Депо потягів не з\'єднане колією з першою станцією' : 'Потрібне депо потягів: поставте його біля колії';
 	},
 	buyTrain(model, wagons, stops) {
-		const q = this.trainStart(stops, model); if (typeof q === 'string') { this.listen('note', q); return null; }
+		const q = this.trainStart(stops, model); if (typeof q === 'string') { this.listen('note', q); return null; } wagons = Math.max(1, Math.min(wagons, this.fit(stops)));
 		if (!this.unlocked(model) || !this.pay(this.trainPrice(model, wagons), 'trains')) return null; const f = this.forecast(stops), show = f[0] ? f[0].cargo : 'pax';
 		const t = { id: this.nextId++, name: this.nextName(LOCOS[model].name), model, stops: [...stops], full: false, home: false, shed: q ? q.id : 0, rev: false, due: false, ask: 0, h1: 0, h2: 0,
 			cars: Array.from({ length: wagons }, () => ({ cargo: show, n: 0, from: -1, at: 0, src: 0 })), path: null, s: 0, next: 0, v: 0, state: 'depot', wait: 0, stuck: 0, earned: 0, route: this.routeFor('rail', stops).id };

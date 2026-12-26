@@ -1,9 +1,11 @@
 // Тривимірна сцена: показує стан Sim і нічого в ньому не змінює.
 import * as THREE from 'three';
 import { N, SITES, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
-import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, platform, shed, mast, dwarf, halt, dock, depot, loco, wagon, car, boat, ship, port, pier, lightPole, airport, plane, propeller, PROPS } from './models.js';
+import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
-import { peopleMethods, civicHouse } from './people.js';
+import { peopleMethods } from './people.js';
+import { ghostMethods, cityHouse } from './ghost.js';
+import { homesOf } from './homes.js';
 import { tileMethods } from './tiles.js';
 import { chainMethods } from './chains.js';
 
@@ -81,7 +83,7 @@ export class View {
 
 	// --- Світ -------------------------------------------------------------------------
 	setSim(sim) {
-		this.sim = sim; this.calm = false; sim.wake(); this.big = sim.vast; this.K = Math.ceil(N / CH); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false;
+		this.sim = sim; this.calm = false; sim.wake(); this.big = sim.vast; this.K = Math.ceil(N / CH); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false; this.ghost(null);
 		if (this.world) { this.scene.remove(this.world); this.world.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 		this.world = new THREE.Group(); this.scene.add(this.world);
 		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = []; this.risers = []; this.hold = false; this.chain = null;
@@ -203,9 +205,15 @@ export class View {
 		for (const c of cells) if (!this.sim.tree[c] && this.treeAt.has(c)) { for (const [k, i] of this.treeAt.get(c)) this.trees[k].set(i, none); this.treeAt.delete(c); }
 	}
 	buildings() {
-		this.houseGeo = houses(); this.hallGeo = townHall(); this.blockGeo = blocks();
 		if (!this.big) for (const s of this.sim.sites) if (!s.dead && !s.veil) this.building(s);
 	}
+	/** Моделі міста t: свої для кожної епохи, у творчому режимі кожне місто має власний стиль, на островах без епох звичайні. */
+	homeKit(t) {
+		const e = this.sim.era, n = !e ? -1 : this.sim.free ? (t?.id || 0) % 10 : e.n, all = this.kits ||= {}; if (all[n]) return all[n];
+		if (n >= 0) return all[n] = { id: n, ...homesOf(n) }; const [flat, tower] = blocks(); return all[n] = { id: n, low: houses(), flat, tower, hall: townHall() };
+	}
+	/** Нова епоха: міста перебудовуються в новому стилі. */
+	restyle() { for (const s of this.sim.sites) if (s.kind === 'town' && !s.dead && !s.veil) this.town(s, true); }
 	/** Переліт: далеко одразу, поруч плавно. */
 	jump(x, z, dist) { this.focus(x, z, dist); if (this.big && Math.hypot(x - this.look.x, z - this.look.z) > 90) { this.look.copy(this.goal); this.fresh = true; } }
 	building(s) {
@@ -242,16 +250,16 @@ export class View {
 		if (this.big && !this.live.has(this.tileOf(s.x, s.z))) return;
 		const old = this.homes.get(s.id); if (old) { this.world.remove(old); old.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); }
 		const g = new THREE.Group(), h = c => this.sim.ground(cx(c), cz(c)), pick = l => c => l[(c * 7 + s.id) % l.length];
-		const low = pick(this.houseGeo), flat = pick(this.blockGeo[0]), tower = pick(this.blockGeo[1]);
+		const kit = this.homeKit(s), low = pick(kit.low), flat = pick(kit.flat), tower = pick(kit.tower);
 		s.homes.forEach((c, i) => { // перший дім біля перехрестя: ратуша; з рівнем центр росте вгору
-			const own = s.flats[c], geo = i === 0 ? this.hallGeo : own ? (own > 1 ? tower : flat)(c) : s.level >= 5 && i < 7 ? tower(c) : s.level >= 4 && i < 4 ? tower(c) : s.level >= 3 && i < (s.level - 1) * 4 ? flat(c) : low(c); geo.keep = true;
+			const own = s.flats[c], geo = i === 0 ? kit.hall : own ? (own > 1 ? tower : flat)(c) : s.level >= 5 && i < 7 ? tower(c) : s.level >= 4 && i < 4 ? tower(c) : s.level >= 3 && i < (s.level - 1) * 4 ? flat(c) : low(c); geo.keep = true;
 			const outline = geo.outline ||= shell(geo, 0.016); outline.keep = true;
 			const m = new THREE.Mesh(geo, s.burnt?.[c] ? this.sooty ||= (() => { const q = toon.clone(); q.color.set('#6d625c'); return q; })() : roof); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(outline, ink));
 			const dx = s.x - cx(c), dz = s.z - cz(c), door = s.form ? [0, 1, 2, 3].filter(d => { const e = this.sim.next(c, d); return e >= 0 && this.sim.road[e]; }).sort((a, b) => DX[b] * dx + DZ[b] * dz - DX[a] * dx - DZ[a] * dz)[0] : undefined; // двері дивляться на вулицю
 			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = door !== undefined ? Math.atan2(DX[door], DZ[door]) : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + s.level * 0.03); g.add(m);
 			if (old && !still && i && i === s.homes.length - 1) { m.scale.setScalar(0.01); this.pop = { m, t: 0 }; }
 		});
-		for (const q of s.civic) { const [geo] = this.model('civic:' + q.kind, () => civicHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim('civic:' + q.kind, this.hues?.[this.sim.whose(q)])); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
+		for (const q of s.civic) { const [geo] = this.model('civic:' + q.kind, () => cityHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim('civic:' + q.kind, this.hues?.[this.sim.whose(q)])); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
 		this.homes.set(s.id, g); this.world.add(g); this.walkRev++; this.repave(s);
 	}
 	sky() {
@@ -285,7 +293,7 @@ export class View {
 		}
 	}
 	roadCell(k, c, x, z) {
-		this.hill = this.tilted(c); const s = this.sim, m = s.road[c], st = s.haltAt[c] && s.stop(s.haltAt[c]); if ((!m && !st) || st?.yard === c || st?.port || st?.air) return;
+		this.hill = this.tilted(c); const s = this.sim, m = s.road[c], st = s.haltAt[c] && s.stop(s.haltAt[c]); if ((!m && !st) || (st && s.yardAt(st, c)) || st?.port || st?.air) return;
 		const ds = [0, 1, 2, 3].filter(d => m >> d & 1), pairs = [], rail = s.rail[c] > 0, bridge = s.H[c] < 0.12 && !rail, kind = s.roadKind[c];
 		if (st) pairs.push([st.axis ? 1 : 2, st.axis ? 1 : 2, 0]);
 		else if (ds.length === 1) pairs.push([ds[0], ds[0], s.depotAt[c] ? 0.62 : 0.24]);
@@ -363,26 +371,11 @@ export class View {
 	}
 	drawStations() {
 		if (this.stops) this.world.remove(this.stops);
-		this.decks = []; const g = this.stops = new THREE.Group(), s = this.sim, up = c => s.deck(cx(c), cz(c));
-		for (const st of s.stations) {
-			const tr = st.tracks, row = t => (st.axis ? cz(t[0]) : cx(t[0])), next = i => i + 1 < tr.length && row(tr[i + 1]) - row(tr[i]) === 1;
-			const lay = (t, kind, far) => { // far: з боку більшої координати
-				const a = t[0], b = t[t.length - 1], key = `plat:${t.length}${kind}`, [geo] = this.model(key, () => platform(t.length, kind)), m = new THREE.Mesh(geo, roof), flip = far === !!st.axis; m.castShadow = m.receiveShadow = true; m.add(this.rim(key, this.hues?.[s.whose(st)]));
-				const tilt = Math.atan2(up(b) - up(a), t.length - 1), y = t.reduce((n, c) => n + up(c), 0) / t.length; m.position.set((cx(a) + cx(b)) / 2, y, (cz(a) + cz(b)) / 2); m.rotation.order = 'YXZ'; m.rotation.y = (st.axis ? HALF : 0) + (flip ? Math.PI : 0); m.rotation.x = flip ? tilt : -tilt; g.add(m); this.decks.push({ st: st.id, l: t.length, x: m.position.x, y, z: m.position.z, ry: m.rotation.y });
-			};
-			lay(tr[0], 'house', false); let done = 0; // колія, що вже має платформу
-			for (let i = 1; i < tr.length; i++) if (done < i) { if (next(i)) { lay(tr[i], 'island', true); done = i + 1; } else { lay(tr[i], 'side', true); done = i; } }
-		}
-		const put = (key, make, c, ry, lift) => { const [q] = this.model(key, make), m = new THREE.Mesh(q, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim(key, this.tone(c))); m.position.set(cx(c), this.sim.deck(cx(c), cz(c)) + lift, cz(c)); m.rotation.y = ry; g.add(m); };
-		for (const q of this.sim.halts) {
-			if (q.air) { const u = q.up; put(`air:${u.speed}${u.pack}${u.reach}`, () => airport(u), q.cells[0], Math.atan2(DX[q.side], DZ[q.side]), 0); g.children[g.children.length - 1].position.set(q.mid[0], s.fieldY(q) - 0.012, q.mid[1]); continue; }
-			if (q.port) {
-				const ry = Math.atan2(-DZ[q.side], DX[q.side]), u = q.up, y = this.sim.deck(cx(q.yard), cz(q.yard));
-				put(`port:${u.pack}${u.reach}`, () => port(u), q.cells[0], ry, 0); put(`pier:${u.speed}`, () => pier(u), q.yard, ry, -y); continue;
-			}
-			if (!q.cargo) { put('halt', halt, q.cells[0], q.axis ? HALF : 0, 0.03); continue; }
-			const yard = q.yard >= 0, u = q.up; put(`dock:${yard}:${u.speed}${u.pack}${u.reach}`, () => dock(yard, u), q.cells[0], yard ? Math.atan2(-DZ[q.side], DX[q.side]) : q.axis ? HALF : 0, 0.03);
-		}
+		this.decks = []; const g = this.stops = new THREE.Group(), s = this.sim;
+		const set = (p, hue) => { const [q] = this.model(p.key, p.make), m = new THREE.Mesh(q, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim(p.key, hue)); m.position.set(p.x, p.y, p.z); m.rotation.order = 'YXZ'; m.rotation.set(p.rx || 0, p.ry, 0); g.add(m); return m; };
+		const put = (key, make, c, ry, lift) => set(this.part(key, make, c, ry, lift), this.tone(c));
+		for (const st of s.stations) for (const p of this.platforms(st.tracks, st.axis)) { set(p, this.hues?.[s.whose(st)]); this.decks.push({ st: st.id, l: p.l, x: p.x, y: p.y, z: p.z, ry: p.ry }); }
+		for (const q of s.halts) for (const p of this.stopParts(q)) set(p, this.tone(q.cells[0]));
 		for (const q of s.sheds) { put('shed' + (q.lvl || 0), () => shed(q.lvl), q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02); if (s.tight(q.cell)) { const m = g.children[g.children.length - 1]; m.scale.set(0.76, 0.85, 0.8); m.position.x -= DX[q.dir] * 0.1; m.position.z -= DZ[q.dir] * 0.1; } } // давнє депо впритул до навскісної колії: вужче й далі від рейок
 		this.rows = []; this.aspects = []; this.aspectAt = 0; // залізничні світлофори: стоять праворуч від колії, лицем до потяга
 		for (const [key, q] of s.sigMap) {
@@ -622,4 +615,4 @@ export class View {
 		this.camera(dt); this.atmosphere(dt); if (this.big) this.stream(); this.gl.render(this.scene, this.cam);
 	}
 }
-Object.assign(View.prototype, peopleMethods, tileMethods, chainMethods);
+Object.assign(View.prototype, peopleMethods, ghostMethods, tileMethods, chainMethods);
