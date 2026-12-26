@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="uk"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Рейкоград: макет сторінки магазину</title>
+<meta name="description" content="Мультяшна транспортна гра про острів, який оживає завдяки вам. Макет сторінки магазину.">
+<meta name="robots" content="noindex">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Рейкоград: так могла б виглядати сторінка гри">
+<meta property="og:description" content="Мультяшна транспортна гра про острів, який оживає завдяки вам. Це макет, не справжній магазин.">
+<meta property="og:url" content="https://gospodariuk.github.io/reikograd/store/">
+<meta property="og:image" content="https://gospodariuk.github.io/reikograd/store/img/cover.jpg">
+<meta property="og:image:width" content="920">
+<meta property="og:image:height" content="430">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+*{box-sizing:border-box}html{background:#1b2838}body{margin:0;font:14px/1.5 "Motiva Sans",Rubik,"Segoe UI",Arial,sans-serif;color:#acb2b8;background:radial-gradient(1200px 600px at 50% 60px,#2f5a78 0,#1b2838 70%) no-repeat #1b2838;-webkit-font-smoothing:antialiased}
+a,button{font:inherit;color:inherit}a{text-decoration:none}img,video{display:block;max-width:100%;height:auto}h1,h2,h3,p,ul{margin:0}
+:focus-visible{outline:2px solid #66c0f4;outline-offset:2px}
+.mock{background:#ffc83d;color:#1b2020;text-align:center;padding:7px 12px;font-weight:600;font-size:13px}
+.top{background:#171a21}.top>div{max-width:940px;margin:auto;display:flex;align-items:center;gap:26px;padding:22px 0;color:#c5c3c0;font-size:15px;letter-spacing:.02em}.top b{font-size:17px;letter-spacing:.14em;color:#dcdedf;font-weight:600}.top .on{color:#1a9fff}
+.w{max-width:940px;margin:auto}
+.crumbs{padding:22px 0 4px;font-size:12px;color:#8f98a0}.head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:12px}.head h1{font-size:26px;font-weight:400;color:#fff;line-height:1.25}
+.btn{border:0;border-radius:2px;background:#67c1f533;color:#67c1f5;padding:7px 15px;cursor:pointer;font-size:14px;white-space:nowrap}.btn:hover{background:#417b9c;color:#fff}.btn.green{background:linear-gradient(90deg,#75b022,#588a1b);color:#e3f3c8}.btn.green:hover{background:linear-gradient(90deg,#8ed629,#6aa621);color:#fff}
+.hero{display:grid;grid-template-columns:616px 1fr;background:#0f1922cc}.stage{position:relative;background:#000;aspect-ratio:16/9;width:100%}.stage>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}.stage button{padding:0;border:0;background:none;cursor:zoom-in}.stage button img{width:100%;height:100%;object-fit:cover}
+.strip{display:flex;gap:5px;overflow-x:auto;padding:5px 0 9px;scrollbar-color:#3d6c8d #1b2838;scrollbar-width:thin}.strip button{flex:0 0 116px;height:65px;padding:0;border:2px solid transparent;background:#000;cursor:pointer;position:relative}.strip button[aria-current=true]{border-color:#fff}.strip img{width:100%;height:100%;object-fit:cover}.strip .play::after{content:"";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:30px;height:30px;border-radius:50%;background:#000a url('data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 30 30"><path d="M11 8l12 7-12 7z" fill="white"/></svg>')}
+.info{padding:0 16px 12px}.info .cover{width:100%;margin-bottom:12px}.info p{color:#c6d4df;font-size:13.5px;line-height:1.45}.facts{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:12px;margin:14px 0;color:#8f98a0}.facts dt{color:#556772}.facts dd{margin:0;color:#8f98a0}.facts .l{color:#67c1f5}
+.tags{display:flex;flex-wrap:wrap;gap:3px}.tags span{background:#67c1f533;color:#67c1f5;border-radius:2px;font-size:11.5px;padding:2px 7px}.tl{font-size:12px;color:#556772;margin-bottom:4px}
+.wish{background:#00000033;padding:12px 16px;margin:14px 0 28px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;border-radius:3px}.wish p{flex:1;min-width:200px}
+.cols{display:grid;grid-template-columns:616px 1fr;gap:16px 14px;align-items:start;padding-bottom:50px}.main{min-width:0}
+.buy{background:linear-gradient(135deg,#3a5068,#2a3b4d);border-radius:4px;padding:18px 16px 28px;position:relative;margin-bottom:34px}.buy h2{font-size:21px;font-weight:400;color:#fff}.buy p{margin-top:6px;color:#c6d4df}.buy .btn{position:absolute;right:16px;bottom:-15px;box-shadow:0 0 0 2px #101822}
+.main section{margin-bottom:34px}.main section>h2,.side h2{font-size:14px;font-weight:500;color:#fff;text-transform:uppercase;letter-spacing:.03em;border-bottom:1px solid #3a6f96;padding-bottom:4px;margin-bottom:14px}
+.about{font-size:15px;color:#acb2b8;line-height:1.6}.about p{margin-bottom:14px}.about h3{color:#fff;font-size:19px;font-weight:500;margin:26px 0 10px}.about img{width:100%;border-radius:4px;margin:0 0 12px}.about ul{padding-left:20px;margin-bottom:14px}.about li{margin-bottom:6px}.about strong{color:#dfe6ec;font-weight:600}.about .lead{font-size:17px;color:#dfe6ec}
+.req{display:grid;grid-template-columns:1fr 1fr;gap:22px;font-size:12.5px}.req b{color:#8f98a0;font-weight:400}.req h3{font-size:12px;font-weight:600;color:#bcc6cd;text-transform:uppercase;margin-bottom:6px}.req li{list-style:none;margin-bottom:4px;color:#c6d4df}.req ul{padding:0}.note{font-size:12px;color:#8f98a0;margin-top:12px}
+.empty{background:#0000003a;padding:22px;border-radius:3px;text-align:center;color:#8f98a0}
+.side>section{background:#0f19224d;padding:14px;border-radius:3px;margin-bottom:14px}.feat{display:grid;gap:3px}.feat div{display:flex;gap:10px;align-items:center;background:#67c1f51a;color:#67c1f5;padding:6px 9px;border-radius:2px;font-size:12.5px}.feat svg{flex:none}
+table{width:100%;border-collapse:collapse;font-size:12px}th{font-weight:400;color:#8f98a0;padding:3px;font-size:11px}td{padding:4px 3px;border-top:1px solid #ffffff0d;color:#c6d4df;text-align:center}td:first-child,th:first-child{text-align:left}td.y{color:#67c1f5}
+.ach{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}.ach i{aspect-ratio:1;border-radius:3px;background-size:cover;background-position:center}.ach i.more{display:grid;place-items:center;background:#67c1f51a;color:#67c1f5;font-style:normal;font-size:15px}
+.foot{background:#171a21;color:#8f98a0;font-size:12px;padding:26px 16px;text-align:center}
+dialog{border:0;padding:0;background:none;max-width:96vw;max-height:94vh}dialog::backdrop{background:#000d}dialog img{max-width:96vw;max-height:94vh;cursor:zoom-out}
+@media(max-width:980px){.w,.top>div{padding-left:14px;padding-right:14px}.top>div{gap:16px;font-size:13px;padding-top:14px;padding-bottom:14px;flex-wrap:wrap}.hero,.cols{grid-template-columns:minmax(0,1fr)}.w.heroWrap{padding:0}.heroWrap .crumbs,.heroWrap .head{padding-left:14px;padding-right:14px}.info{padding:14px}.cols{gap:0}.wish{margin-left:14px;margin-right:14px}}
+@media(max-width:560px){.top span:last-child{display:none}.req{grid-template-columns:1fr}.head h1{font-size:22px}.wish .btn{flex:1}.buy h2{font-size:18px}}
+@media(prefers-reduced-motion:no-preference){.btn,.strip button{transition:background .15s,color .15s,border-color .15s}}
+</style></head><body>
+<div class="mock">Макет: так могла б виглядати сторінка гри. Це не справжній магазин, кнопки нічого не купують.</div>
+<header class="top"><div><b>МАГАЗИН ІГОР</b><span class="on">КРАМНИЦЯ</span><span>СПІЛЬНОТА</span><span>ПІДТРИМКА</span></div></header>
+
+<div class="w heroWrap"><div class="crumbs">Усі ігри › Симулятори › Рейкоград</div>
+<div class="head"><h1>Рейкоград</h1><button class="btn">Центр спільноти</button></div>
+<div class="hero"><div style="min-width:0"><div class="stage" id="stage"></div><div class="strip" id="strip" aria-label="Трейлер і знімки"></div></div>
+<div class="info"><img class="cover" src="img/cover.jpg" alt="Обкладинка гри Рейкоград: паровоз із пасажирськими вагонами" width="920" height="430">
+<p>Мультяшна транспортна гра про острів, який оживає завдяки вам. Прокладайте колії, дороги, морські та повітряні шляхи, возіть вантажі й перетворіть кілька селищ на великі міста. Самі або вчотирьох із друзями.</p>
+<dl class="facts"><dt>Рецензії:</dt><dd>ще немає</dd><dt>Дата виходу:</dt><dd>незабаром</dd><dt>Розробник:</dt><dd>буде оголошено</dd><dt>Видавець:</dt><dd>буде оголошено</dd></dl>
+<div class="tl">Популярні позначки для цього продукту:</div><div class="tags"><span>Транспорт</span><span>Потяги</span><span>Містобудування</span><span>Економіка</span><span>Пісочниця</span><span>Кооператив</span><span>Мультяшна</span><span>Затишна</span></div></div></div></div>
+
+<div class="w"><div class="wish"><p>Додайте гру до списку бажаного, щоб дізнатися, коли вона вийде.</p><button class="btn" id="wish" aria-pressed="false">До списку бажаного</button><button class="btn" id="follow" aria-pressed="false">Стежити</button></div>
+<div class="cols"><main class="main">
+<div class="buy"><h2>Рейкоград скоро вийде</h2><p>Запланована дата виходу: незабаром. Ціну ще не оголошено.</p><button class="btn green" id="wish2" aria-pressed="false">До списку бажаного</button></div>
+<section><h2>Про цю гру</h2><div class="about">
+<p class="lead">Увага! Потяг до міста Рейкоград запізнюється. Бо міста ще немає. І колії немає. Є тільки ви й порожній острів.</p>
+<img src="img/s2.jpg" alt="Електричка на мосту біля станції" loading="lazy">
+<h3>Прокладайте свої шляхи</h3><p>Протягніть колію від шахти до електростанції, поставте станції та пустіть перший паровоз. Далі буде цікавіше: стрілки, світлофори, багатоколійні вокзали, депо, автобуси, порти й аеропорти до трьох смуг. А коли захочеться просто подивитися, сідайте в кабіну.</p>
+<img src="img/s3.jpg" alt="Велике місто з багатоповерхівками біля моря" loading="lazy">
+<h3>Вирощуйте міста</h3><p>Що більше ви привозите, то швидше росте місто. Прокладайте йому вулиці з тротуарами, ставте житло, школи й театри, прикрашайте площі фонтанами та парками. Мешканці ходять вулицями й чекають на зупинках.</p>
+<img src="img/s6.jpg" alt="Те саме місто в епоху космосу" loading="lazy">
+<h3>Десять епох</h3><p>Від епохи пари до епохи космосу. З кожною відкриваються нові заводи, техніка й вантажі, а міста перебудовуються в новому стилі.</p>
+<img src="img/s8.jpg" alt="Чотири гравці будують на одному острові" loading="lazy">
+<h3>Будуйте разом</h3><p>До чотирьох гравців на одному острові. Ви бачите курсори друзів і те, що вони будують. Каса спільна або в кожного своя, як домовитеся.</p>
+<h3>Особливості</h3><ul><li><strong>43 моделі транспорту:</strong> 12 локомотивів, 14 машин, 7 кораблів і 10 літаків</li><li><strong>45 видів вантажів</strong> і ланцюжки виробництва від вугілля до супутників</li><li><strong>Острови на вибір:</strong> рівнини, гори, озера, вулкан чи архіпелаг, три розміри</li><li><strong>Кампанія з цілями</strong> або творчий режим, де все безкоштовно</li><li><strong>Пори року,</strong> дощ і сніг</li><li><strong>100 досягнень</strong></li></ul></div></section>
+<section><h2>Системні вимоги</h2><div class="req"><div><h3>Мінімальні</h3><ul><li><b>ОС:</b> Windows 10, 64 біти</li><li><b>Процесор:</b> 2 ядра, 2,4 ГГц</li><li><b>Пам’ять:</b> 4 ГБ</li><li><b>Відеокарта:</b> вбудована з WebGL 2</li><li><b>Диск:</b> 400 МБ</li></ul></div><div><h3>Рекомендовані</h3><ul><li><b>ОС:</b> Windows 10 або 11</li><li><b>Процесор:</b> 4 ядра, 3 ГГц</li><li><b>Пам’ять:</b> 8 ГБ</li><li><b>Відеокарта:</b> окрема, 2 ГБ</li><li><b>Мережа:</b> інтернет для спільної гри</li></ul></div></div><p class="note">Вимоги орієнтовні: їх треба уточнити на слабких комп’ютерах, коли буде збірка гри.</p></section>
+<section><h2>Рецензії покупців</h2><div class="empty">Рецензій ще немає. Вони з’являться після виходу гри.</div></section>
+</main><aside class="side">
+<section><div class="feat" id="feat"></div></section>
+<section><h2>Мови</h2><table><thead><tr><th scope="col">Мова</th><th scope="col">Інтерфейс</th><th scope="col">Озвучка</th></tr></thead><tbody id="langs"></tbody></table></section>
+<section><h2>100 досягнень</h2><div class="ach"><i style="background-image:url(img/s9.jpg)"></i><i style="background-image:url(img/s4.jpg)"></i><i style="background-image:url(img/s6.jpg)"></i><i class="more">+97</i></div></section>
+<section><dl class="facts" style="margin:0"><dt>Назва:</dt><dd>Рейкоград</dd><dt>Жанр:</dt><dd>симулятор, стратегія</dd><dt>Розмір:</dt><dd>близько 160 МБ для завантаження</dd></dl></section>
+</aside></div></div>
+<footer class="foot">Рейкоград. Макет для підготовки сторінки, не пов’язаний із Valve чи Steam.</footer>
+<dialog id="big"><img alt=""></dialog>
+<script>
+const SHOTS=[['s1','Паровоз на заході сонця'],['s0','Будівництво колії: інтерфейс гри'],['s2','Електричка біля моря'],['s3','Велике місто'],['s4','Аеропорт'],['s5','Вокзал на три колії'],['s6','Місто майбутнього'],['s7','Космоплан злітає'],['s8','Спільна гра'],['s9','Вугільний поїзд'],['s10','Увесь острів']];
+const $=q=>document.getElementById(q),stage=$('stage'),strip=$('strip'),big=$('big');
+const items=[['v','Трейлер'],...SHOTS];
+function show(i){const[k,t]=items[i];stage.replaceChildren();[...strip.children].forEach((b,j)=>b.setAttribute('aria-current',j===i));
+if(k==='v'){const v=document.createElement('video');v.src='trailer.mp4';v.controls=true;v.playsInline=true;v.preload='metadata';v.poster='img/s10.jpg';v.setAttribute('aria-label','Трейлер гри');stage.append(v)}
+else{const b=document.createElement('button'),m=new Image();m.src=`img/${k}.jpg`;m.alt=t;b.setAttribute('aria-label',t+': збільшити');b.append(m);b.onclick=()=>{big.firstElementChild.src=m.src;big.firstElementChild.alt=t;big.showModal()};stage.append(b)}}
+items.forEach(([k,t],i)=>{const b=document.createElement('button'),m=new Image();m.src=`img/${k==='v'?'s10':k}.jpg`;m.alt='';b.setAttribute('aria-label',t);if(k==='v')b.className='play';b.append(m);b.onclick=()=>show(i);strip.append(b)});show(0);
+big.onclick=()=>big.close();
+const ic=p=>`<svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+$('feat').innerHTML=[['Для одного гравця','<circle cx="9" cy="5.5" r="3"/><path d="M3.5 16c0-4 2.500-5.500 5.500-5.500s5.500 1.500 5.500 5.500"/>'],['Кооператив у мережі','<circle cx="6" cy="6" r="2.500"/><circle cx="12.500" cy="6" r="2.500"/><path d="M1.500 15c0-3 2-4.500 4.500-4.500s4.500 1.500 4.500 4.500M12.500 10.500c2.500 0 4 1.500 4 4.500"/>'],['Досягнення','<path d="M5 2.500h8v5a4 4 0 0 1-8 0zM9 11.500v3M6 15.500h6M5 4H2.500c0 2.500 1 4 2.500 4M13 4h2.500c0 2.500-1 4-2.500 4"/>'],['Збереження в хмарі','<path d="M5 13.500a3 3 0 0 1 0-6 4 4 0 0 1 7.700-.5A3.200 3.200 0 0 1 13 13.500z"/>']].map(([t,p])=>`<div>${ic(p)}${t}</div>`).join('');
+$('langs').innerHTML=['Українська','Англійська','Німецька','Французька','Іспанська','Португальська','Італійська','Польська','Турецька','Китайська','Японська','Корейська'].map(l=>`<tr><td>${l}</td><td class="y" aria-label="є">✓</td><td aria-label="немає">–</td></tr>`).join('');
+let w=false;const wish=()=>{w=!w;for(const k of['wish','wish2']){$(k).textContent=w?'✓ У списку бажаного':'До списку бажаного';$(k).setAttribute('aria-pressed',w)}};$('wish').onclick=$('wish2').onclick=wish;
+$('follow').onclick=e=>{const on=e.target.getAttribute('aria-pressed')!=='true';e.target.setAttribute('aria-pressed',on);e.target.textContent=on?'✓ Ви стежите':'Стежити'};
+</script></body></html>
