@@ -27,22 +27,15 @@ export function makeRoutes(kit) {
 	const aim = (q, left = S().money) => { const w = q.way; if (!w || w.lost || !w.ways.length || !may(q.r)) return null; return [...w.ways].reverse().find(p => p.cost <= left) || w.ways[0]; };
 	const face = (kind, k, t) => { const l = S().models(t)[0][k]; return picture(FACE[kind], k, kind === 'train' ? '' : l.bus || l.pax ? 'pax' : t.cars?.[0]?.cargo || 'coal', true); };
 	const pic = (cls, text = '') => `<i class="pic ${cls}" aria-hidden="true">${text}</i>`, dots = (n, of) => `<span class="dots5">${Array.from({ length: of }, (_, i) => `<i class="${i <= n ? 'f' : ''}"></i>`).join('')}</span>`;
-	const tile = (act, cls, cap, name, price, off) => `<button class="gain" data-act="${act}"${off ? ' disabled' : ''}>${pic(cls)}<span>${cap}</span><b>${name}</b><em>${price}</em></button>`, fine = (cls, cap, name, good, note) => `<div class="gain ${good ? 'fine' : 'none'}">${pic(cls)}<span>${cap}</span><b>${name}</b><em>${note}</em></div>`;
-	/** Три плитки: шлях, транспорт і все разом. */
-	function tiles(q) {
-		const s = S(), out = [], w = q.way, p = aim(q), kind = q.riders[0] && s.kindOf(q.riders[0]), money = s.money, [many, path] = KIND[q.r.kind];
-		if (w) { const art = k => vista((w.rail ? 'ui-rail' : 'ui-road') + k); out.push(p ? tile(`uplift ${q.r.id}`, art(p.k), path, w.all[p.k].name, fmt(p.cost), money < p.cost) : w.lost ? fine(art(w.now), path, 'Немає шляху', false, '!') : fine(art(w.now), path, w.all[w.now].name, true, may(q.r) || !w.ways.length ? '✓' : '')); }
-		if (q.riders.length) {
-			const g = q.groups[0]; if (q.fresh.length) { const o = q.fresh[0][1], cheap = Math.min(...q.fresh.map(f => f[1].price)); out.push(tile(`upride ${q.r.id}`, face(kind, o.k, q.fresh[0][0]), many, o.model.name + (q.fresh.length > 1 ? ` ×${q.fresh.length}` : ''), fmt(q.more), money < cheap)); }
-			else out.push(fine(face(kind, g.k, g.t), many, g.model.name, true, may(q.r) ? '✓' : ''));
-		}
-		if (p && q.fresh.length) { const rest = aim(q, money - q.more) || p, sum = q.more + rest.cost; out.push(tile(`upboth ${q.r.id}`, vista('ui-up'), 'Разом', 'Усе', fmt(sum), money < sum)); }
-		return `<div class="gains n${out.length}">${out.join('')}</div>`;
-	}
-	/** Рядок «ще одна така сама машина» і попередження, що ціна впала через надлишок. */
-	function more(q) {
-		const s = S(), g = q.groups[0]; if (!g) return ''; const low = glut(q), p = s.copyPrice(g.t);
-		return (low ? `<p class="low5">Забагато: ${CARGO[low.c].name}, ${low.s.name}. Ціна −${Math.round(100 - low.k * 100)}%</p>` : '') + (may(q.r) ? btn('dup ' + g.t.id, `<span>Ще один: ${g.model.name}</span><b>${fmt(p)}</b>`, 'more5', s.money < p) : '');
+	const chip = (act, cap, name, price, off) => `<button class="gain" data-act="${act}" title="${cap}: ${name}"${off ? ' disabled' : ''}><span>${name}</span><b>${price}</b></button>`;
+	/** Тонкий рядок кнопок: покращити шлях, транспорт, усе разом або додати ще одну машину. Коли покращувати нічого, лишається тільки остання. */
+	function chips(q, copy = true) {
+		const s = S(), out = [], w = q.way, p = aim(q), money = s.money, [many, path] = KIND[q.r.kind], g = q.groups[0];
+		if (p) out.push(chip(`uplift ${q.r.id}`, path, w.all[p.k].name, fmt(p.cost), money < p.cost));
+		if (q.fresh.length) { const o = q.fresh[0][1]; out.push(chip(`upride ${q.r.id}`, many, o.model.name + (q.fresh.length > 1 ? ` ×${q.fresh.length}` : ''), fmt(q.more), money < Math.min(...q.fresh.map(f => f[1].price)))); }
+		if (p && q.fresh.length) { const sum = q.more + (aim(q, money - q.more) || p).cost; out.push(chip(`upboth ${q.r.id}`, 'Разом', 'Усе', fmt(sum), money < sum)); }
+		if (copy && g && may(q.r)) { const c = s.copyPrice(g.t); out.push(chip(`dup ${g.t.id}`, 'Ще один', '+1', fmt(c), money < c).replace('"gain"', '"gain plus5"')); }
+		return out.length ? `<div class="gains">${out.join('')}</div>` : '';
 	}
 	/** Де маршрут найбільше втрачає через надлишок: {s, c, k: частка ціни}. */
 	function glut(q) {
@@ -52,7 +45,8 @@ export function makeRoutes(kit) {
 	const ready = q => !!aim(q) || q.fresh.length > 0;
 	function card(q) {
 		const s = S(), r = q.r, b = q.balance, n = q.riders.length, g = q.groups[0], bad = q.riders.map(kit.alarm).find(Boolean), goods = [...new Set(q.riders.flatMap(t => t.cars.map(w => w.cargo)))].slice(0, 4);
-		return `<article class="way5${b.bad && n ? ' loss' : ''}" style="--way:${esc(r.color)}"><button class="top5" data-act="route ${r.id}">${g ? pic(face(s.kindOf(g.t), g.k, g.t), n > 1 ? `<u>×${n}</u>` : '') : pic('empty5')}<div class="grow"><b>${R.who === 'all' ? kit.chip(r) : ''}${esc(r.name)}</b><span>${q.groups.slice(0, 2).map(k => `${k.model.name}${q.groups.length > 1 || k.n > 1 ? ` ×${k.n}` : ''}`).join(', ') || 'Ніхто не їздить'} ${goods.map(kit.ic).join('')}</span>${bad ? `<span class="poor">${bad.brief}</span>` : b.bad && n ? '<span class="poor">збитковий</span>' : ''}</div><b class="net5 ${b.net < 0 ? 'poor' : 'good'}">${kit.signed(b.net)}</b></button>${n || q.way ? tiles(q) : ''}${more(q)}</article>`;
+		const low = glut(q), why = bad ? bad.brief : q.way?.lost ? 'Немає шляху' : b.bad && n ? 'збитковий' : '';
+		return `<article class="way5${b.bad && n ? ' loss' : ''}" style="--way:${esc(r.color)}"><button class="top5" data-act="route ${r.id}">${g ? pic(face(s.kindOf(g.t), g.k, g.t), n > 1 ? `<u>×${n}</u>` : '') : pic('empty5')}<div class="grow"><b>${R.who === 'all' ? kit.chip(r) : ''}${esc(r.name)}</b>${why ? `<span class="poor">${why}</span>` : `<span><small>${q.groups.length ? g.model.name : 'Ніхто не їздить'}</small> ${goods.map(kit.ic).join('')}${low ? `<em title="Забагато: ${CARGO[low.c].name}, ${low.s.name}">−${Math.round(100 - low.k * 100)}%</em>` : ''}</span>`}</div><b class="net5 ${b.net < 0 ? 'poor' : 'good'}">${kit.signed(b.net)}</b></button>${chips(q)}</article>`;
 	}
 	/** Порядок не залежить від грошей на ходу: за прибутком сортуємо лише коли відкрили вкладку або натиснули кнопку. */
 	function sorted(list) {
@@ -77,7 +71,15 @@ export function makeRoutes(kit) {
 	/** Покращення на сторінці одного маршруту: плитки й усі інші види шляху. */
 	R.panel = r => {
 		const q = look(r), s = S(), w = q.way, p = aim(q); if (!q.riders.length && !w) return '';
-		const low = glut(q); return tiles(q) + (low ? `<p class="low5">Забагато: ${CARGO[low.c].name}, ${low.s.name}. Ціна −${Math.round(100 - low.k * 100)}%</p>` : '') + (w && !w.lost ? `<div class="level5"><span>${KIND[r.kind][1]}: ${w.all[w.now].name}</span>${dots(w.now, w.all.length)}</div>` : '') + (w && !w.lost && may(r) ? w.ways.filter(o => o.k !== p?.k).map(o => btn(`lift ${r.id}:${o.k}`, `${w.all[o.k].full}, до ${Math.round(w.all[o.k].speed * 40)}&nbsp;км/год: ${fmt(o.cost)}`, '', s.money < o.cost)).join('') : '');
+		const low = glut(q); return chips(q, false) + (low ? `<p class="low5">Забагато: ${CARGO[low.c].name}, ${low.s.name}. Ціна −${Math.round(100 - low.k * 100)}%</p>` : '') + (w && !w.lost ? `<div class="level5"><span>${KIND[r.kind][1]}: ${w.all[w.now].name}</span>${dots(w.now, w.all.length)}</div>` : '') + (w && !w.lost && may(r) ? w.ways.filter(o => o.k !== p?.k).map(o => btn(`lift ${r.id}:${o.k}`, `${w.all[o.k].full}, до ${Math.round(w.all[o.k].speed * 40)}&nbsp;км/год: ${fmt(o.cost)}`, '', s.money < o.cost)).join('') : '');
+	};
+	/** Зупинки поблизу, які справді можна додати до маршруту: туди є шлях. Перелік оновлюємо раз на секунду. */
+	let near5 = null;
+	R.open = r => { const s = S(), key = r.id + ':' + r.stops, now = performance.now(); if (near5?.s === s && near5.key === key && now - near5.at < 1000) return near5.list; near5 = { s, key, at: now, list: r.stops.length < 6 ? s.spare(r).slice(0, 14).filter(st => { const l = s.withStop(r.stops, st.id); return l && !s.noStops(r, l); }) : [] }; return near5.list; };
+	/** Зупинки маршруту: переставити, прибрати, додати. pick: чи показуємо, які можна додати. */
+	R.stops = (r, pick) => {
+		const s = S(), n = r.stops.length, own = may(r), free = own && pick ? R.open(r).slice(0, 8) : [];
+		return `<div class="halts5">${r.stops.map((i, k) => `<div class="row"><span class="dot">${k + 1}</span><button class="plain grow" data-act="station ${i}">${s.stop(i)?.name || ''}</button>${own && n > 2 ? `${k ? btn(`shift ${r.id}:${k}`, '↑').replace('<button', '<button title="Вище" aria-label="Вище"') : ''}${btn(`unstop ${r.id}:${k}`, '×').replace('<button', '<button title="Прибрати" aria-label="Прибрати"')}` : ''}</div>`).join('')}${own ? pick ? `<p class="muted">${free.length ? 'Натисніть на зупинку на острові або виберіть тут:' : 'Поблизу немає інших зупинок, до яких є шлях. Спершу з\'єднайте їх із маршрутом.'}</p>${free.map(st => btn(`addstop ${r.id}:${st.id}`, `+ ${st.name}`)).join('')}${btn('picking 0', 'Готово', 'main')}` : n < 6 ? btn('picking ' + r.id, '+ Додати зупинку') : '' : ''}</div>`;
 	};
 	R.fresh = () => { order = null; };
 	R.set = v => { const [k, q] = v.split(':'); if (k === 'sort') { prefs.waysort = q; order = null; kit.keep(); } else if (k === 'up') R.up = !R.up; else R[k] = q; };

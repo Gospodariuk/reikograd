@@ -167,7 +167,7 @@ export const roadMethods = {
 		if (halt) {
 			if (this.cars.some(t => t.stops.includes(halt))) { this.listen('note', 'Зупинкою користується машина. Спершу продайте її'); return false; }
 			if (this.ships.some(t => t.stops.includes(halt))) { this.listen('note', 'Портом користується корабель. Спершу продайте його'); return false; }
-			if (this.planes.some(t => t.stops.includes(halt))) { this.listen('note', 'Аеропортом користується літак. Спершу продайте його'); return false; }
+			if (this.planes.some(t => t.stops.includes(halt) || t.park === halt || t.trip?.a === halt || t.trip?.b === halt)) { this.listen('note', 'Аеропортом користується літак. Спершу продайте його'); return false; }
 			if (!this.pay(this.stop(halt).air ? DOZER.airport : this.stop(halt).port ? DOZER.port : this.stop(halt).cargo ? DOZER.dock * DOCKS[this.stop(halt).size || 0].cells : DOZER.halt, 'build')) return false;
 			const cells = this.landOf(this.stop(halt)), air = this.stop(halt).air;
 			for (const k of cells) this.haltAt[k] = 0; this.halts = this.halts.filter(q => q.id !== halt); this.forgetStop(halt);

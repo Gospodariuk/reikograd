@@ -29,9 +29,9 @@ const CMD = {
 	swap(i, k) { const t = this.mover(i); return this.swap(t, k) && t; }, dup(i) { return this.duplicate(this.mover(i)); },
 	renew(i) { let n = 0; for (const [t, o] of this.renewal(this.route(i))) if (this.money >= o.price && this.swap(t, o.k)) n++; return n; },
 	train(model, wagons, stops) { return this.buyTrain(model, wagons, stops); }, car(type, stops) { return this.buyCar(type, stops); }, ship(model, stops) { return this.buyShip(model, stops); }, plane(model, stops) { return this.buyPlane(model, stops); },
-	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
+	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, restop(i, stops) { return this.restop(i, stops); }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
 	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
-	era() { return this.advance(); },
+	learn(id) { return this.learn(id); }, // купити вузол дерева розвитку
 	age(n) { return this.setAge(n); }, // лише у творчому режимі
 	boom(i) { return this.boom(this.sites[i]); }, // лише у творчому режимі
 	// лише у спільній грі
@@ -52,7 +52,7 @@ export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number
 export const teamMethods = {
 	/** Виконує команду гравця p. Без спільної гри просто робить те саме. */
 	act(p, name, args = []) {
-		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Це відкриється в наступних епохах'); return null; } if (!t) { const w = this.tapeStart(name, args), out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(0, name, args, w, out); return out; }
+		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Спершу відкрийте це в дереві розвитку'); return null; } if (!t) { const w = this.tapeStart(name, args), out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(0, name, args, w, out); return out; }
 		let out = null; this.by = p; this.seat(p); this.turnMemo = new Map(); // інтерфейс міг заздалегідь щось порахувати лише в одного з гравців
 		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else { const w = this.tapeStart(name, args); out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(p, name, args, w, out); } } catch (e) { console.warn('command', name, args, e); }
 		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
@@ -63,7 +63,7 @@ export const teamMethods = {
 	refuse(p, name, args) {
 		const t = this.team; if (p === 0) return ''; if (LEAD.includes(name)) return 'Це змінює лише лідер'; if (name === 'speed' && t.time === 'lead') return 'Швидкість гри змінює лише лідер';
 		if (t.touch === 'all') return '';
-		const who = ['paint', 'name', 'forget'].includes(name) ? this.whose(this.route(args[0])) : RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'slots' ? this.whose(this.garage(args[0])) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
+		const who = ['paint', 'name', 'forget', 'restop'].includes(name) ? this.whose(this.route(args[0])) : RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'slots' ? this.whose(this.garage(args[0])) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
 		return who === p || who < 0 ? '' : `Це власність гравця ${t.players[who].name}`;
 	},
 	/** Номер гравця, якому належить об'єкт. Усе, що було до спільної гри, належить лідерові. */
@@ -113,7 +113,7 @@ export const teamMethods = {
 			if (!t.own) { this.seat(0); close(sum); } this.unseat();
 		}
 		this.record(dt); if (fresh) this.listen('year', y);
-		if (this.era) { this.stepEra(dt); return; } // епохи йдуть і тоді, коли цілі сховано
+		if (this.era) { this.stepTree(dt); return; } // дерево росте й тоді, коли панель сховано
 		const g = this.goalsOff && !t ? null : GOALS[this.goal]; if (!g) return; // цілі вимкнено в меню: стоять на місці
 		const [a, b] = this.goalNow();
 		if (a >= b) { this.goal++; if (t?.own) { t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(this.prizeOf(g.prize), 'prize'); } }); this.unseat(); } else this.earn(this.prizeOf(g.prize), 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); }

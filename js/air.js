@@ -181,7 +181,7 @@ export const airMethods = {
 			if (t.s + way >= m.hold && !this.mayLand(t)) { t.loop = t.s + way - m.hold; t.s = m.hold; return; }
 		}
 		t.s += way; if (t.trip.ok && t.path.len - t.s < 0.6) t.strip = 0; // уже звільнив смугу
-		if (t.path.len - t.s < 0.01) { t.state = 'load'; t.wait = 0; t.v = 0; t.strip = 0; delete t.line; t.s = 0; t.trip = t.path = null; }
+		if (t.path.len - t.s < 0.01) { t.state = t.trip.b === here ? 'load' : 'run'; t.wait = 0; t.v = 0; t.strip = 0; delete t.line; t.s = 0; t.trip = t.path = null; }
 	},
 	/** Лінія польоту для карти: лише повітряна частина. */
 	airLine(a, b) { const p = this.airPath(this.bestTrip(a, b, halfOf(a) >> 1)), i = Math.floor(p.marks.roll / p.step), j = Math.ceil(p.marks.touch / p.step); return { X: p.X.subarray(i, j), Z: p.Z.subarray(i, j), Y: Float32Array.from({ length: j - i }, (_, k) => this.heightAt(p, (i + k) * p.step) + 0.1), n: j - i }; },

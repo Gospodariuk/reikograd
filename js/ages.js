@@ -1,69 +1,31 @@
-// Епохи: у кожної свої цілі, транспорт, заводи й рецепти. Методи додаються до класу Sim у кінці sim.js.
+// Епохи: вигляд міст, музика й колір. Що й коли відкривається, вирішує дерево розвитку: tree.js. Методи додаються до класу Sim у кінці sim.js.
 // Щоб додати епоху: новий запис у кінці ERAS, а нові моделі, заводи, колії й дороги отримують поле age з її номером (рахуємо від нуля).
 import { N, SITES, SIZES, RAILS, ROADS, LOCOS, CARS, SHIPS, PLANES, CARGO, DX, DZ, DECK, id, cx, cz, mid, random } from './sim.js';
-import { LATE, MORE, brought } from './eras.js';
+import { LATE } from './eras.js';
+import { NODES, TOOL_NODE, nodeOf, siteNode } from './tree.js';
 import { Exact } from './exact.js';
 
-const upgraded = s => s.sites.reduce((n, t) => n + (t.up && !t.dead ? t.up.speed + t.up.store + t.up.quality : 0), 0);
-const homes = s => s.sites.reduce((n, t) => Math.max(n, t.houses && !s.asleep(t) ? t.houses : 0), 0);
 export const ERAS = [
 	{
-		name: 'Епоха пари', color: '#c0573f', need: 6, text: 'Паровози, перші вантажівки, вугілля, дерево й хліб.',
+		name: 'Епоха пари', color: '#c0573f', text: 'Паровози, перші вантажівки, вугілля, дерево й хліб.',
 		can: ['Прокладайте колії та дороги, будуйте станції, зупинки й порти', 'Возіть вугілля на електростанцію, дерево на тартак, зерно на хлібозавод', 'Дошки, хліб і пасажирів везіть до міст: від цього вони ростуть', 'Покращуйте виробництва й станції та розширюйте депо'],
-		start: ['Натисніть на вугільну шахту: стрілки покажуть найближчу електростанцію', 'Поставте станції біля них обох і з\'єднайте колією', 'Поставте депо біля колії, купіть потяг і виберіть обидві станції'], goals: [
-			brought('coal', 80, 'Привезіть 80 вугілля на електростанцію', 'coalmine', 400),
-			brought('planks', 60, 'Привезіть до міст 60 дощок', 'sawmill', 500),
-			brought('food', 60, 'Привезіть до міст 60 хліба', 'bakery', 500),
-			brought('pax', 120, 'Перевезіть 120 пасажирів', 'town', 500),
-			{ text: 'Збудуйте 6 станцій, зупинок або портів', prize: 400, at: s => [s.stations.length + s.halts.length, 6] },
-			{ text: 'Нехай їздить 6 потягів, машин або кораблів', prize: 500, at: s => [s.fleet().length, 6] },
-			{ text: 'Покращіть виробництва тричі', prize: 400, at: s => [upgraded(s), 3] },
-			{ text: 'Виростіть місто з 16 осель', prize: 600, at: s => [homes(s), 16] },
-		],
 	},
 	{
-		name: 'Епоха нафти й сталі', color: '#2f7fd1', need: 6, text: 'Тепловози, літаки, асфальт, нафта, пальне, сталь, іграшки й меблі.',
-		can: ['Возіть нафту на нафтопереробний завод, а пальне до міст або на електростанцію', 'Плавте сталь із руди та вугілля, робіть іграшки й меблі', 'Будуйте аеропорти: літакам не заважають ні гори, ні море', 'Прокладайте швидкісні колії й асфальт, міняйте паровози на тепловози'], goals: [
-			brought('oil', 120, 'Привезіть 120 нафти на нафтопереробний завод', 'oilwell', 900),
-			brought('fuel', 100, 'Привезіть 100 пального до міст або електростанції', 'refinery', 1200),
-			brought('steel', 100, 'Виплавте й привезіть 100 сталі', 'steelworks', 1200),
-			brought('furniture', 80, 'Привезіть до міст 80 меблів', 'furniture', 1200),
-			brought('toys', 80, 'Привезіть до міст 80 іграшок', 'toyfactory', 1500),
-			{ text: 'Збудуйте в містах пожежну частину, поліцію й лікарню', prize: 1000, at: s => [new Set(s.units.map(u => u.kind)).size, 3] },
-			{ text: 'Пустіть корабель або літак', prize: 1000, at: s => [s.ships.length + s.planes.length, 1] },
-			{ text: 'Нехай їздить 16 одиниць транспорту', prize: 1200, at: s => [s.fleet().length, 16] },
-		],
+		name: 'Епоха нафти й сталі', color: '#2f7fd1', text: 'Тепловози, літаки, асфальт, нафта, пальне, сталь, іграшки й меблі.',
+		can: ['Возіть нафту на нафтопереробний завод, а пальне до міст або на електростанцію', 'Плавте сталь із руди та вугілля, робіть іграшки й меблі', 'Будуйте аеропорти: літакам не заважають ні гори, ні море', 'Прокладайте швидкісні колії й асфальт, міняйте паровози на тепловози'],
 	},
 	{
-		name: 'Епоха електрики', color: '#8a5cf0', need: 6, text: 'Лінії струму, електровози, кабель, алюміній і техніка.',
-		can: ['Проведіть лінії струму від електростанції до міст і заводів', 'Прокладіть колії з дротами: ними їздять електровози', 'Возіть мідну руду на кабельний завод, боксити на алюмінієвий', 'З кабелю й алюмінію робіть техніку: це найдорожчий вантаж для міст'], goals: [
-			{ text: 'Проведіть струм до двох міст', show: 'power', prize: 2000, at: s => [s.sites.filter(t => t.kind === 'town' && t.volt > 0).length, 2] },
-			{ text: 'Під\'єднайте до струму 3 заводи', prize: 2000, at: s => [s.sites.filter(t => t.kind !== 'town' && t.volt > 0).length, 3] },
-			brought('cable', 120, 'Привезіть 120 кабелю на завод техніки', 'cableworks', 2000),
-			brought('alu', 120, 'Привезіть 120 алюмінію на завод техніки', 'smelter', 2500),
-			brought('tech', 100, 'Привезіть до міст 100 техніки', 'techworks', 4000),
-			{ text: 'Пустіть електровоз', prize: 1500, at: s => [s.trains.some(t => s.wires(t)) ? 1 : 0, 1] },
-			{ text: 'Розвиньте велике місто: п\'ятий рівень', prize: 3000, at: s => [s.sites.reduce((n, t) => Math.max(n, t.kind === 'town' && !s.asleep(t) ? t.level : 0), 0), 5] },
-			{ text: 'Перевезіть усього 6 000 одиниць вантажу', prize: 3000, at: s => [s.total, 6000] },
-		],
+		name: 'Епоха електрики', color: '#8a5cf0', text: 'Лінії струму, електровози, кабель, алюміній і техніка.',
+		can: ['Проведіть лінії струму від електростанції до міст і заводів', 'Прокладіть колії з дротами: ними їздять електровози', 'Возіть мідну руду на кабельний завод, боксити на алюмінієвий', 'З кабелю й алюмінію робіть техніку: це найдорожчий вантаж для міст'],
 	},
 	...LATE,
 ];
-/** Як починається нова епоха: сама, кнопкою або за монети й вантажі. Перше звичайне. */
-export const NEXT = ['auto', 'hand', 'buy'];
-/** Ціна наступної епохи, коли їх купують: монети й скільки якого вантажу привезти, доки триває теперішня. */
-export const TOLL = [
-	[3000, { coal: 150, planks: 120, pax: 200 }], [8000, { fuel: 180, steel: 160, toys: 120 }], [14000, { cable: 180, alu: 180, tech: 150 }], [20000, { cement: 220, glass: 180, panels: 170 }], [28000, { gas: 280, plastic: 200, meds: 150 }],
-	[38000, { tyres: 200, motors: 200, autos: 160 }], [50000, { chips: 220, computers: 170, robots: 130 }], [65000, { uranium: 260, atomfuel: 190, scanners: 140 }], [85000, { battery: 220, ecar: 170, solar: 150 }],
-];
-MORE.forEach((l, i) => ERAS[i].goals.push(...l));
-
 /** Чи береться завод такого виду за вантаж c: як за сировину або як за те, що прискорює роботу. */
 export const wants = (kind, c) => SITES[kind].take.includes(c) || SITES[kind].boost === c;
 
 export const ageMethods = {
-	/** Чи відкрито модель транспорту, колію або дорогу: в епохах за епохою, інакше за перевезеним вантажем. */
-	opened(l) { return this.era ? (l.age || 0) <= this.era.n : this.total >= (l.need || 0); },
+	/** Чи відкрито модель транспорту, колію або дорогу: за деревом розвитку, у творчому режимі за епохою, на старих островах за перевезеним вантажем. */
+	opened(l) { return this.grows() ? !l.node || this.known.has(l.node) : this.era ? (l.age || 0) <= this.era.n : this.total >= (l.need || 0); },
 	/** Майбутні заводи не показуємо: до своєї епохи об'єкт прихований (veil) і не займає місця. */
 	hide(s) { for (const c of s.cells) this.siteAt[c] = -1; s.cells = []; s.veil = true; },
 	hideLater() { if (this.era && !this.free) for (const s of this.sites) if (this.shut(s)) this.hide(s); },
@@ -90,17 +52,18 @@ export const ageMethods = {
 		while (todo.length) { const c = todo.pop(), x = cx(c), z = cz(c); for (let d = 0; d < 4; d++) { const u = x + DX[d], v = z + DZ[d], e = id(u, v); if (u > 1 && v > 1 && u < N - 2 && v < N - 2 && !seen[e] && Math.abs(h(c) - h(e)) <= 0.45) { seen[e] = 1; todo.push(e); } } }
 		return seen;
 	},
-	/** Ставить на острів заводи епохи n (їх не було під час створення острова): набір поруч із гравцем, а на великих островах ще й біля інших міст. */
-	spawnAge(n) {
-		const plan = ERAS[n].grow, out = []; if (!plan) return out; const rnd = random(this.seed * 31 + 5000 + n * 977), land = this.mainland(), st = this.stations[0] || this.halts[0], towns = this.sites.filter(s => s.kind === 'town' && !s.dead);
+	/** Ставить на острів заводи епохи n (їх не було під час створення острова), усі або лише видів only: набір поруч із гравцем, а на великих островах ще й біля інших міст. */
+	spawnAge(n, only) {
+		const plan = ERAS[n].grow?.filter(q => !only || only.includes(q[0])), out = []; if (!plan?.length) return out; const rnd = random(this.seed * 31 + 5000 + n * 977 + (only ? 13 * NODES.findIndex(q => q.sites.includes(only[0])) : 0)), land = this.mainland(), st = this.stations[0] || this.halts[0], towns = this.sites.filter(s => s.kind === 'town' && !s.dead);
 		const hub = st ? { x: cx(mid(st)), z: cz(mid(st)) } : this.sites[0], sets = this.vast ? Math.max(1, Math.min(80, Math.round(towns.length / 10))) : SIZES[this.opts.size] > 90 ? 2 : 1;
 		const room = (x, z, size, gap, rough, low = 0.25) => {
-			if (x < 5 || z < 5 || x + size > N - 5 || z + size > N - 5) return false; let min = 9, max = -9;
+			if (x < 5 || z < 5 || x + size > N - 5 || z + size > N - 5) return false; let min = 9, max = -9, sum = 0;
 			for (let b = -gap; b < size + gap; b++) for (let a = -gap; a < size + gap; a++) {
 				const c = id(x + a, z + b), own = a >= 0 && b >= 0 && a < size && b < size; if (this.busy(c) || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c]) return false; if (!own) continue;
-				if (this.poles.has(c) || (land && !land[c]) || this.H[c] < low) return false; min = Math.min(min, this.H[c]); max = Math.max(max, this.H[c]);
+				if (this.poles.has(c) || (land && !land[c]) || this.H[c] < low) return false; min = Math.min(min, this.H[c]); max = Math.max(max, this.H[c]); sum += this.H[c];
 			}
-			return max - min <= rough;
+			if (max - min > rough) return false; if (!land) return true; const level = Math.max(DECK, sum / size / size); // майданчик вирівняємо, тож до нього має лишитися підхід
+			for (let k = 0; k < size; k++) for (const [a, b] of [[k, -1], [k, size], [-1, k], [size, k]]) { const c = id(x + a, z + b); if (land[c] && Math.abs(Math.max(DECK, this.H[c]) - level) <= 0.4) return true; } return false;
 		};
 		const spot = (o, lo, hi, size) => {
 			for (let i = 0; i < 160; i++) { const a = rnd() * 6.283, d = (lo + (hi - lo) * rnd()) * (1 + i / 160), x = Math.round(o.x + Exact.cos(a) * d), z = Math.round(o.z + Exact.sin(a) * d); if (room(x, z, size, i < 110 ? 2 : 1, 0.4 + i / 400)) return [x, z]; }
@@ -137,8 +100,6 @@ export const ageMethods = {
 		for (const s of this.sites) if (!s.dead) { if (s.veil) { if (!this.shut(s)) this.reveal(s); } else if (this.shut(s) && !used.has(s.id)) this.hide(s); }
 		this.current.dirty = true; this.listen('age', { n, pick }); return true;
 	},
-	/** Почалася нова епоха: її заводи з'являються на острові. */
-	revealAll() { const out = this.spawnAge(this.era.n); for (const s of this.sites) if (s.veil && !this.shut(s) && this.reveal(s)) out.push(s); if (out.length) this.listen('rise', out); return out; },
 	/** Для збереження: які майбутні заводи все ж показано (острови до версії 4.2) і які стали не на своє місце. */
 	saveVeil() {
 		if (!this.era) return {}; if (this.free) { const moved = this.sites.filter(s => s.moved && !s.dead && s.id < this.born).flatMap(s => [s.id, s.x, s.z]); return { shown: this.era.pick ? this.sites.filter(s => !s.dead && !s.veil && this.shut(s)).map(s => s.id) : undefined, moved: moved.length ? moved : undefined }; }
@@ -157,44 +118,20 @@ export const ageMethods = {
 		if (!this.era || this.free || d.shown) return; const used = this.usedSites();
 		for (const s of this.sites) if (!s.dead && this.shut(s) && !used.has(s.id)) this.hide(s);
 	},
-	/** Чи ще не працює об'єкт, бо його епоха попереду. */
-	shut(s) { return !!this.era && (SITES[s.kind].age || 0) > this.era.n; },
+	/** Чи ще не працює об'єкт, бо його не відкрито. */
+	shut(s) { if (!this.era) return false; if (this.free) return (SITES[s.kind].age || 0) > this.era.n; const q = siteNode(s.kind); return !!q && !this.known.has(q); },
 	/** Чи приймає об'єкт цей вантаж. */
 	takes(s, c) { return wants(s.kind, c) && !this.shut(s); },
 	/** Чи буває такий вантаж на цьому острові. */
 	trades(c) { return this.modern || !CARGO[c].mod; },
-	/** Номер епохи, без якої команда ще недоступна, або 0. */
+	/** Чого бракує для команди: вузол дерева або, у творчому режимі, номер епохи. Порожньо, якщо вже можна. */
 	early(name, a) {
-		if (!this.era) return 0; const rail = k => RAILS[k]?.age || 0, road = k => ROADS[k]?.age || 0;
-		const n = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' || name === 'street' ? road(a[2]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : name === 'airport' ? 1 : name === 'line' ? 2 : 0;
-		return n > this.era.n ? n : 0;
+		if (!this.era) return ''; const rail = k => RAILS[k || 0], road = k => ROADS[k || 0];
+		const way = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' || name === 'street' ? road(a[2]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : null;
+		if (way && !this.opened(way)) return way.node || String(way.age); const tool = TOOL_NODE[name]; if (!tool || this.knows(tool) && (!this.free || nodeOf(tool).t <= this.era.n)) return ''; return tool;
 	},
-	/** Стан цілі епохи: [зроблено, треба]. Перевезене гравцями з різними касами додається. */
-	tally(g) { if (!this.team?.own) return g.at(this); const was = this.purse; this.purse = this.pooled(); const out = g.at(this); this.purse = was; return out; },
+	/** Нагорода всім гравцям. */
 	award(sum) { sum = this.prizeOf(sum); const t = this.team; if (!t?.own) { this.earn(sum, 'prize'); return; } t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(sum, 'prize'); } }); this.unseat(); },
-	/** Двічі на секунду перевіряє цілі епохи; коли виконано досить, відкриває наступну. */
-	stepEra(dt) {
-		const e = this.era; if (this.free || Math.floor(this.time * 2) === Math.floor((this.time - dt) * 2)) return; const now = ERAS[e.n];
-		now.goals.forEach((g, i) => { if (e.done.includes(i)) return; const [a, b] = this.tally(g); if (a >= b) { e.done.push(i); this.award(g.prize); for (const d of this.crew()) d.goals = (d.goals || 0) + 1; this.listen('goal', g); } });
-		if (this.opts.next === 'auto' && this.ripe()) this.nextEra(true);
-	},
-	/** Чи можна переходити далі: виконано досить цілей або, якщо епохи купують, привезено всі вантажі. Монети перевіряє advance. */
-	ripe() {
-		const e = this.era; if (!e || this.free || e.n + 1 >= ERAS.length) return false;
-		return this.opts.next === 'buy' ? Object.entries(TOLL[e.n][1]).every(([c, n]) => (e.fund?.[c] || 0) >= n) : e.done.length >= ERAS[e.n].need;
-	},
-	/** Відкладає привезений вантаж на купівлю епохи. */
-	fund(c, n) { const e = this.era, max = e && this.opts.next === 'buy' && !this.free && TOLL[e.n]?.[1][c]; if (max) { e.fund ||= {}; e.fund[c] = Math.min(max, (e.fund[c] || 0) + n); } },
-	/** Гравець сам починає нову епоху; якщо епохи купують, платить він же. */
-	advance() {
-		if (this.opts.next === 'auto' || !this.ripe()) return false; const buy = this.opts.next === 'buy';
-		if (buy && !this.pay(TOLL[this.era.n][0], 'build')) return false; const p = this.now, by = this.by; this.nextEra(!buy); if (this.team) { this.by = by; this.seat(p); } return true;
-	},
-	/** Починає наступну епоху. prize: чи дати нагороду (за куплену її немає). */
-	nextEra(prize) {
-		const e = this.era; e.n++; e.done = []; delete e.fund; for (const d of this.crew()) d.era = Math.max(d.era || 0, e.n); for (const d of this.team ? this.team.players.map(q => q?.stat.deeds) : [this.deeds]) if (d) d.ep = 0;
-		if (prize) this.award(1500 * e.n); this.current.dirty = true; const fresh = this.revealAll(); this.listen('era', { n: e.n, fresh, prize });
-	},
 	/** Що нового в епосі n: {ride, sites, ways}. */
 	novelty(n) { const pick = l => l.filter(k => (k.age || 0) === n); return { ride: [...pick(LOCOS), ...pick(CARS), ...pick(SHIPS), ...pick(PLANES)], sites: Object.keys(SITES).filter(k => (SITES[k].age || 0) === n), ways: [...pick(RAILS), ...pick(ROADS)] }; },
 };
