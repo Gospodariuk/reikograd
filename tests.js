@@ -825,3 +825,44 @@ export async function sizes() {
 	const { homesOf, cultureHouse } = await import('./js/homes.js'), tris = [], one = g => { const p = g.attributes.position; tris.push(p.count / 3); return p.count > 0 && [...p.array].every(Number.isFinite); };
 	ok('homes: a style for every age', ERAS.every((_, n) => { const k = homesOf(n); return [...k.low, ...k.flat, ...k.tower, k.hall].every(one) && k.low.length > 2; })); ok('homes: city buildings have models', Object.keys({ ...CULTURE, ...DECOR }).every(k => one(cultureHouse(k)))); ok(`homes: light enough (${Math.max(...tris)})`, Math.max(...tris) < 3500); return out;
 }
+
+/** Скасування: після нього острів такий самий, як до дії. В одного гравця зі знімка, у спільній грі та на дуже великому острові зі стрічки. */
+export async function undos() {
+	const { Trail } = await import('./js/undo.js'), out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'undo: ' + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'y', era: 'n', fuel: 'norm', plan: 'y', land: 'flat' };
+	const face = s => { const d = JSON.parse(s.save()); delete d.nextId; delete d.deeds; for (const q of d.team?.players || []) if (q) { delete q.tape; delete q.stat.deeds; } if (d.deed) delete d.deed; delete d.routes; delete d.sums; for (const k of ['rail', 'road', 'railKind', 'roadKind', 'soil']) { const l = []; for (let i = 0; i < d[k].length; i += 2) l.push(d[k][i] + ':' + d[k][i + 1]); d[k] = l.sort(); } d.cut.sort(); return JSON.stringify(d); };
+	/** Ряд дій, які можна скасувати одну за одною. */
+	const works = (s, act) => {
+		const list = [], go = (name, ...a) => { const was = face(s), got = act(name, a); list.push([name, was, got]); return got; };
+		let mine = null; for (const a of s.sites) if (a.kind === 'coalmine' && !mine) for (const b of partners(s, a, 'coal', true, 3)) if (!mine) { const p = spot(s, a, b), q = p && spot(s, b, a); if (p && q) mine = [a, b, p, q]; }
+		const [a, b, p, q] = mine; s.money = 4e5; const P = go('station', p[0], p[1], 3, 0, 1), Q = go('station', q[0], q[1], 3, 0, 1); go('station', s.next(P.cells[1], p[1] ? 2 : 1), p[1], 3, 0, 1);
+		let win = null; for (const e of [P.cells[0], P.cells[2]]) for (const f of [Q.cells[0], Q.cells[2]]) { const r = s.planRail(e, f); if (r && (!win || r.cost < win[2])) win = [e, f, r.cost, r.cells]; } go('rail', win[0], win[1], 0);
+		const line = win[3].filter(c => !s.stationAt[c]); let yard = null; for (const c of line) for (let d = 0; d < 4 && !yard; d++) { const k = s.next(c, d); if (k >= 0) { const r = s.planShed(k, (d + 2) & 3); if (!r.why && r.linked) yard = [k, r.dir]; } } go('shed', ...yard);
+		go('train', 0, 2, [P.id, Q.id]); const mid5 = line.find(c => !s.planSignal(c, 'mast').why); if (mid5 !== undefined) { go('signal', mid5, 'mast'); go('signal', mid5, 'mast'); }
+		const t = s.sites.find(k => k.kind === 'town'), free = t.homes.length && [...Array(49).keys()].map(i => id(t.x + i % 7 - 3, t.z + (i / 7 | 0) - 3)).find(c => !s.planCivic(c, 'home', 0).why); if (free !== undefined && free) go('civic', free, 'home', 0);
+		let field = -1; for (let z = 6; z < N - 6 && field < 0; z++) for (let x = 6; x < Math.min(N, 200) - 12; x++) { const r = s.planRoad(id(x, z), id(x + 8, z), 0); if (r && r.cells.length === 9 && r.cells.every(c => !s.busy(c) && s.H[c] > 0.4 && s.H[c + N] > 0.4 && !s.busy(c + N))) { field = id(x, z); break; } }
+		go('road', field, field + 8, 0); go('halt', field + 3, 1, 0); go('depot', field + 1 + N, 0); go('raze', field + 7); go('soil', 'fell', field + 4 * N, 5, 0, []); go('line', field + 2 * N, field + 2 * N + 6, 0); return list;
+	};
+	{ // один гравець
+		const trail = new Trail(); let s = new Sim(7, easy); const list = works(s, (n, a) => { trail.before(s, n); const g = s.act(0, n, a); if (!g) trail.spare(); return g; }); const good = list.filter(q => q[2]); ok(`solo: ${good.length} of ${list.length} actions worked`, good.length >= 12);
+		for (const [n, was] of good.reverse()) { const q = trail.back(s); s = q.sim; ok(`solo ${n}`, q.name === n && face(s) === was); } ok('solo: nothing left', trail.next(s) === '');
+		const a = new Sim(9, easy), tr = new Trail(); tr.before(a, 'soil', 'g1'); ok('one stroke is one step', !tr.before(a, 'soil', 'g1') && tr.before(a, 'soil', 'g2') && tr.list.length === 2); for (let i = 0; i < 200; i++) a.step(0.05); const b = tr.back(a).sim; ok('time goes on', Math.abs(b.time - a.time) < 0.01); for (let i = 0; i < 7000; i++) a.step(0.05); ok('old steps expire', tr.next(a) === '');
+	}
+	for (const [who, make] of [['team', () => { const s = new Sim(7, easy); s.startTeam('a', 'Анна', {}); s.joinTeam('b', 'Борис'); return s; }], ['alone on a giant', () => { const s = new Sim(7, easy); s.taped = true; return s; }]]) {
+		const s = make(), p = s.team ? 1 : 0, twin = s.team && Sim.load(s.save()), acts = [], seen = [], both = (n, a) => { acts.push([n, a]); return s.act(p, n, a); }; let bad = 0; if (twin) twin.money = 4e5; s.money = 4e5;
+		const back = s.act.bind(s); s.act = (q, n, a) => { const was = face(s), got = back(q, n, a); if (got && n !== 'undo') { const now = face(s), r = back(q, 'undo', []); if (r) { if (face(s) !== was) { bad++; seen.push(n); } const again = back(q, n, a); if (!again) { bad++; seen.push(n + ' again'); } return again; } if (!r && n !== 'raze') { bad++; seen.push(n + ' refused'); } if (now !== face(s) && !r) { bad++; seen.push(n + ' changed'); } } return got; };
+		const list = works(s, both); ok(`${who}: every action can be undone ${seen.join(', ')}`, !bad); ok(`${who}: ${list.filter(q => q[2]).length} actions`, list.filter(q => q[2]).length >= 12); ok(`${who}: tape is short`, s.tapeOf(p).length <= 5); ok(`${who}: opens again`, Sim.load(s.save()).time === s.time);
+	}
+	return out;
+}
+
+/** Навчання: на різних островах його можна пройти до перших грошей лише кнопкою «Зробити за мене». */
+export async function lessons() {
+	const { makeLesson } = await import('./js/lesson.js'), out = [];
+	for (const [size, land] of [['s', 'm'], ['m', 'm'], ['m', 'peaks'], ['m', 'isles'], ['l', 'lakes'], ['l', 'volcano'], ['250', 'm']]) for (const seed of [3, 11, 29, 42]) for (const shed of ['y', 'n']) {
+		const s = new Sim(seed, { rules: 'easy', spin: 'n', back: 'n', shed, era: 'y', fuel: 'norm', plan: 'y', size, land }), name = `lesson ${size} ${land} ${seed} depot ${shed}`; let rev = 0, saved = null;
+		const L = makeLesson({ btn: () => '', esc: t => t, sim: () => s, rev: () => rev, run: (n, a) => { rev++; return s.act(0, n, a); }, look: () => ({ x: 48, z: 48 }), fly() {}, moved: () => true, save: q => { saved = q; } });
+		if (!L.start()) { out.push(`FAIL  ${name}: no route`); continue; } const start = s.money; L.next(); let stuck = ''; for (let i = 0; i < 9 && L.step < L.count() - 2; i++) { const was = L.step; L.html(); L.marks(); if (!L.go()) { stuck = `step ${was}`; break; } L.tick(); if (L.step === was) { stuck = `no tick ${was}`; break; } }
+		const left = s.money; for (let i = 0; i < 20000 && L.step < L.count() - 1; i++) { s.step(0.05); L.tick(); } if (L.step < L.count() - 1 && !stuck) stuck = 'no money';
+		if (!stuck) { L.back(); if (!L.had) stuck = 'back'; else L.next(); L.next(); if (L.on || saved) stuck = 'finish'; } out.push(`${stuck ? 'FAIL' : 'ok'}  ${name} ${stuck} spent ${Math.round(start - left)}`);
+	} return out;
+}

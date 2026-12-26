@@ -23,7 +23,8 @@ export function makeCreate(kit) {
 	const block = (name, cls, inner, note = '') => `<section class="pickers"><h3>${name}</h3><div class="shots ${cls}">${inner}</div>${note ? `<p class="muted">${note}</p>` : ''}</section>`;
 	const from = (setup, k, cls, text) => block(kit.choice[k][0], cls, Object.entries(kit.choice[k][1]).map(([q, t]) => shot(`pick ${k}:${q}`, `${k}-${q}`, t, text ? text(q) : '', setup[k] === q)).join(''));
 	const PAGES = {
-		isle: s => block('Готові набори', 'five', Object.entries(SETS).map(([k, [n, t, pic, v]]) => shot('preset ' + k, pic, n, t, Object.keys(v).every(q => s[q] === v[q]))).join('') + shot('surprise', 'gift', 'Здивуй мене', 'Випадковий острів і правила.', false))
+		isle: s => (s.coop || s.mode === 'y' ? '' : block('Навчання', 'two', shot('pick lesson:y', 'lesson-y', 'З навчанням', 'Підкажемо крок за кроком: від першої станції до перших грошей. Пропустити можна будь-коли.', s.lesson === 'y') + shot('pick lesson:n', 'lesson-n', 'Без навчання', 'Одразу до гри. Якщо передумаєте, навчання є в меню.', s.lesson !== 'y')))
+			+ block('Готові набори', 'five', Object.entries(SETS).map(([k, [n, t, pic, v]]) => shot('preset ' + k, pic, n, t, Object.keys(v).every(q => s[q] === v[q]))).join('') + shot('surprise', 'gift', 'Здивуй мене', 'Випадковий острів і правила.', false))
 			+ from(s, 'land', 'three', q => kit.land[q])
 			+ block('Розмір острова, клітинок уздовж боку', 'seven', kit.sizes.map(([q, t]) => shot('pick size:' + q, 'land-' + s.land, t, '', s.size === q, ` style="background-size:${SHOWN[q]}%"`)).join(''), kit.sizes.find(q => q[0] === s.size)[2])
 			+ from(s, 'towns', 'three') + from(s, 'sites', 'three'),

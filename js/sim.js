@@ -13,6 +13,7 @@ import { ERAS, NEXT, ageMethods } from './ages.js';
 import { gridMethods } from './grid.js';
 import { ECO, economyMethods } from './economy.js';
 import { deedMethods } from './deeds.js';
+import { undoMethods } from './undo.js';
 import { Exact } from './exact.js';
 export { ECO } from './economy.js';
 export { SHIPS } from './sea.js';
@@ -880,4 +881,4 @@ export class Sim {
 		return s;
 	}
 }
-Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, gridMethods, economyMethods, deedMethods); purses(Sim.prototype);
+Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, gridMethods, economyMethods, deedMethods, undoMethods); purses(Sim.prototype);

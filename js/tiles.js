@@ -48,7 +48,7 @@ export const tileMethods = {
 		}
 	},
 	/** Скільки клітинок довкола погляду показувати. */
-	reach() { return this.cab ? 90 : clamp(this.dist * 1.7 + 38, 60, Math.max(this.fast ? 110 : 190, this.dist * (this.fast ? 1.25 : 1.6))); },
+	reach() { return this.cab ? 90 : clamp(this.dist * 1.7 + 38, 60, Math.max(this.fast ? 110 : this.gfx?.far === 2 ? 270 : 190, this.dist * (this.fast ? 1.25 : this.gfx?.far === 2 ? 2 : 1.6))); },
 	/** Щокадру: довантажує шматки поруч, прибирає далекі, збирає видимі дерева. */
 	stream() {
 		const R = this.reach(), K = this.K, x0 = Math.floor(this.look.x / CH), z0 = Math.floor(this.look.z / CH), key = `${x0},${z0},${Math.round(R / 10)}`, near = this.dist + R * 0.22, far = this.dist * 0.8 + R * 0.88;

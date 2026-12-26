@@ -10,6 +10,8 @@ import { ghostMethods, cityHouse } from './ghost.js';
 import { homesOf } from './homes.js';
 import { tileMethods } from './tiles.js';
 import { chainMethods } from './chains.js';
+import { lightMethods } from './light.js';
+import { RIM, shoreMethods } from './shore.js';
 
 const WIRE = 0.565; // висота дроту над колією: якраз над струмоприймачем електровоза
 const DIR = (a, b) => DX.findIndex((x, i) => x === a && DZ[i] === b); // номер напрямку
@@ -28,7 +30,7 @@ export class View {
 		this.mood = { season: true, weather: true }; this.wet = 0; this.wetKind = 'rain'; this.precipitation();
 		const sun = this.sun = new THREE.DirectionalLight('#fff0d0', 2.5);
 		sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0006; sun.shadow.normalBias = 0.02; sun.shadow.camera.near = 1; sun.shadow.camera.far = 90;
-		this.scene.add(sun, sun.target);
+		this.scene.add(sun, sun.target); this.hour = null; this.offset = new THREE.Vector3(-18, 34, 14); this.forced = {}; // forced: пора року й погода, вибрані у фоторежимі
 		this.look = new THREE.Vector3(N / 2, 0, N / 2); this.goal = this.look.clone();
 		this.dist = this.distGoal = 30; this.yaw = this.yawGoal = 0.6; this.pitch = this.pitchGoal = 0.86;
 		this.follow = null; this.cab = false; this.time = 0;
@@ -40,11 +42,6 @@ export class View {
 		const tile = new THREE.InstancedMesh(new THREE.PlaneGeometry(0.9, 0.9).rotateX(-HALF), new THREE.MeshBasicMaterial({ transparent: true, opacity: 0.6, depthWrite: false }), 400);
 		tile.count = 0; tile.frustumCulled = false; tile.renderOrder = 3; this.tiles = tile; this.scene.add(tile);
 	}
-	quality(high) {
-		this.fast = !high; this.gl.setPixelRatio(Math.min(devicePixelRatio, high ? 2 : 1));
-		const s = high ? 2048 : 1024; if (this.sun.shadow.map) { this.sun.shadow.map.dispose(); this.sun.shadow.map = null; } this.sun.shadow.mapSize.set(s, s); this.w = 0;
-	}
-
 	// --- Пори року й погода: лише вигляд, на правила не впливають --------------------------
 	precipitation() {
 		const rnd = random(77), make = (n, snow) => {
@@ -65,12 +62,12 @@ export class View {
 	/** Погода місяця: раз на кілька місяців іде дощ або сніг, завжди однаково для того самого острова. */
 	weatherAt(t) { const m = t / MONTH, i = Math.floor(m), f = m - i, wet = random(this.sim.seed * 31 + i * 101)() < 0.3; return wet ? clamp(Math.min(f, 1 - f) * 6, 0, 1) : 0; }
 	atmosphere(dt) {
-		const m = (this.sim.time / MONTH) % 12, near = c => { const d = Math.abs(m - c); return clamp(2 - Math.min(d, 12 - d), 0, 1); }, on = this.mood.season ? 1 : 0, k = 1 - Math.exp(-2.5 * dt);
+		const m = this.forced.month ?? (this.sim.time / MONTH) % 12, near = c => { const d = Math.abs(m - c); return clamp(2 - Math.min(d, 12 - d), 0, 1); }, on = this.mood.season || this.forced.month !== undefined ? 1 : 0, k = 1 - Math.exp(-2.5 * dt);
 		const bare = m < 2 ? 1 : m < 3.4 ? 1 - (m - 2) / 1.4 : clamp((m - 9.7) / 1.5, 0, 1); // листя опадає в жовтні й листопаді, росте в березні
 		const aim = { snow: near(0.5) * on, spring: near(3.5) * on, autumn: near(9.5) * on, bare: bare * on };
 		for (const s in aim) season[s].value += ((this.calm ? aim[s] : aim[s]) - season[s].value) * (this.calm ? k : 1); this.calm = true;
-		const cold = season.snow.value, wet = this.mood.weather ? this.weatherAt(this.sim.time) : 0;
-		if (this.wet < 0.03) this.wetKind = on && (m >= 11 || m < 2) ? 'snow' : 'rain';
+		const cold = season.snow.value, wet = this.forced.wet ?? (this.mood.weather ? this.weatherAt(this.sim.time) : 0);
+		if (this.wet < 0.03 || this.forced.wet) this.wetKind = on && (m >= 11 || m < 2) ? 'snow' : 'rain';
 		this.wet += (wet - this.wet) * k;
 		const span = this.cab ? 9 : clamp(this.dist * 1.25, 8, 70);
 		for (const [o, kind] of [[this.rain, 'rain'], [this.snow, 'snow']]) {
@@ -80,7 +77,7 @@ export class View {
 		}
 		const c = this.scene.background.set(SKY).lerp(this.grey ||= new THREE.Color('#a9c3d2'), this.wet * 0.7).lerp(this.frost ||= new THREE.Color('#cfe6f2'), cold * 0.5);
 		this.scene.fog.color.copy(c); this.sea.uniforms.sky.value.copy(c); this.sun.intensity = 2.5 - this.wet * 0.55 - cold * 0.25; this.hemi.intensity = 1.55 + this.wet * 0.1;
-		this.sun.color.set('#fff0d0').lerp(this.pale ||= new THREE.Color('#f2f4ff'), cold * 0.7);
+		this.sun.color.set('#fff0d0').lerp(this.pale ||= new THREE.Color('#f2f4ff'), cold * 0.7); this.daylight(dt, c); this.scene.fog.color.copy(c); this.sea.uniforms.sky.value.copy(c);
 	}
 
 	// --- Світ -------------------------------------------------------------------------
@@ -89,7 +86,7 @@ export class View {
 		if (this.world) { this.scene.remove(this.world); this.world.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 		this.world = new THREE.Group(); this.scene.add(this.world);
 		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = []; this.risers = []; this.hold = false; this.chain = null;
-		this.dirty = new Set(this.big ? [] : Array(this.K ** 2).keys()); this.terrain(); this.water(); if (this.big) this.openTiles(); else this.forest(); this.buildings(); this.sky();
+		this.dirty = new Set(this.big ? [] : Array(this.K ** 2).keys()); this.terrain(); this.water(); this.shores(); if (this.big) this.openTiles(); else this.forest(); this.buildings(); this.sky();
 		this.stationsDirty = true; this.resetPeople();
 	}
 	/** Земля шматками CH на CH клітинок: бульдозер перебудовує лише ті, яких торкнувся. */
@@ -132,7 +129,7 @@ export class View {
 		const s = this.sim, K = this.K, near = new Set();
 		for (const c of cells) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = cx(c) + a, z = cz(c) + b; if (x >= 0 && z >= 0 && x < N && z < N) near.add(id(x, z)); }
 		for (const c of near) { const q = (cz(c) / CH | 0) * K + (cx(c) / CH | 0); this.soilDirty.add(q); if (s.rail[c] || s.hasRoad(c)) { this.dirty.add(q); this.stationsDirty = true; } }
-		const t = this.sea.uniforms.map.value; for (const c of cells) t.image.data[c] = clamp((s.H[c] + 2) / 4 * 255, 0, 255); t.needsUpdate = true;
+		const t = this.sea.uniforms.map.value; for (const c of cells) t.image.data[this.depthAt(c)] = this.deep(s.H[c]); t.needsUpdate = true;
 		this.clearTrees(cells);
 		if (this.big) this.regrove([...near]); else for (const c of near) {
 			for (const [k, i, x, z, r, e] of this.treeAt.get(c) || []) this.trees[k].set(i, this.pose(x, s.ground(x, z) - 0.02, z, r, e));
@@ -151,16 +148,16 @@ export class View {
 		for (const c of cells) this.burst(c, 0.5);
 	}
 	water() {
-		const s = this.sim, d = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) d[i] = clamp((s.H[i] + 2) / 4 * 255, 0, 255);
-		const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
+		const d = this.depths(), W = N + RIM * 2;
+		const t = new THREE.DataTexture(d, W, W, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
 		const m = this.sea = new THREE.ShaderMaterial({
-			uniforms: { map: { value: t }, time: { value: 0 }, sky: { value: new THREE.Color(SKY) }, fog: { value: new THREE.Vector2(60 * N / 64, 150 * N / 64) } }, transparent: true,
+			uniforms: { map: { value: t }, time: { value: 0 }, sky: { value: new THREE.Color(SKY) }, fog: { value: new THREE.Vector2(60 * N / 64, 150 * N / 64) }, tone: { value: new THREE.Vector3(1, 1, 1) } }, transparent: true,
 			vertexShader: 'varying vec3 p; varying float far; void main(){ vec4 w = modelMatrix*vec4(position,1.); p = w.xyz; vec4 v = viewMatrix*w; far = -v.z; gl_Position = projectionMatrix*v; }',
-			fragmentShader: `varying vec3 p; varying float far; uniform sampler2D map; uniform float time; uniform vec3 sky; uniform vec2 fog;
+			fragmentShader: `varying vec3 p; varying float far; uniform sampler2D map; uniform float time; uniform vec3 sky, tone; uniform vec2 fog;
 			float h(vec2 a){ return fract(sin(dot(a, vec2(12.98,78.23)))*43758.5); }
 			float n(vec2 a){ vec2 i=floor(a), f=fract(a); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
 			void main(){
-				vec2 uv = (p.xz+.5)/${N}.; float out1 = step(0., min(min(uv.x,uv.y), min(1.-uv.x,1.-uv.y)));
+				vec2 uv = (p.xz+${RIM}.5)/${W}.; float out1 = step(0., min(min(uv.x,uv.y), min(1.-uv.x,1.-uv.y)));
 				float d = mix(2., 2. - texture2D(map, uv).r*4., out1), wob = n(p.xz*2.2 + time*.25)*.16;
 				vec3 c = mix(vec3(.36,.86,.84), vec3(.10,.62,.83), smoothstep(.1,.9,d)); c = mix(c, vec3(.07,.47,.76), smoothstep(.8,1.9,d));
 				float g = n(p.xz*1.3 + vec2(time*.22, time*.1)) * n(p.xz*1.7 - vec2(time*.16, -time*.2)); c += step(.47, g)*.12;
@@ -172,9 +169,9 @@ export class View {
 			}`,
 		});
 		// кольори в шейдері задано як екранні, тому переводимо їх у лінійні
-		m.fragmentShader = m.fragmentShader.replace('gl_FragColor = vec4(mix(c, sky,', 'c = pow(c, vec3(2.2)); gl_FragColor = vec4(mix(c, sky,');
+		m.fragmentShader = m.fragmentShader.replace('gl_FragColor = vec4(mix(c, sky,', 'c = pow(c, vec3(2.2))*tone; gl_FragColor = vec4(mix(c, sky,');
 		const w = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-HALF), m); w.position.set(N / 2, 0, N / 2); this.world.add(w);
-		const bed = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed); this.sheets = [w, bed];
+		const bed = new THREE.Mesh(new THREE.PlaneGeometry(1100, 1100).rotateX(-HALF), this.bed = new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed); this.sheets = [w, bed];
 	}
 	/** Багато однакових моделей одним викликом, разом із контуром. */
 	many(geo, list, outline = 0.012, shadow = true, look = roof) {
@@ -265,9 +262,9 @@ export class View {
 		this.homes.set(s.id, g); this.world.add(g); this.walkRev++; this.repave(s);
 	}
 	sky() {
-		const rnd = random(3), cloud = shadowOnly => {
+		const rnd = random(3), fluff = this.fluff = new THREE.MeshBasicMaterial({ color: '#ffffff' }), cloud = shadowOnly => {
 			const k = new Kit(); for (let i = 0; i < 6; i++) k.ball(0.8 + rnd() * 0.9, '#ffffff', (i - 2.5) * 1.05, rnd() * 0.5, (rnd() - 0.5) * 1.6);
-			const m = new THREE.Mesh(k.geo(), shadowOnly ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : new THREE.MeshBasicMaterial({ color: '#ffffff' })); m.castShadow = shadowOnly; return m;
+			const m = new THREE.Mesh(k.geo(), shadowOnly ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : fluff); m.castShadow = shadowOnly; if (shadowOnly) m.visible = this.gfx?.clouds !== false; return m;
 		};
 		this.clouds = []; // над островом лише тіні хмар, щоб не закривати гру; справжні хмари на обрії
 		const W = this.big ? 120 : N; for (let i = 0; i < 6; i++) { const m = cloud(true); m.position.set(rnd() * W, 11, rnd() * W); this.world.add(m); this.clouds.push(m); }
@@ -507,11 +504,11 @@ export class View {
 		for (const [i, e] of this.trainMeshes) if (!seen.has(i)) { this.world.remove(e.g); this.trainMeshes.delete(i); }
 		if (this.hues || this.rimmed) { this.rimmed = !!this.hues; for (const t of s.fleet()) for (const m of this.trainMeshes.get(t.id)?.cars || []) this.rim(m.userData.key, this.hues?.[s.whose(t)], m.children[0]); }
 	}
-	emit(x, y, z, white, size) { if (this.smoke.length < 250) this.smoke.push({ x, y, z, white, size, t: 0, a: Math.random() * 6 }); }
+	emit(x, y, z, white, size) { if (this.smoke.length < 250 && this.gfx?.smoke !== false) this.smoke.push({ x, y, z, white, size, t: 0, a: Math.random() * 6 }); }
 	burst(c, color = 1) { for (let i = 0; i < 3; i++) this.emit(cx(c) + Math.random() - 0.5, this.sim.deck(cx(c), cz(c)) + 0.05, cz(c) + Math.random() - 0.5, color, 0.045); }
 	/** Листочки, що падають із дерев біля камери. */
 	leaves(dt) {
-		const m = (this.sim.time / MONTH) % 12; if (!this.mood.season || m < 9.8 || m > 11.2 || this.dist > 45) return;
+		const m = this.forced.month ?? (this.sim.time / MONTH) % 12; if (!(this.mood.season || this.forced.month !== undefined) || m < 9.8 || m > 11.2 || this.dist > 45) return;
 		for (let i = Math.min(12, dt * 700); i > Math.random(); i--) {
 			const r = this.dist * 0.55, x = Math.round(this.look.x + (Math.random() - 0.5) * 2 * r), z = Math.round(this.look.z + (Math.random() - 0.5) * 2 * r); if (x < 0 || z < 0 || x >= N || z >= N) continue;
 			const own = (this.treeAt.get(id(x, z)) || []).filter(q => q[0] !== 1), q = own[Math.random() * own.length | 0]; if (!q || this.smoke.length > 200) continue;
@@ -543,8 +540,8 @@ export class View {
 		const k = this.dist * 0.0011 * 900 / this.canvas.clientHeight, c = Math.cos(this.yawGoal), s = Math.sin(this.yawGoal), f = dy / Math.sin(this.pitch);
 		this.goal.x = clamp(this.goal.x - (dx * c + f * s) * k, 0, N); this.goal.z = clamp(this.goal.z - (f * c - dx * s) * k, 0, N); this.follow = null; this.cab = false;
 	}
-	zoom(f) { this.distGoal = clamp(this.distGoal * f, 4.5, this.big ? 180 : 150 * Math.max(1, N / 64)); }
-	turn(a, b = 0) { this.yawGoal += a; this.pitchGoal = clamp(this.pitchGoal + b, 0.3, 1.45); }
+	zoom(f) { this.distGoal = clamp(this.distGoal * f, this.free ? 2.2 : 4.5, this.big ? 180 : 150 * Math.max(1, N / 64)); }
+	turn(a, b = 0) { this.yawGoal += a; this.pitchGoal = clamp(this.pitchGoal + b, this.free ? 0.04 : 0.3, 1.45); }
 	focus(x, z, d) { this.goal.set(x, 0, z); if (d) this.distGoal = d; this.follow = null; this.cab = false; }
 	size() {
 		const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w === this.w && h === this.h && this.side === this.sided) return;
@@ -560,7 +557,7 @@ export class View {
 			this.cam.position.set(L.position.x - sx * 0.1, L.position.y + (t.plane !== undefined ? 0.55 : t.ship !== undefined ? 0.95 : t.type === undefined ? 0.46 : 0.31), L.position.z - sz * 0.1); if (t.plane !== undefined) { this.cam.position.x -= sx * 1.1; this.cam.position.z -= sz * 1.1; } this.cam.lookAt(L.position.x + sx * 1.6, L.position.y + 0.16, L.position.z + sz * 1.6);
 			this.look.copy(L.position); this.goal.copy(L.position); this.shade(16); return;
 		}
-		this.cabYaw = undefined; if (this.cam.fov !== 38) { this.cam.fov = 38; this.cam.updateProjectionMatrix(); }
+		this.cabYaw = undefined; if (this.cam.fov !== (this.lens || 38)) { this.cam.fov = this.lens || 38; this.cam.updateProjectionMatrix(); }
 		if (e && e.cars[0] && e.g.visible) this.goal.copy(e.cars[0].position);
 		this.look.x += (this.goal.x - this.look.x) * a; this.look.z += (this.goal.z - this.look.z) * a;
 		this.look.y += ((e && t.plane !== undefined && e.cars[0] && e.g.visible ? e.cars[0].position.y : Math.max(0, this.sim.ground(this.look.x, this.look.z))) - this.look.y) * a;
@@ -572,7 +569,7 @@ export class View {
 	}
 	shade(r) { // тінь лише там, куди дивиться камера
 		const c = this.sun.shadow.camera, step = r / 32, x = Math.round(this.look.x / step) * step, z = Math.round(this.look.z / step) * step;
-		this.sun.target.position.set(x, 0, z); this.sun.position.set(x - 18, 34, z + 14); this.sun.target.updateMatrixWorld();
+		this.sun.target.position.set(x, 0, z); this.sun.position.set(x + this.offset.x, this.offset.y, z + this.offset.z); this.sun.target.updateMatrixWorld();
 		if (Math.abs(c.right - r) > r * 0.06) { c.left = c.bottom = -r; c.right = c.top = r; c.updateProjectionMatrix(); }
 	}
 	ray(px, py) { const r = new THREE.Raycaster(); r.setFromCamera(new THREE.Vector2(px / this.canvas.clientWidth * 2 - 1, 1 - py / this.canvas.clientHeight * 2), this.cam); return r.ray; }
@@ -614,7 +611,7 @@ export class View {
 		else this.clouds.forEach((c, i) => { c.position.x += dt * 0.35; if (c.position.x > N + 8) { c.position.x = -8; c.position.z = (c.position.z + 17) % N; } });
 		this.boats.forEach((b, i) => { const a = b.userData.a + this.time * 0.012 * (i % 2 ? 1 : -1), r = N / 2 + 4 + i * 2; b.position.set(N / 2 + Math.cos(a) * r, Math.sin(this.time * 1.3 + i) * 0.04, N / 2 + Math.sin(a) * r); b.rotation.set(Math.sin(this.time + i) * 0.06, -a + (i % 2 ? 0 : Math.PI), Math.cos(this.time * 0.8 + i) * 0.06); });
 		this.stepRisers(dt); this.stepChain(dt); if (this.pop) { this.pop.t += dt; const t = Math.min(1, this.pop.t / 0.7); this.pop.m.scale.setScalar(1.12 * (1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1)) || 0.01); if (t === 1) this.pop = null; }
-		this.camera(dt); this.atmosphere(dt); if (this.big) this.stream(); this.gl.render(this.scene, this.cam);
+		this.camera(dt); this.atmosphere(dt); if (this.big) { this.stream(); if (this.time > (this.bankAt || 0)) { this.bankAt = this.time + 0.4; this.nearShores(); } } this.gl.render(this.scene, this.cam);
 	}
 }
-Object.assign(View.prototype, peopleMethods, ghostMethods, tileMethods, chainMethods);
+Object.assign(View.prototype, peopleMethods, ghostMethods, tileMethods, chainMethods, lightMethods, shoreMethods);
