@@ -26,10 +26,12 @@ const CMD = {
 	home(i) { const t = this.mover(i); if (t.home === undefined) return false; if (this.kindOf(t) === 'train') return this.homeTrain(t, !t.home); this.sendHome(t, !t.home); return true; },
 	full(i) { const t = this.mover(i); t.full = !t.full; return true; }, wagon(i) { return this.addWagon(this.train(i)); }, unhook(i) { const t = this.train(i); return !!t && this.dropWagon(t); },
 	sell(i) { const t = this.mover(i), k = this.kindOf(t); this.seat(this.whose(t)); if (k === 'car') this.sellCar(t); else if (k === 'ship') this.sellShip(t); else if (k === 'plane') this.sellPlane(t); else this.sellTrain(t); return true; },
+	/** Видаляє маршрут разом із транспортом: його продають за звичайною ціною. */
+	forget(i) { const r = this.route(i), by = this.by; if (!r) return false; for (const t of this.riders(r)) if (!this.team || by < 0 || this.team.touch === 'all' || this.whose(t) === by) CMD.sell.call(this, t.id); return this.dropRoute(r); },
 	swap(i, k) { const t = this.mover(i); return this.swap(t, k) && t; }, dup(i) { return this.duplicate(this.mover(i)); },
 	renew(i) { let n = 0; for (const [t, o] of this.renewal(this.route(i))) if (this.money >= o.price && this.swap(t, o.k)) n++; return n; },
 	train(model, wagons, stops) { return this.buyTrain(model, wagons, stops); }, car(type, stops) { return this.buyCar(type, stops); }, ship(model, stops) { return this.buyShip(model, stops); }, plane(model, stops) { return this.buyPlane(model, stops); },
-	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, restop(i, stops) { return this.restop(i, stops); }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
+	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, restop(i, stops) { return this.restop(i, stops); }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; },
 	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
 	learn(id) { return this.learn(id); }, // купити вузол дерева розвитку
 	age(n) { return this.setAge(n); }, // лише у творчому режимі

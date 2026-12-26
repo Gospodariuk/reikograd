@@ -710,6 +710,8 @@ export class Sim {
 	}
 	/** Відчіпляє останній вагон. */
 	dropWagon(t) { if (t.cars.length < 2) return false; t.cars.pop(); this.money += Math.round(PRICE.wagon * 0.6); this.listen('trains'); return true; }
+	/** Скільки повернеться за транспорт: 60% його ціни. */
+	worth(t) { const k = this.kindOf(t); return Math.round((k === 'train' ? this.trainPrice(t.model, t.cars.length) : k === 'car' ? CARS[t.type].price : k === 'ship' ? SHIPS[t.ship].price : PLANES[t.plane].price) * 0.6); }
 	sellTrain(t) {
 		this.money += Math.round(this.trainPrice(t.model, t.cars.length) * 0.6);
 		this.trains = this.trains.filter(q => q !== t); this.listen('trains');
