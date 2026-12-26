@@ -78,7 +78,7 @@ export const cityMethods = {
 	},
 	closeCall(q, good) {
 		const s = this.sites[q.site]; this.calls = this.calls.filter(o => o !== q); for (const u of this.units) if (u.call === q.id) u.call = 0;
-		if (good) { this.helped++; s.growth += 4; if (this.team) this.seat(this.civic(this.units.find(u => u.id === q.unit)?.civic)?.own); this.earn(60, 'prize'); } else { s.hurt = this.time + 60; if (q.kind === 'fire') { s.burnt ||= {}; s.burnt[q.cell] = Math.round(this.time + 120); this.listen('civic', { s, c: q.cell }); } }
+		if (good) { this.helped++; s.growth += 4; if (this.team) this.seat(this.civic(this.units.find(u => u.id === q.unit)?.civic)?.own); this.earn(60, 'prize'); this.log('help'); } else { s.hurt = this.time + 60; if (q.kind === 'fire') { s.burnt ||= {}; s.burnt[q.cell] = Math.round(this.time + 120); this.listen('civic', { s, c: q.cell }); } }
 		this.listen('called', { q, good });
 	},
 	/** Шлях від воріт служби до дороги біля будинку: {states, cost} або null. */

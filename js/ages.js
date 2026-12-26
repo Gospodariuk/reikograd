@@ -49,6 +49,13 @@ export const ERAS = [
 	},
 	...LATE,
 ];
+/** Як починається нова епоха: сама, кнопкою або за монети й вантажі. Перше звичайне. */
+export const NEXT = ['auto', 'hand', 'buy'];
+/** Ціна наступної епохи, коли їх купують: монети й скільки якого вантажу привезти, доки триває теперішня. */
+export const TOLL = [
+	[3000, { coal: 150, planks: 120, pax: 200 }], [8000, { fuel: 180, steel: 160, toys: 120 }], [14000, { cable: 180, alu: 180, tech: 150 }], [20000, { cement: 220, glass: 180, panels: 170 }], [28000, { gas: 280, plastic: 200, meds: 150 }],
+	[38000, { tyres: 200, motors: 200, autos: 160 }], [50000, { chips: 220, computers: 170, robots: 130 }], [65000, { uranium: 260, atomfuel: 190, scanners: 140 }], [85000, { battery: 220, ecar: 170, solar: 150 }],
+];
 MORE.forEach((l, i) => ERAS[i].goals.push(...l));
 
 /** Чи береться завод такого виду за вантаж c: як за сировину або як за те, що прискорює роботу. */
@@ -152,8 +159,25 @@ export const ageMethods = {
 	/** Двічі на секунду перевіряє цілі епохи; коли виконано досить, відкриває наступну. */
 	stepEra(dt) {
 		const e = this.era; if (this.free || Math.floor(this.time * 2) === Math.floor((this.time - dt) * 2)) return; const now = ERAS[e.n];
-		now.goals.forEach((g, i) => { if (e.done.includes(i)) return; const [a, b] = this.tally(g); if (a >= b) { e.done.push(i); this.award(g.prize); this.listen('goal', g); } });
-		if (e.done.length >= now.need && e.n + 1 < ERAS.length) { e.n++; e.done = []; this.award(1500 * e.n); this.current.dirty = true; const fresh = this.revealAll(); this.listen('era', { n: e.n, fresh }); }
+		now.goals.forEach((g, i) => { if (e.done.includes(i)) return; const [a, b] = this.tally(g); if (a >= b) { e.done.push(i); this.award(g.prize); for (const d of this.crew()) d.goals = (d.goals || 0) + 1; this.listen('goal', g); } });
+		if (this.opts.next === 'auto' && this.ripe()) this.nextEra(true);
+	},
+	/** Чи можна переходити далі: виконано досить цілей або, якщо епохи купують, привезено всі вантажі. Монети перевіряє advance. */
+	ripe() {
+		const e = this.era; if (!e || this.free || e.n + 1 >= ERAS.length) return false;
+		return this.opts.next === 'buy' ? Object.entries(TOLL[e.n][1]).every(([c, n]) => (e.fund?.[c] || 0) >= n) : e.done.length >= ERAS[e.n].need;
+	},
+	/** Відкладає привезений вантаж на купівлю епохи. */
+	fund(c, n) { const e = this.era, max = e && this.opts.next === 'buy' && !this.free && TOLL[e.n]?.[1][c]; if (max) { e.fund ||= {}; e.fund[c] = Math.min(max, (e.fund[c] || 0) + n); } },
+	/** Гравець сам починає нову епоху; якщо епохи купують, платить він же. */
+	advance() {
+		if (this.opts.next === 'auto' || !this.ripe()) return false; const buy = this.opts.next === 'buy';
+		if (buy && !this.pay(TOLL[this.era.n][0], 'build')) return false; const p = this.now, by = this.by; this.nextEra(!buy); if (this.team) { this.by = by; this.seat(p); } return true;
+	},
+	/** Починає наступну епоху. prize: чи дати нагороду (за куплену її немає). */
+	nextEra(prize) {
+		const e = this.era; e.n++; e.done = []; delete e.fund; for (const d of this.crew()) d.era = Math.max(d.era || 0, e.n); for (const d of this.team ? this.team.players.map(q => q?.stat.deeds) : [this.deeds]) if (d) d.ep = 0;
+		if (prize) this.award(1500 * e.n); this.current.dirty = true; const fresh = this.revealAll(); this.listen('era', { n: e.n, fresh, prize });
 	},
 	/** Що нового в епосі n: {ride, sites, ways}. */
 	novelty(n) { const pick = l => l.filter(k => (k.age || 0) === n); return { ride: [...pick(LOCOS), ...pick(CARS), ...pick(SHIPS), ...pick(PLANES)], sites: Object.keys(SITES).filter(k => (SITES[k].age || 0) === n), ways: [...pick(RAILS), ...pick(ROADS)] }; },

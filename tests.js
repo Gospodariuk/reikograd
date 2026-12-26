@@ -1,7 +1,9 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
 import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
-import { ERAS } from './js/ages.js';
+import { ERAS, TOLL } from './js/ages.js';
+import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
+import { hasScene } from './js/scenes.js';
 import { between, partners, search } from './js/chains.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
@@ -706,4 +708,31 @@ export async function langs() {
 		ok(`langs ${k}: words beside arrows`, ["дошки → ", " → Тартак", "руда + "].every(q => !/[а-яіїєґ]/i.test(tr(q))));
 	}
 	await setLang(was); return out;
+}
+
+/** Досягнення, особистий облік і три способи переходу епох. */
+export function feats() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); }, sum = (d, p) => Object.keys(d).filter(k => k.startsWith(p)).reduce((n, k) => n + d[k], 0);
+	{ const kinds = { loco: LOCOS, car: CARS, ship: SHIPS, plane: PLANES }, bad = FEATS.filter(f => { const [a, m] = f.pic.split(':'); return m === undefined ? !(hasScene(a) || SITES[a.replace('site-', '')]) : !kinds[a]?.[m]; }); ok('feats: exactly a hundred', FEATS.length === 100 && [0, 1, 2, 3].every(t => FEATS.filter(f => f.tier === t).length === 25)); ok(`feats: every picture exists ${bad.map(f => f.pic)}`, !bad.length); ok('feats: names and pictures differ', new Set(FEATS.map(f => f.name)).size === 100 && new Set(FEATS.map(f => f.pic)).size === 100); ok('feats: texts are whole', FEATS.every(f => f.text && !/undefined|NaN/.test(f.text))); ok('feats: cargo names are right', FEATS.every(f => !f.key.startsWith('c.') || CARGO[f.key.slice(2)])); }
+	const start = (opts = {}) => { const s = new Sim(7, { ...REAL, ...easy, ...opts }); s.money = 60000; const a = s.sites.find(q => q.kind === 'coalmine'), b = s.sites.find(q => q.kind === 'power'); return [s, connect(s, a, b).map(q => q.id)]; };
+	{ // один гравець
+		const [s, ids] = start(), t = s.act(0, 'train', [0, 4, ids]); run2(s, 240); const d = s.myDeeds(); ok('feats: own cargo is counted', d['c.coal'] > 0 && sum(d, 'c.') === s.total && d['by.train'] === s.total); ok('feats: coins and trips', d.sum === Math.round(t.earned) && d.trips > 0 && d.far > 0 && d.best > 0 && d['buy.train'] === 1 && d.rail > 5);
+		const again = Sim.load(s.save()); ok('feats: kept in the save', JSON.stringify(again.deeds) === JSON.stringify(s.deeds)); const old = JSON.parse(s.save()); delete old.deeds; const w = Sim.load(JSON.stringify(old)); ok('feats: an old island counts its cargo', w.deeds['c.coal'] === s.total && Sim.load(w.save()).save() === w.save());
+		const b = readBook(''), got = collect(b, 'a', s), t1 = JSON.stringify(totals(b)); ok('feats: the first ones are awarded', got.some(f => f.name === 'Перший рейс') && got.some(f => f.name === 'Машиніст')); ok('feats: counting twice adds nothing', !collect(b, 'a', again).length && JSON.stringify(totals(b)) === t1 && !collect(b, 'a', w).length && JSON.stringify(totals(b)) === t1);
+		const c = readBook(''); collect(c, 'b', s); const m = readBook(mergeBooks(JSON.stringify(b), JSON.stringify(c))), m2 = readBook(mergeBooks(JSON.stringify(m), JSON.stringify(b))); ok('feats: two devices join', totals(m)['c.coal'] === 2 * s.total && totals(m2)['c.coal'] === 2 * s.total && totals(m).isles === (s.total >= 100 ? 2 : 0)); ok('feats: a broken book is empty', !Object.keys(readBook('{"x').got).length && mergeBooks('', '') === '{"isles":{},"got":{}}');
+		const many = readBook(''); for (let i = 0; i < 90; i++) collect(many, 'i' + i, s); ok('feats: the book does not grow forever', Object.keys(many.isles).length === 60 && totals(many)['c.coal'] === 90 * s.total && !collect(many, 'i0', s).length && totals(many)['c.coal'] === 90 * s.total);
+		const free = new Sim(7, { ...easy, mode: 'y' }), e = readBook(''); free.deeds.sum = 1e9; ok('feats: creative does not count', !collect(e, 'f', free).length && !Object.keys(e.isles).length); const rich = readBook(''); for (const f of FEATS) if (f.key !== 'all') rich.isles[f.i] = { [f.key]: f.need }; for (let i = 0; i < 6; i++) rich.isles['l' + i] = { 'c.pax': 200, land: LANDS[i], eco: Object.keys(ECO)[i], team: 1 }; rich.isles.z = Object.fromEntries(Object.keys(CARGO).map(c => ['c.' + c, 3000])); award(rich); ok(`feats: all can be earned (${Object.keys(rich.got).length})`, Object.keys(rich.got).length === 100);
+	}
+	{ // спільна гра: чуже не зараховується
+		const [s, ids] = start(); s.startTeam('a', 'Анна'); s.joinTeam('b', 'Богдан'); let all = [s, Sim.load(s.save())]; all.forEach((q, i) => { q.me = i; q.unseat(); }); const act = (p, n, ...a) => all.map(q => q.act(p, n, a))[0]; act(1, 'train', 0, 4, ids); for (const q of all) run2(q, 240);
+		const [A, B] = s.team.players.map(q => q.stat.deeds || {}), x = readBook(''), y = readBook(''); collect(x, 'r', all[0]); collect(y, 'r', all[1]); ok('feats team: only the owner gets the cargo', B['c.coal'] === s.total && s.total > 0 && !A['c.coal'] && !A.sum && B.sum > 0); ok('feats team: books are personal', totals(y).team === s.total && totals(x).team === 0 && totals(y).fleet === 1 && !totals(x).fleet && Object.keys(y.got).length > 0 && !x.got[0] && !x.got[4]); ok('feats team: islands stay equal', all[0].save() === all[1].save());
+		act(1, 'paint', s.routes[0].id, '#ff5a4e'); ok('feats team: commands go to who gave them', B.names === 1 && !A.names); for (const q of all) q.era.done = [0, 1, 2, 3, 4, 5]; for (const q of all) run2(q, 1); ok('feats team: an era counts for who carried', s.era.n === 1 && B.era === 1 && !A.era && B.ep === 0 && all[0].save() === all[1].save());
+	}
+	{ // перехід епохи
+		const [a] = start(), [h] = start({ next: 'hand' }), [b, ids] = start({ next: 'buy' }); ok('next: islands are the same', a.sites.every((q, i) => q.x === h.sites[i].x && q.z === b.sites[i].z) && new Sim(7, { next: 'zz' }).opts.next === 'auto' && new Sim(7, { next: 'buy' }).plain);
+		for (const s of [a, h, b]) { s.era.done = [0, 1, 2, 3, 4, 5]; run2(s, 1); } ok('next: only automatic goes itself', a.era.n === 1 && h.era.n === 0 && b.era.n === 0 && a.deeds.era === 1); ok('next: no command when automatic', !a.act(0, 'era')); const m = h.money; ok('next: by hand', h.ripe() && h.act(0, 'era') === true && h.era.n === 1 && h.money > m && !h.ripe() && !h.act(0, 'era'));
+		ok('next: cannot buy without cargo', !b.ripe() && !b.act(0, 'era')); b.act(0, 'train', [0, 4, ids]); run2(b, 200); ok('next: deliveries are saved up', b.era.fund.coal > 0 && Sim.load(b.save()).era.fund.coal === b.era.fund.coal); for (const c in TOLL[0][1]) b.fund(c, 9999); b.money = 100; ok('next: cannot buy without coins', b.ripe() && !b.act(0, 'era') && b.era.n === 0); b.money = 5000; ok('next: bought', b.act(0, 'era') && b.era.n === 1 && b.money === 5000 - TOLL[0][0] && !b.era.fund && Sim.load(b.save()).save() === b.save());
+		const first = c => Math.min(...Object.values(SITES).filter(k => k.turn === c || c in k.make).map(k => k.age || 0)); ok('next: every price can be paid in time', TOLL.length === ERAS.length - 1 && TOLL.every(([c, l], n) => c > 0 && Object.keys(l).every(q => CARGO[q] && first(q) <= n && Object.values(SITES).some(k => k.take.includes(q) && (k.age || 0) <= n)))); let last = null; const s = new Sim(9, { ...easy, next: 'buy' }); for (const [c, l] of TOLL) { for (const q in l) s.fund(q, 9999); s.money = c; last = s.act(0, 'era'); } ok('next: all ten can be bought', last && s.era.n === 9 && !s.ripe() && !s.act(0, 'era'));
+	}
+	return out;
 }

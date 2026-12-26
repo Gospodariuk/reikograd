@@ -77,7 +77,7 @@ const joint = s => JOIN[s]?.[now] ?? (CJK.test(now) ? s.replace(/^\.\s+/, '。')
 /** Переклад напису поточною мовою. */
 export function tr(text) {
 	if (now === 'uk' || !UK.test(text)) return text; const had = cache.get(text); if (had !== undefined) return had;
-	const t = text.replace(/\s+/g, ' '), q = look(t); if (!q.ok) missing.add(t.trim()); if (cache.size > 6000) cache.clear(); cache.set(text, q.s); return q.s;
+	const t = text.replace(/\s+/g, ' '), q = look(t); if (!q.ok) missing.add(t.trim()); if (cache.size > 6000) cache.clear(); q.s = q.s.replace(/(\d) (?=\d{3}(?!\d))/g, '$1\u00a0'); cache.set(text, q.s); return q.s;
 }
 // --- Сторінка ------------------------------------------------------------------------------
 const ATTR = ['title', 'aria-label', 'placeholder'], source = new WeakMap(); // source: вузол → [український напис, показаний]

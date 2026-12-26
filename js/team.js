@@ -31,6 +31,7 @@ const CMD = {
 	train(model, wagons, stops) { return this.buyTrain(model, wagons, stops); }, car(type, stops) { return this.buyCar(type, stops); }, ship(model, stops) { return this.buyShip(model, stops); }, plane(model, stops) { return this.buyPlane(model, stops); },
 	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
 	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
+	era() { return this.advance(); },
 	boom(i) { return this.boom(this.sites[i]); }, // лише у творчому режимі
 	// лише у спільній грі
 	speed(v) { if (SPEEDS.includes(v)) this.team.speed = v; return true; },
@@ -49,9 +50,9 @@ export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number
 export const teamMethods = {
 	/** Виконує команду гравця p. Без спільної гри просто робить те саме. */
 	act(p, name, args = []) {
-		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Це відкриється в наступних епохах'); return null; } if (!t) return CMD[name].apply(this, args);
+		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Це відкриється в наступних епохах'); return null; } if (!t) { const out = CMD[name].apply(this, args); this.logAct(name, args, out); return out; }
 		let out = null; this.by = p; this.seat(p); this.turnMemo = new Map(); // інтерфейс міг заздалегідь щось порахувати лише в одного з гравців
-		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else out = CMD[name].apply(this, args); } catch (e) { console.warn('command', name, args, e); }
+		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else { out = CMD[name].apply(this, args); this.logAct(name, args, out); } } catch (e) { console.warn('command', name, args, e); }
 		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
 	},
 	/** Усе, що має власника. */

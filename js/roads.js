@@ -83,7 +83,7 @@ export const roadMethods = {
 	buildRoad(a, b, kind = 0) {
 		const p = this.planRoad(a, b, kind);
 		if (!p || !this.pay(p.cost, 'build')) return false;
-		this.pave(p.cells, kind);
+		this.log('road', p.cells.reduce((n, c) => n + !this.road[c], 0)); this.pave(p.cells, kind);
 		for (let i = 1; i < p.cells.length; i++) this.linkRoad(p.cells[i - 1], p.cells[i]);
 		this.touchRoad(p.cells); return true;
 	},

@@ -9,6 +9,14 @@ const slots = new Map(), dirty = new Set();
 let cloud = null, busy = false, google = false, pushed = 0;
 export const store = { where: 'browser', user: null, canLogin: false, trouble: '' };
 export const MAX_SAVES = 10;
+/** Книга досягнень лежить поруч з островами окремим записом. Дві її копії не заступають одна одну, а зливаються (feats.js). */
+const BOOK = 'my-feats'; let blend = (a, b) => b;
+export const book = { read: () => slots.get(BOOK)?.text || '', write(text) { if (text !== book.read()) save(BOOK, 'Досягнення', text, null); }, merge: f => { blend = f; } };
+/** Кладе запис e з іншого місця, якщо він новіший. Повертає, чи відрізняється тепер наш від нього. */
+function take(id, e) {
+	const mine = slots.get(id); if (id === BOOK && mine && typeof e.text === 'string' && typeof mine.text === 'string') { const text = blend(mine.text, e.text); slots.set(id, { ...e, text, at: text === e.text ? e.at : Date.now() }); return text !== e.text; }
+	if (!mine || e.at > mine.at) { slots.set(id, { ...e }); return false; } return e.at < mine.at;
+}
 
 const good = e => e && typeof e === 'object' && (e.gone || typeof e.text === 'string') && Number.isFinite(e.at);
 function local(id) {
@@ -37,8 +45,7 @@ export async function openStore() {
 	if (!snap || snap.metadata?.fromCache) return; // без певної відповіді не пишемо, щоб не затерти старі острови
 	for (const d of snap.docs) {
 		const id = d.id === FIRST ? FIRST : d.id.startsWith(FIRST + '-') ? d.id.slice(FIRST.length + 1) : null, e = id && d.data(); if (!id || !good(e)) continue;
-		const mine = slots.get(id);
-		if (!mine || e.at > mine.at) { slots.set(id, { ...e }); local(id); } else if (mine.gone && !e.gone) dirty.add(id);
+		if (take(id, e) && (slots.get(id).gone ? !e.gone : id === BOOK)) dirty.add(id); local(id);
 	}
 	cloud = id => db.doc(`${base}/${id === FIRST ? FIRST : FIRST + '-' + id}`); store.where = 'account'; push();
 }
@@ -46,17 +53,17 @@ export async function openStore() {
 export async function attach(p) {
 	const guest = [...slots], mark = 'reikograd-acc:' + p.uid + ':'; google = true; KEY = mark; slots.clear(); dirty.clear(); store.user = { name: p.name }; store.trouble = '';
 	try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (!k.startsWith(mark)) continue; try { const e = JSON.parse(localStorage.getItem(k)); if (good(e)) slots.set(k.slice(mark.length), e); } catch { /* пошкоджений запис пропускаємо */ } } } catch { /* без сховища граємо далі */ }
-	for (const [id, e] of guest) { const have = slots.get(id); if (!e.gone && (!have || have.at < e.at)) slots.set(id, e); const kept = local(id); if (kept || e.gone) try { localStorage.removeItem(GUEST + id); } catch { /* лишиться копія гостя */ } }
+	for (const [id, e] of guest) { if (!e.gone) take(id, e); const kept = local(id); if (kept || e.gone) try { localStorage.removeItem(GUEST + id); } catch { /* лишиться копія гостя */ } }
 	const all = await limit(p.all(), 10000); if (!all) { store.trouble = 'Акаунт зараз недоступний. Острови поки зберігаються в цьому браузері.'; return; } // не прочитавши хмару, нічого в неї не пишемо
 	const seen = new Map(all.filter(([, e]) => good(e)));
-	for (const [id, e] of seen) { const mine = slots.get(id); if (!mine || e.at > mine.at) { slots.set(id, { ...e }); local(id); } }
+	for (const [id, e] of seen) { take(id, e); local(id); }
 	for (const [id, e] of slots) if (!seen.has(id) ? !e.gone : e.at > seen.get(id).at) dirty.add(id);
 	cloud = id => ({ set: e => p.set(id, e) }); store.where = 'account'; await push(true);
 }
 export async function login() { store.trouble = ''; try { await attach(await signIn()); } catch (e) { store.trouble = why(e); console.warn('login', e?.code || e); } }
 export async function logout() { await push(true); try { await signOut(); location.reload(); } catch (e) { store.trouble = 'Вийти не вдалося. Перевірте інтернет і спробуйте ще раз.'; console.warn('logout', e?.code || e); } }
 /** Острови, найновіший перший. */
-export const list = () => [...slots].filter(([, e]) => !e.gone).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.at - a.at);
+export const list = () => [...slots].filter(([id, e]) => !e.gone && id !== BOOK).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.at - a.at);
 export function save(id, name, text, info) { slots.set(id, { name, text, info, at: Date.now() }); dirty.add(id); return local(id) || !!cloud; }
 export function rename(id, name) { const e = slots.get(id); if (e && !e.gone) save(id, name, e.text, e.info || null); }
 export function drop(id) {

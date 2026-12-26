@@ -552,8 +552,8 @@ export class View {
 	turn(a, b = 0) { this.yawGoal += a; this.pitchGoal = clamp(this.pitchGoal + b, 0.3, 1.45); }
 	focus(x, z, d) { this.goal.set(x, 0, z); if (d) this.distGoal = d; this.follow = null; this.cab = false; }
 	size() {
-		const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w === this.w && h === this.h) return;
-		this.w = w; this.h = h; this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
+		const w = this.canvas.clientWidth, h = this.canvas.clientHeight; if (w === this.w && h === this.h && this.side === this.sided) return;
+		this.w = w; this.h = h; this.sided = this.side; if (this.side) this.cam.setViewOffset(w, h, -this.side / 2, 0, w, h); else this.cam.clearViewOffset(); // side: скільки пікселів ліворуч закриває меню this.gl.setSize(w, h, false); this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
 	}
 	camera(dt) {
 		const t = this.follow !== null && this.sim.mover(this.follow), e = t && this.trainMeshes.get(t.id), a = 1 - Math.exp(-9 * dt);
