@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Lanza un avión espacial",
 "Перевезіть 40 різних вантажів": "Transporta 40 mercancías diferentes",
 "Заробіть 1 000 000 монет за один рік": "Gana 1 000 000 monedas en un año",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Logros: cien en total, desde el primer viaje hasta la piedra de la Luna. El botón «Mi perfil» de la pantalla principal muestra el progreso de cada uno",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "En una partida compartida, para tus logros solo cuenta lo que has hecho tú",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Una nueva era puede empezar de varias formas: sola tras seis objetivos, con tu botón o a cambio de monedas y mercancías. Se elige al crear la isla",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Crear una isla ahora tiene imágenes: el relieve, el tamaño, las ciudades, la economía y las reglas se ven al momento",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Cinco conjuntos preparados y el botón «Sorpréndeme»",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Después: {}. El paso se compra con monedas y mercancías: el precio está en la página «Todos los objetivos»",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Cumple {} de {} objetivos y podrás empezar la siguiente era con un botón",
 "Цілей досить. Починайте нову епоху, коли захочете": "Ya hay objetivos suficientes. Empieza la nueva era cuando quieras",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Isla y reglas al azar",
 "Як починається нова епоха": "Cómo empieza una nueva era",
 "Правила залізниці можна змінити й під час гри": "Las reglas del ferrocarril también se pueden cambiar durante la partida",
-"Далі": "Siguiente"
+"Далі": "Siguiente",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "La imagen vuelve a ser nítida: en la versión 5.1 la isla se veía borrosa en el menú y en el juego"
 }

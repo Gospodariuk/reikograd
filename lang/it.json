@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Lancia uno spazioplano",
 "Перевезіть 40 різних вантажів": "Trasporta 40 merci diverse",
 "Заробіть 1 000 000 монет за один рік": "Guadagna 1 000 000 monete in un anno",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Trofei: cento in tutto, dal primo viaggio alla pietra della Luna. Il pulsante «Il mio profilo» nella schermata principale mostra i progressi di ognuno",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "Nella partita condivisa per i tuoi trofei conta solo quello che hai fatto tu",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Una nuova era può iniziare in modi diversi: da sola dopo sei obiettivi, con il tuo pulsante o in cambio di monete e merci. Si sceglie quando si crea l'isola",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "La creazione dell'isola ora ha le immagini: rilievo, dimensione, città, economia e regole si vedono subito",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Cinque set pronti e il pulsante «Sorprendimi»",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Poi: {}. Il passaggio si compra con monete e merci: il prezzo è nella pagina «Tutti gli obiettivi»",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Completa {} obiettivi su {} e potrai iniziare l'era successiva con un pulsante",
 "Цілей досить. Починайте нову епоху, коли захочете": "Obiettivi sufficienti. Inizia la nuova era quando vuoi",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Isola e regole casuali",
 "Як починається нова епоха": "Come inizia una nuova era",
 "Правила залізниці можна змінити й під час гри": "Le regole della ferrovia si possono cambiare anche durante la partita",
-"Далі": "Avanti"
+"Далі": "Avanti",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "L’immagine è di nuovo nitida: nella versione 5.1 l’isola era sfocata sia nel menu sia nel gioco"
 }

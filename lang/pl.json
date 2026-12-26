@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Wystartuj samolotem kosmicznym",
 "Перевезіть 40 різних вантажів": "Przewieź 40 różnych towarów",
 "Заробіть 1 000 000 монет за один рік": "Zarób 1 000 000 monet w jeden rok",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Osiągnięcia: sto sztuk, od pierwszego kursu po kamień z Księżyca. Przycisk „Mój profil” na ekranie głównym pokazuje postęp każdego",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "We wspólnej grze do twoich osiągnięć liczy się tylko to, co zrobisz sam",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Nowa epoka może zacząć się różnie: sama po sześciu celach, twoim przyciskiem albo za monety i ładunki. Wybiera się to przy tworzeniu wyspy",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Tworzenie wyspy ma teraz obrazki: teren, rozmiar, miasta, gospodarkę i zasady widać od razu",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Pięć gotowych zestawów i przycisk „Zaskocz mnie”",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Dalej: {}. Przejście kupuje się za monety i ładunki: cena jest na stronie „Wszystkie cele”",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Wykonaj {} z {} celów, a zaczniesz następną epokę przyciskiem",
 "Цілей досить. Починайте нову епоху, коли захочете": "Celów wystarczy. Zacznij nową epokę, kiedy zechcesz",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Losowa wyspa i zasady",
 "Як починається нова епоха": "Jak zaczyna się nowa epoka",
 "Правила залізниці можна змінити й під час гри": "Zasady kolei można zmienić także w trakcie gry",
-"Далі": "Dalej"
+"Далі": "Dalej",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "Obraz znów jest ostry: w wersji 5.1 wyspa była rozmyta w menu i w grze"
 }

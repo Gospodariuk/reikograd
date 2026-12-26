@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Bir uzay uçağı fırlat",
 "Перевезіть 40 різних вантажів": "40 farklı yük taşı",
 "Заробіть 1 000 000 монет за один рік": "Bir yılda 1 000 000 para kazan",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Başarılar: ilk seferden Ay taşına kadar tam yüz tane. Ana ekrandaki “Profilim” düğmesi her birinin ilerlemesini gösterir",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "Ortak oyunda başarılarına yalnızca kendi yaptıkların sayılır",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Yeni çağ farklı şekillerde başlayabilir: altı hedeften sonra kendiliğinden, senin düğmenle ya da para ve yük karşılığında. Bu, ada oluşturulurken seçilir",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Ada oluşturma artık resimli: arazi, boyut, şehirler, ekonomi ve kurallar hemen görünür",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Beş hazır set ve “Beni şaşırt” düğmesi",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Sırada: {}. Geçiş para ve yükle satın alınır: fiyatı “Tüm hedefler” sayfasında",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "{} hedefi tamamla (toplam {}), sonraki çağı düğmeyle başlatabilirsin",
 "Цілей досить. Починайте нову епоху, коли захочете": "Hedefler yeterli. Yeni çağı istediğin zaman başlat",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Rastgele ada ve kurallar",
 "Як починається нова епоха": "Yeni çağ nasıl başlar",
 "Правила залізниці можна змінити й під час гри": "Demiryolu kuralları oyun sırasında da değiştirilebilir",
-"Далі": "İleri"
+"Далі": "İleri",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "Görüntü yeniden net: 5.1 sürümünde ada hem menüde hem oyunda bulanıktı"
 }

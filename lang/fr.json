@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Faites décoller un avion spatial",
 "Перевезіть 40 різних вантажів": "Transportez 40 marchandises différentes",
 "Заробіть 1 000 000 монет за один рік": "Gagnez 1 000 000 pièces en un an",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Succès : cent au total, du premier trajet à la pierre de Lune. Le bouton « Mon profil » de l'écran principal montre la progression de chacun",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "En partie partagée, seul ce que vous avez fait vous-même compte pour vos succès",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Une nouvelle ère peut commencer de plusieurs façons : d'elle-même après six objectifs, avec votre bouton, ou contre des pièces et des marchandises. Cela se choisit à la création de l'île",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "La création d'une île est désormais illustrée : relief, taille, villes, économie et règles se voient tout de suite",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Cinq ensembles tout prêts et le bouton « Surprenez-moi »",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Ensuite : {}. Le passage s'achète avec des pièces et des marchandises : le prix est sur la page « Tous les objectifs »",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Atteignez {} objectifs sur {} et vous pourrez lancer l'ère suivante d'un bouton",
 "Цілей досить. Починайте нову епоху, коли захочете": "Assez d'objectifs. Lancez la nouvelle ère quand vous voulez",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Une île et des règles au hasard",
 "Як починається нова епоха": "Comment commence une nouvelle ère",
 "Правила залізниці можна змінити й під час гри": "Les règles ferroviaires peuvent aussi être changées pendant la partie",
-"Далі": "Suivant"
+"Далі": "Suivant",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "L’image est de nouveau nette : dans la version 5.1, l’île était floue dans le menu comme en jeu"
 }

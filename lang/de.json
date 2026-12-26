@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Starte einen Raumgleiter",
 "Перевезіть 40 різних вантажів": "Befördere 40 verschiedene Güter",
 "Заробіть 1 000 000 монет за один рік": "Verdiene 1 000 000 Münzen in einem Jahr",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Erfolge: hundert Stück, von der ersten Fahrt bis zum Stein vom Mond. Die Schaltfläche „Mein Profil“ auf dem Startbildschirm zeigt den Fortschritt",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "Im gemeinsamen Spiel zählt für deine Erfolge nur, was du selbst getan hast",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Eine neue Epoche kann verschieden beginnen: von selbst nach sechs Zielen, per Knopf oder für Münzen und Fracht. Das wählst du beim Erstellen der Insel",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Das Erstellen einer Insel hat jetzt Bilder: Gelände, Größe, Städte, Wirtschaft und Regeln sieht man sofort",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Fünf fertige Sets und die Schaltfläche „Überrasch mich“",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Als Nächstes: {}. Den Übergang kaufst du mit Münzen und Fracht: Der Preis steht auf der Seite „Alle Ziele“",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Erfülle {} von {} Zielen, dann kannst du die nächste Epoche per Knopf starten",
 "Цілей досить. Починайте нову епоху, коли захочете": "Genug Ziele. Starte die neue Epoche, wann du willst",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Zufällige Insel und Regeln",
 "Як починається нова епоха": "Wie eine neue Epoche beginnt",
 "Правила залізниці можна змінити й під час гри": "Die Eisenbahnregeln kann man auch im Spiel ändern",
-"Далі": "Weiter"
+"Далі": "Weiter",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "Das Bild ist wieder scharf: In Version 5.1 war die Insel im Menü und im Spiel unscharf"
 }

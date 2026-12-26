@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Launch a spaceplane",
 "Перевезіть 40 різних вантажів": "Carry 40 different cargoes",
 "Заробіть 1 000 000 монет за один рік": "Earn 1,000,000 coins in one year",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Achievements: a hundred of them, from the first trip to the stone from the Moon. The “My profile” button on the main screen shows progress for each",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "In a shared game only what you did yourself counts towards your achievements",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "A new era can begin in different ways: by itself after six goals, with your button, or for coins and cargo. You choose this when creating an island",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Creating an island now comes with pictures: terrain, size, towns, economy and rules are visible at once",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Five ready-made sets and a “Surprise me” button",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "Next: {}. You buy the transition with coins and cargo: the price is on the “All goals” page",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Complete {} of {} goals and you can start the next era with a button",
 "Цілей досить. Починайте нову епоху, коли захочете": "Enough goals. Start the new era whenever you like",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "A random island and rules",
 "Як починається нова епоха": "How a new era begins",
 "Правила залізниці можна змінити й під час гри": "Railway rules can also be changed during the game",
-"Далі": "Next"
+"Далі": "Next",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "The picture is sharp again: in version 5.1 the island was blurry both in the menu and in the game"
 }

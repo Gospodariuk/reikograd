@@ -1371,11 +1371,6 @@
 "Запустіть космоплан": "Lance um avião espacial",
 "Перевезіть 40 різних вантажів": "Transporte 40 cargas diferentes",
 "Заробіть 1 000 000 монет за один рік": "Ganhe 1 000 000 moedas em um ano",
-"Досягнення: сто штук, від першого рейсу до каменю з Місяця. Кнопка «Мій профіль» на головному екрані показує прогрес кожного": "Conquistas: cem ao todo, da primeira viagem à pedra da Lua. O botão “Meu perfil” na tela principal mostra o progresso de cada uma",
-"У спільній грі до ваших досягнень іде лише те, що зробили ви самі": "No jogo compartilhado, só conta para suas conquistas o que você mesmo fez",
-"Нову епоху можна починати по-різному: сама після шести цілей, вашою кнопкою або за монети й вантажі. Це вибирають, коли створюють острів": "Uma nova era pode começar de várias formas: sozinha após seis metas, com o seu botão ou em troca de moedas e cargas. Isso se escolhe ao criar a ilha",
-"Створення острова тепер із картинками: рельєф, розмір, міста, економіка й правила видно одразу": "Criar uma ilha agora tem imagens: relevo, tamanho, cidades, economia e regras aparecem na hora",
-"П'ять готових наборів і кнопка «Здивуй мене»": "Cinco conjuntos prontos e o botão “Me surpreenda”",
 "Далі {}. Перехід купують за монети й вантажі: ціна на сторінці «Усі цілі»": "A seguir: {}. A passagem é comprada com moedas e cargas: o preço está na página “Todas as metas”",
 "Виконайте {} із {} цілей, і зможете почати наступну епоху кнопкою": "Cumpra {} de {} metas e poderá começar a próxima era com um botão",
 "Цілей досить. Починайте нову епоху, коли захочете": "Já há metas suficientes. Comece a nova era quando quiser",
@@ -1574,5 +1569,6 @@
 "Випадковий острів і правила": "Ilha e regras aleatórias",
 "Як починається нова епоха": "Como começa uma nova era",
 "Правила залізниці можна змінити й під час гри": "As regras da ferrovia também podem ser mudadas durante o jogo",
-"Далі": "Avançar"
+"Далі": "Avançar",
+"Картинка знову чітка: у версії 5.1 острів малювався розмитим і в меню, і в грі": "A imagem está nítida outra vez: na versão 5.1 a ilha aparecia desfocada no menu e no jogo"
 }
