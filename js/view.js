@@ -207,9 +207,9 @@ export class View {
 	buildings() {
 		if (!this.big) for (const s of this.sim.sites) if (!s.dead && !s.veil) this.building(s);
 	}
-	/** Моделі міста t: свої для кожної епохи, у творчому режимі кожне місто має власний стиль, на островах без епох звичайні. */
+	/** Моделі міста t: свої для кожної епохи, у творчому режимі з усіма епохами разом кожне місто має власний стиль, на островах без епох звичайні. */
 	homeKit(t) {
-		const e = this.sim.era, n = !e ? -1 : this.sim.free ? (t?.id || 0) % 10 : e.n, all = this.kits ||= {}; if (all[n]) return all[n];
+		const e = this.sim.era, n = !e ? -1 : this.sim.free && !e.pick ? (t?.id || 0) % 10 : e.n, all = this.kits ||= {}; if (all[n]) return all[n];
 		if (n >= 0) return all[n] = { id: n, ...homesOf(n) }; const [flat, tower] = blocks(); return all[n] = { id: n, low: houses(), flat, tower, hall: townHall() };
 	}
 	/** Нова епоха: міста перебудовуються в новому стилі. */

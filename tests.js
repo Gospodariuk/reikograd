@@ -702,7 +702,16 @@ export function towns() {
 	const s = current = new Sim(8, { ...base, size: '100', mode: 'y' }); ok('creative: all ages open and free', s.free && s.unlocked(4) && s.unlocked(2) && s.money > 1e8); const list = s.sites.filter(q => q.kind === 'town'), money = s.money;
 	for (const t of list) for (let i = 0; i < 6; i++) s.act(0, 'boom', [t.id]); ok('creative: towns grow at once', list.filter(t => t.level >= 4).length >= list.length / 2); ok('creative: grown streets join', list.every(whole)); const had = s.money; ok('creative: nothing is paid', had >= money && !!s.act(0, 'airport', [bestAir(s), 0]) && s.money === had);
 	for (let i = 0; i < 400; i++) s.step(0.05); const twin = Sim.load(s.save()); ok('creative: save opens the same', twin.free && twin.save() === s.save()); for (let i = 0; i < 400; i++) { s.step(0.05); twin.step(0.05); } ok('creative: goes on the same', twin.save() === s.save());
-	const plain = new Sim(8, { ...base, size: '100' }); ok('standard: no gifts', !plain.free && plain.money === 4000 && !plain.act(0, 'boom', [list[0].id])); return out;
+	{ // творчий режим: перемикання епох
+		for (const size of ['s', '100']) {
+			const q = current = new Sim(8, { ...base, size, mode: 'y' }), seen = () => q.sites.filter(t => !t.dead && !t.veil), same = () => { const w = Sim.load(q.save()); current = q; return w.save() === q.save() && w.siteAt.every((v, i) => v === q.siteAt[i]); }, all = seen().length;
+			ok(`ages ${size}: the first one`, q.act(0, 'age', [0]) && seen().length < all && seen().every(t => !q.shut(t)) && !q.unlocked(4) && q.act(0, 'airport', [0, 0]) === null); ok(`ages ${size}: hidden plants take no room`, seen().every(t => t.cells.every(c => q.siteAt[c] === t.id)) && q.sites.every(t => !t.veil || !t.cells.length)); ok(`ages ${size}: save opens the same`, same());
+			const ghost = q.sites.find(t => t.veil && t.size > 1); q.H[id(ghost.x, ghost.z)] = 0.5; q.claim(q.sites.find(t => t.kind === 'town'), id(ghost.x, ghost.z)); const town = q.sites.find(t => t.kind === 'town'); town.homes.push(id(ghost.x, ghost.z)); town.houses++; town.live = true;
+			ok(`ages ${size}: the fifth one`, q.act(0, 'age', [4]) && seen().every(t => !q.shut(t)) && same()); ok(`ages ${size}: all again`, q.act(0, 'age', [-1]) && seen().length === all && !!ghost.moved && same()); ok(`ages ${size}: back and forth`, q.act(0, 'age', [2]) && same() && q.act(0, 'age', [-1]) && seen().length === all && same());
+			for (let i = 0; i < 300; i++) q.step(0.05); ok(`ages ${size}: goes on`, same()); ok(`ages ${size}: wrong numbers`, !q.act(0, 'age', [-1]) && !q.act(0, 'age', [1.5]));
+		}
+	}
+	const plain = new Sim(8, { ...base, size: '100' }); ok('standard: ages come with goals', !plain.act(0, 'age', [3])); ok('standard: no gifts', !plain.free && plain.money === 4000 && !plain.act(0, 'boom', [list[0].id])); return out;
 }
 const bestAir = s => { for (let z = 4; z < N - 8; z++) for (let x = 4; x < N - 8; x++) if (!s.planAirport(id(x, z), 0).why) return id(x, z); return -1; };
 /** Словники: усі мови мають ті самі написи й місця для чисел, переклад не лишає української. */

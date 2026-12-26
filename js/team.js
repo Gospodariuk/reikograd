@@ -32,6 +32,7 @@ const CMD = {
 	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
 	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
 	era() { return this.advance(); },
+	age(n) { return this.setAge(n); }, // лише у творчому режимі
 	boom(i) { return this.boom(this.sites[i]); }, // лише у творчому режимі
 	// лише у спільній грі
 	speed(v) { if (SPEEDS.includes(v)) this.team.speed = v; return true; },
@@ -42,7 +43,7 @@ const CMD = {
 		this.money -= sum; this.hand.sent += sum; this.seat(to); this.money += sum; this.hand.got += sum; this.seat(from); this.listen('gift', { from, to, sum }); return true;
 	},
 };
-const LEAD = ['rule', 'fuel', 'team', 'drop'], RIDES = ['recall', 'home', 'full', 'wagon', 'unhook', 'sell', 'swap'], ONLY = ['speed', 'team', 'drop', 'nick', 'gift'];
+const LEAD = ['rule', 'age', 'fuel', 'team', 'drop'], RIDES = ['recall', 'home', 'full', 'wagon', 'unhook', 'sell', 'swap'], ONLY = ['speed', 'team', 'drop', 'nick', 'gift'];
 export const isCommand = name => Object.hasOwn(CMD, name);
 /** Дані команди від іншого гравця: лише прості короткі значення. */
 export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number.isFinite(v) || (typeof v === 'string' && v.length < 81) || (Array.isArray(v) && v.length < 400 && v.every(Number.isFinite)));

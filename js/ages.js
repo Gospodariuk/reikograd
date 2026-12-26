@@ -126,19 +126,35 @@ export const ageMethods = {
 	spawnAll() { for (let n = 0; n < ERAS.length; n++) this.spawnAge(n); },
 	/** Для збереження: заводи, що з'явилися вже під час гри. */
 	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => [s.kind, s.x, s.z]) } : {}; },
-	loadGrown(d) { const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))); for (const [kind, x, z] of d.grown || []) this.raise(kind, x, z, gone.has(this.sites.length)); },
+	loadGrown(d) {
+		const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = this.free && this.era?.pick && new Set(d.shown);
+		for (const [kind, x, z] of d.grown || []) { const i = this.sites.length, veil = shown && this.shut({ kind }) && !shown.has(i) && !gone.has(i), s = this.raise(kind, x, z, veil || gone.has(i)); if (veil) s.veil = true; }
+	},
+	/** Творчий режим: переходить в епоху n, наче острів дожив до неї. n поза списком: знову всі епохи разом. Заводи пізніших епох ховаються, крім тих, біля яких уже є станція чи дроти. */
+	setAge(n) {
+		const e = this.era; if (!this.free || !e || !Number.isInteger(n)) return false; const pick = n >= 0 && n < ERAS.length; if (pick ? e.pick && e.n === n : !e.pick) return false;
+		e.n = pick ? n : ERAS.length - 1; if (pick) e.pick = 1; else delete e.pick; const used = this.usedSites();
+		for (const s of this.sites) if (!s.dead) { if (s.veil) { if (!this.shut(s)) this.reveal(s); } else if (this.shut(s) && !used.has(s.id)) this.hide(s); }
+		this.current.dirty = true; this.listen('age', { n, pick }); return true;
+	},
 	/** Почалася нова епоха: її заводи з'являються на острові. */
 	revealAll() { const out = this.spawnAge(this.era.n); for (const s of this.sites) if (s.veil && !this.shut(s) && this.reveal(s)) out.push(s); if (out.length) this.listen('rise', out); return out; },
 	/** Для збереження: які майбутні заводи все ж показано (острови до версії 4.2) і які стали не на своє місце. */
-	saveVeil() { if (!this.era || this.free) return {}; return { shown: this.sites.filter(s => !s.dead && !s.veil && this.shut(s)).map(s => s.id), moved: this.sites.filter(s => s.moved && !s.dead).flatMap(s => [s.id, s.x, s.z]) }; },
+	saveVeil() {
+		if (!this.era) return {}; if (this.free) { const moved = this.sites.filter(s => s.moved && !s.dead && s.id < this.born).flatMap(s => [s.id, s.x, s.z]); return { shown: this.era.pick ? this.sites.filter(s => !s.dead && !s.veil && this.shut(s)).map(s => s.id) : undefined, moved: moved.length ? moved : undefined }; }
+		return { shown: this.sites.filter(s => !s.dead && !s.veil && this.shut(s)).map(s => s.id), moved: this.sites.filter(s => s.moved && !s.dead).flatMap(s => [s.id, s.x, s.z]) };
+	},
 	loadVeil(d) {
-		if (!this.era || this.free) return; const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = d.shown && new Set(d.shown), moved = d.moved || [];
+		if (!this.era || (this.free && !this.era.pick && !d.moved)) return; if (this.free) { const m = new Set((d.moved || []).filter((v, i) => i % 3 === 0)); for (const s of this.sites) if (m.has(s.id) || (this.era.pick && this.shut(s))) this.hide(s); }
+		const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = d.shown && new Set(d.shown), moved = d.moved || [];
 		for (let i = 0; i < moved.length; i += 3) { const s = this.sites[moved[i]]; s.x = moved[i + 1]; s.z = moved[i + 2]; s.moved = true; }
 		for (const s of this.sites) if (s.veil && (!shown || !this.shut(s) || shown.has(s.id))) { delete s.veil; if (gone.has(s.id)) continue; for (let b = 0; b < s.size; b++) for (let a = 0; a < s.size; a++) this.claim(s, id(s.x + a, s.z + b)); }
 	},
+	/** Номери об'єктів, біля яких уже є станція чи дроти. */
+	usedSites() { const used = new Set(); for (const st of [...this.stations, ...this.halts]) for (const s of this.serves(st)) used.add(s.id); for (const c of this.poles.keys()) for (const i of this.wired5(c)) used.add(i); return used; },
 	/** Старий острів: ховаємо майбутні заводи, крім тих, біля яких уже є станція чи дроти. */
 	hideOld(d) {
-		if (!this.era || this.free || d.shown) return; const used = new Set(); for (const st of [...this.stations, ...this.halts]) for (const s of this.serves(st)) used.add(s.id); for (const c of this.poles.keys()) for (const i of this.wired5(c)) used.add(i);
+		if (!this.era || this.free || d.shown) return; const used = this.usedSites();
 		for (const s of this.sites) if (!s.dead && this.shut(s) && !used.has(s.id)) this.hide(s);
 	},
 	/** Чи ще не працює об'єкт, бо його епоха попереду. */
