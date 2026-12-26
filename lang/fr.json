@@ -466,7 +466,6 @@
 "Острів ваш. Розвивайте його далі": "L'île est à vous. Continuez à la développer",
 "Клавіша {}": "Touche {}",
 "Розмір пензля {} на {}": "Taille du pinceau {} sur {}",
-"Тип": "Type",
 "Довжина": "Longueur",
 "{} км/год": "{} km/h",
 "Гудок": "Klaxon",
@@ -1683,6 +1682,6 @@
 "Дитячий майданчик": "Aire de jeux",
 "Ставок із качками": "Mare aux canards",
 "Повітряна куля": "Montgolfière",
-"Декорації в меню «Місто»: п'ятнадцять прикрас, від дерев, фонтана й прапорів до паровоза на постаменті та ставка з качками": "Décorations dans le menu « Ville » : quinze ornements, des arbres, d'une fontaine et de drapeaux à une locomotive sur socle et une mare aux canards",
-"Споруди культури тепер із картинками: видно, як виглядає кожна, скільки коштує і який рівень міста потрібен": "Les bâtiments culturels ont maintenant des images : on voit leur aspect, leur prix et le niveau de ville requis"
+"Нижнє меню з картинками: на кожній кнопці справжня модель з гри, від колії й депо до порту та бульдозера": "Le menu du bas a maintenant des images : chaque bouton montre un vrai modèle du jeu, de la voie et du dépôt au port et au bulldozer",
+"Види колій, доріг, світлофорів, вантажних станцій і житла теж видно на картинках, а житло показане в стилі поточної епохи": "Les types de voies, routes, signaux, gares de fret et logements sont aussi en images, les logements dans le style de l'époque actuelle"
 }

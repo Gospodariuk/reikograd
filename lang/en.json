@@ -466,7 +466,6 @@
 "Острів ваш. Розвивайте його далі": "The island is yours. Keep developing it",
 "Клавіша {}": "Key {}",
 "Розмір пензля {} на {}": "Brush size {} by {}",
-"Тип": "Type",
 "Довжина": "Length",
 "{} км/год": "{} km/h",
 "Гудок": "Horn",
@@ -1683,6 +1682,6 @@
 "Дитячий майданчик": "Playground",
 "Ставок із качками": "Duck pond",
 "Повітряна куля": "Hot air balloon",
-"Декорації в меню «Місто»: п'ятнадцять прикрас, від дерев, фонтана й прапорів до паровоза на постаменті та ставка з качками": "Decorations in the “Town” menu: fifteen ornaments, from trees, a fountain and flags to a steam engine on a pedestal and a duck pond",
-"Споруди культури тепер із картинками: видно, як виглядає кожна, скільки коштує і який рівень міста потрібен": "Culture buildings now have pictures: see how each looks, what it costs and which town level it needs"
+"Нижнє меню з картинками: на кожній кнопці справжня модель з гри, від колії й депо до порту та бульдозера": "The bottom menu now has pictures: every button shows a real model from the game, from track and depot to port and bulldozer",
+"Види колій, доріг, світлофорів, вантажних станцій і житла теж видно на картинках, а житло показане в стилі поточної епохи": "Types of track, road, signal, freight station and housing are shown as pictures too, with housing in the style of the current era"
 }

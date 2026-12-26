@@ -1,6 +1,7 @@
 // Маленькі сцени для меню: рельєфи, міста, економіка, правила. Складені з тих самих моделей, що й острів; фотографує їх pictures.js.
 import * as THREE from 'three';
-import { Kit, trees, houses, blocks, townHall, site, loco, wagon, car, ship, plane, shed, mast, platform, port, airport, halt } from './models.js';
+import { Kit, trees, houses, blocks, townHall, site, loco, wagon, car, ship, plane, shed, mast, dwarf, platform, port, pier, airport, halt, dock, wing, depot, lightPole } from './models.js';
+import { homesOf } from './homes.js';
 
 const ZERO = { speed: 0, pack: 0, reach: 0, store: 0, quality: 0 };
 /** Збирає кілька моделей в одну. */
@@ -101,6 +102,64 @@ const LOOK = {
 	rails: k => { k.pad(2.4, 1.4).track(2.4, 0.3).track(2.4, -0.3).tree(1, -0.8, -0.58, 0.7).tree(2, 0.9, 0.6, 0.6); engineOn(k, 1, 0.2, 0.3); },
 	cup: k => { k.cyl(0.4, 0.34, 0.14, '#7a4c34', 0, 0, 0, 16).cyl(0.3, 0.26, 0.1, '#8a5a3c', 0, 0.14, 0, 16).cyl(0.07, 0.07, 0.3, '#f2ae1c', 0, 0.24, 0, 10).cyl(0.12, 0.42, 0.5, '#ffc83d', 0, 0.5, 0, 18).cyl(0.45, 0.45, 0.07, '#ffdf80', 0, 1, 0, 18); for (const s of [-1, 1]) k.add(new THREE.TorusGeometry(0.2, 0.045, 6, 14), '#f2ae1c', s * 0.43, 0.8, 0); k.box(0.2, 0.08, 0.02, '#ffffff', 0, 0.2, 0.31); },
 };
+// --- Кнопки нижнього меню: дрібні картинки, тому все велике й без зайвого -----------------------------------
+/** Стрілка вгору (to = 1) або вниз (to = -1), низ на висоті y. */
+const lift = (k, x, y, z, to, c) => k.cyl(0.1, 0.1, 0.42, c, x, y + (to > 0 ? 0 : 0.3), z, 10).add(new THREE.ConeGeometry(0.24, 0.32, 12), c, x, y + (to > 0 ? 0.56 : 0.16), z, to > 0 ? 0 : Math.PI);
+/** Шматок колії виду kind уздовж x. */
+function railBit(k, kind, len = 1.5) {
+	k.box(len, 0.07, 0.62, kind ? '#8f959f' : '#a89a83', 0, -0.07).box(len, 0.03, 0.47, kind ? '#b4bac4' : '#c4b69e');
+	if (kind === 4) { k.box(len, 0.09, 0.36, '#eef1fa', 0, 0.03).box(len, 0.05, 0.08, '#6a5cf0', 0, 0.12); for (const s of [-1, 1]) k.box(len, 0.07, 0.05, '#7ce0ff', 0, 0.12, s * 0.15); return k; }
+	if (kind === 3) { k.box(len, 0.03, 0.36, '#d5dae4', 0, 0.03); for (const s of [-1, 1]) k.box(len, 0.05, 0.04, '#d3263b', 0, 0.03, s * 0.23); }
+	const n = Math.round(len / 0.19); for (let i = 0; i < n; i++) k.box(0.09, 0.04, 0.38, kind ? '#f4f2ea' : '#7d5236', (i + 0.5) / n * len - len / 2, 0.05); for (const s of [-1, 1]) k.box(len, 0.05, 0.035, kind ? '#dbe4f2' : '#b4bdd0', 0, 0.09, s * 0.12);
+	if (kind === 2 || kind === 3) { k.box(len, 0.022, 0.022, '#3b4268', 0, 0.62).box(len, 0.018, 0.018, '#59617e', 0, 0.74); for (const x of [-0.45, 0.45]) k.box(0.05, 0.86, 0.05, '#8a92ab', x, 0, -0.38).box(0.03, 0.03, 0.42, '#8a92ab', x, 0.76, -0.18).box(0.02, 0.12, 0.02, '#59617e', x, 0.63, 0); }
+	return k;
+}
+/** Шматок дороги виду kind уздовж x. */
+function roadBit(k, kind, len = 1.5) {
+	k.box(len, 0.1, 0.84, ['#c2a878', '#cfc4ae', '#efe6cf', '#dfe5ee', '#c9d6f2'][kind], 0, -0.08).box(len, 0.03, 0.68, ['#b3885a', '#8d8886', '#7a809c', '#5b6280', '#3a4268'][kind], 0, 0.02);
+	if (!kind) { for (const z of [-0.17, 0.17]) k.box(len, 0.012, 0.12, '#96703f', 0, 0.05, z); for (let i = 0; i < 6; i++) k.ball(0.035, '#d9b983', -0.62 + i * 0.25, 0.05, [0.02, -0.29, 0.3][i % 3], 0); }
+	else if (kind === 1) for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) k.box(0.14, 0.035, 0.14, ['#b9b2ab', '#aaa39e', '#d0c8bc', '#a89d9c'][(i * 7 + j * 3) % 4], -0.66 + i * 0.165, 0.04, -0.25 + j * 0.168);
+	else if (kind === 2) for (const x of [-0.5, 0, 0.5]) k.box(0.28, 0.012, 0.05, '#ffffff', x, 0.05);
+	else { const c = kind === 4 ? '#7ce0ff' : '#ffffff'; for (const s of [-1, 1]) k.box(len, 0.014, 0.04, c, 0, 0.05, s * 0.29).box(len, 0.014, 0.03, kind === 4 ? '#7ce0ff' : '#ffc83d', 0, 0.05, s * 0.04).box(len, 0.1, 0.03, kind === 4 ? '#8a5cf0' : '#aab3c7', 0, 0.06, s * 0.4); }
+	return k;
+}
+const slab = (k, w = 1.5, d = 1.1, c = '#8fd35a') => k.box(w, 0.09, d, c, 0, -0.09).box(w * 0.98, 0.16, d * 0.98, '#b98a5a', 0, -0.25);
+/** Сигнал із запаленими вогнями. */
+const sign5 = (k, look, s, low = 0) => { k.put(look === 'mast' ? mast() : dwarf(), 0, low, 0, s); (look === 'mast' ? [[0.745, '#ff4238'], [0.67, '#ffc21a'], [0.595, '#35e06a']] : [[0.2, '#ff4238'], [0.1, '#35e06a']]).forEach(([y, c]) => k.ball(0.026 * s, c, 0, y * s + low, 0.04 * s)); return k; };
+Object.assign(LOOK, {
+	'ui-look': k => { const a = new THREE.Shape([[0, 0], [0, -1.5], [0.36, -1.16], [0.6, -1.7], [0.86, -1.58], [0.62, -1.06], [1.1, -1.02]].map(q => new THREE.Vector2(q[0] * 0.4, q[1] * 0.4))); k.add(new THREE.ExtrudeGeometry(a, { depth: 0.12, bevelEnabled: false }), '#ffc83d', 0, 0.7, 0, -0.35, 0.35); },
+	'ui-list': k => { k.box(1.1, 1.4, 0.1, '#c98544').box(0.92, 1.16, 0.04, '#ffffff', 0, 0.1, 0.06).box(0.46, 0.16, 0.12, '#7a809c', 0, 1.28, 0.05); ['#ff5a4e', '#3f8fd9', '#2f9d57'].forEach((c, i) => k.box(0.16, 0.16, 0.04, c, -0.28, 0.92 - i * 0.32, 0.09).box(0.46, 0.08, 0.03, '#3b4268', 0.12, 0.96 - i * 0.32, 0.09)); },
+	'ui-rail': k => railBit(k, 0, 1.3),
+	'ui-station': k => { railBit(k, 0, 1.7); k.put(platform(2, 'house'), 0, 0, -0.02, 0.95, H90); },
+	'ui-signal': k => sign5(k.box(0.7, 0.07, 0.5, '#a89a83', 0, -0.07), 'mast', 2, -0.75),
+	'ui-dwarf': k => sign5(k.box(0.7, 0.07, 0.5, '#a89a83', 0, -0.07), 'dwarf', 2.6),
+	'ui-way': k => { railBit(k, 0, 1.5); k.box(0.8, 0.16, 0.2, '#2f9d57', -0.15, 0.3, 0).add(new THREE.ConeGeometry(0.3, 0.42, 4), '#2f9d57', 0.45, 0.38, 0, 0, 0, -H90); },
+	'ui-shed': k => k.put(shed(0), 0, 0, 0, 1, 0.35),
+	'ui-train': k => { railBit(k, 0, 1.6); engineOn(k, 1, 0.4, 0); k.put(wagon('coal', true), -0.4, 0.09, 0, 1, H90); },
+	'ui-road': k => { roadBit(k, 2, 1.3); },
+	'ui-halt': k => k.box(0.6, 0.03, 0.9, '#7a809c', 0, -0.01).put(halt(), 0, 0, 0, 1),
+	'ui-dock': k => k.box(0.6, 0.03, 0.9, '#7a809c', 0, -0.01).put(dock(true, ZERO), 0, 0, 0),
+	'ui-depot': k => k.put(depot(0), 0, 0, 0, 1, 0.35),
+	'ui-light': k => { k.box(0.6, 0.07, 0.5, '#cfd5e2', 0, -0.07).put(lightPole(), 0, -0.5, 0, 2.6); ['#ff3b30', '#ffc21a', '#35e06a'].forEach((c, i) => k.ball(0.062, c, 0, 0.74 - i * 0.135, 0.1)); },
+	'ui-car': k => { roadBit(k, 2, 0.95); k.put(car(3, 'coal', true), 0, 0.05, 0, 1.35, H90); },
+	'ui-port': k => k.box(2.2, 0.05, 1.3, '#3fa9e0', 0.5, -0.12).put(port(ZERO), 0, 0, 0).put(pier(ZERO), 1, 0, 0),
+	'ui-ship': k => { k.cyl(0.66, 0.66, 0.05, '#3fa9e0', 0, -0.06, 0, 24).put(ship(1, 'pax', 1), 0, 0, 0, 1, 1.1); },
+	'ui-airport': k => { k.box(2, 0.06, 1.3, '#86d24e', 0, -0.06).box(2, 0.02, 0.42, '#5f6580', 0, 0, 0.36); for (const x of [-0.7, -0.23, 0.23, 0.7]) k.box(0.26, 0.012, 0.05, '#ffffff', x, 0.02, 0.36); k.box(1.1, 0.34, 0.4, '#fff6e2', -0.35, 0, -0.36).box(1, 0.18, 0.02, '#8fd3ee', -0.35, 0.08, -0.15).box(1.2, 0.07, 0.52, '#2f7fd1', -0.35, 0.34, -0.34).cyl(0.14, 0.11, 0.86, '#ffffff', 0.62, 0, -0.36, 10).cyl(0.17, 0.25, 0.22, '#8fd3ee', 0.62, 0.86, -0.36, 10).cyl(0.29, 0.2, 0.09, '#ff5a4e', 0.62, 1.08, -0.36, 10); },
+	'ui-plane': k => { k.box(1, 0.05, 0.7, '#5f6580', 0, -0.05); for (const x of [-0.33, 0, 0.33]) k.box(0.2, 0.012, 0.06, '#ffffff', x, 0, 0); k.put(plane(3, 'pax', true), 0, 0.02, 0, 1, 0.9); },
+	'ui-town': k => { const q = homesOf(3); slab(k, 1.9, 1.1, '#cfd3df').put(q.tower[0], 0.02, 0, -0.1).put(q.flat[0], 0.62, 0, 0.05, 0.9).put(q.low[0], -0.6, 0, 0.1).tree(0, -0.25, 0.42, 0.7); },
+	'ui-line': k => { for (const [x, z] of [[-0.62, 0], [0.62, 0]]) k.cyl(0.07, 0.05, 1.25, '#9a6b45', x, 0, z, 7).box(0.08, 0.07, 0.62, '#7d5236', x, 1.02, z).ball(0.06, '#a8e3f7', x, 1.14, z - 0.24).ball(0.06, '#a8e3f7', x, 1.14, z + 0.24); for (const z of [-0.24, 0.24]) k.box(1.5, 0.03, 0.03, '#2a2f4f', 0, 1.12, z); const b = new THREE.Shape([[0.1, 0.5], [-0.22, -0.06], [-0.02, -0.06], [-0.1, -0.5], [0.24, 0.1], [0.04, 0.1]].map(q => new THREE.Vector2(...q))); k.add(new THREE.ExtrudeGeometry(b, { depth: 0.12, bevelEnabled: false }), '#ffd42e', 0, 0.5, 0, 0, 0.35); },
+	'ui-dozer': k => { for (const z of [-0.3, 0.3]) { k.box(1, 0.26, 0.2, '#3b4268', 0, 0, z); for (const x of [-0.34, 0, 0.34]) k.tube(0.1, 0.22, '#aab3c7', x, 0.13, z, false, 10); } k.box(0.95, 0.3, 0.44, '#ffc83d', 0.02, 0.22).box(0.42, 0.42, 0.46, '#d3f3ff', -0.22, 0.5).box(0.5, 0.08, 0.54, '#ffc83d', -0.22, 0.92).cyl(0.045, 0.045, 0.3, '#454b66', 0.3, 0.5, 0.1, 8); for (const z of [-0.3, 0.3]) k.box(0.45, 0.07, 0.06, '#ff8a2b', 0.55, 0.16, z); k.box(0.1, 0.48, 0.98, '#ff8a2b', 0.8, 0, 0, 0, 0, 0.12); },
+	'ui-clear': k => { slab(k, 1.5, 1).put(homesOf(1).low[0], -0.12, 0, -0.1, 1.05); cross(k, 0.1, 0.42, 0.52); },
+	'ui-fell': k => { slab(k, 1.5, 1).tree(1, 0.36, -0.15, 1.35).cyl(0.17, 0.15, 0.22, '#a8683a', -0.34, 0, 0.12, 10).cyl(0.15, 0.15, 0.02, '#ffe0a8', -0.34, 0.22, 0.12, 10).box(0.07, 0.72, 0.07, '#e8a55c', -0.2, 0.24, 0.12, 0, 0, -0.6).box(0.3, 0.2, 0.05, '#dfe5ee', 0.02, 0.76, 0.12, 0, 0, -0.6); },
+	'ui-level': k => { slab(k, 1.6, 1.1); k.arrow(-0.36, 0.22, 0, 0.36, -1, '#ffc83d').arrow(0.36, 0.22, 0, 0.36, 1, '#ffc83d').box(1.2, 0.03, 0.16, '#6cbf3f', 0, 0, 0.36).box(1.2, 0.03, 0.16, '#6cbf3f', 0, 0, -0.36); },
+	'ui-up': k => { slab(k, 1.6, 1.1).box(1.1, 0.2, 0.8, '#b98a5a').box(1.1, 0.07, 0.8, '#8fd35a', 0, 0.2); lift(k, 0, 0.32, 0, 1, '#2f9d57'); },
+	'ui-down': k => { for (const x of [-0.6, 0.6]) k.box(0.4, 0.34, 1.1, '#b98a5a', x, -0.34).box(0.4, 0.08, 1.1, '#8fd35a', x, 0); k.box(0.8, 0.34, 0.24, '#b98a5a', 0, -0.34, -0.43).box(0.8, 0.08, 0.24, '#8fd35a', 0, 0, -0.43).box(0.8, 0.08, 0.86, '#a37547', 0, -0.34, 0.12); lift(k, 0, -0.1, 0.1, -1, '#ff5a4e'); },
+	'ui-fill': k => { k.box(1.6, 0.26, 1.1, '#3fa9e0', 0, -0.26).box(0.5, 0.02, 0.05, '#bfeaff', 0.42, 0, 0.3).box(0.34, 0.02, 0.05, '#bfeaff', 0.5, 0, -0.1).cyl(0.62, 0.12, 0.44, '#f6dc97', -0.25, -0.02, 0, 12).cyl(0.2, 0.09, 0.16, '#8fd35a', -0.25, 0.4, 0, 12); lift(k, 0.5, 0.05, 0.05, -1, '#ffc83d'); },
+});
+for (let i = 0; i < 5; i++) { LOOK['ui-rail' + i] = k => railBit(k, i); LOOK['ui-road' + i] = k => roadBit(k, i); }
+for (let i = 0; i < 3; i++) LOOK['ui-dock' + i] = k => { k.box(0.6, 0.03, 0.96 * (i + 1), '#7a809c', 0, -0.01, i === 1 ? 0.49 : 0).put(dock(true, ZERO)); for (let j = 0; j < i; j++) k.put(wing(j, ZERO), 0, 0, j ? -0.98 : 0.98); };
+/** Житло розміру i у стилі епохи n: 'ui-home1-4'. */
+for (let n = 0; n < 10; n++) ['low', 'flat', 'tower'].forEach((t, i) => { LOOK[`ui-home${i}-${n}`] = k => k.put(homesOf(n)[t][0]); });
 export const hasScene = kind => kind.startsWith('land-') || !!LOOK[kind];
 /** Геометрія сцени за назвою: 'land-m', 'eco-calm', 'towns-l'… */
 export function scenery(kind) { const k = new Stage(); if (kind.startsWith('land-')) land(k, kind.slice(5)); else if (kind.startsWith('site-')) k.site(kind.slice(5), 0, 0); else LOOK[kind](k); return k.geo(); }

@@ -34,5 +34,5 @@ export function picture(kind, model, cargo = '', later = false) {
 	if (later) put(f); else f(); return name;
 }
 /** Клас CSS із картинкою сцени. Сцени знімаємо по черзі, щоб меню відкривалося одразу. */
-export function vista(kind) { const name = 'pic-' + kind; if (!done.has(name)) { done.add(name); put(() => safe(() => shoot(name, scenery(kind), 336, 232, kind.startsWith('land') ? 0.005 : 0.008, kind.startsWith('land') ? [2.2, 5, 7.4] : [3.4, 3.5, 6.4], [], both))); } return name; }
+export function vista(kind) { const name = 'pic-' + kind, ui = kind.startsWith('ui-'); if (!done.has(name)) { done.add(name); put(() => safe(() => shoot(name, /^ui-(home|shed|depot|dock|port|clear|signal|light)/.test(kind) ? slim(scenery(kind)) : scenery(kind), ui ? 208 : 336, ui ? 144 : 232, ui ? 0.014 : kind.startsWith('land') ? 0.005 : 0.008, kind.startsWith('land') ? [2.2, 5, 7.4] : [3.4, 3.5, 6.4], [], both))); } return name; }
 function put(f) { queue.push(f); if (busy) return; busy = true; const go = () => { const t = performance.now(); while (queue.length && performance.now() - t < 9) queue.shift()(); if (queue.length) setTimeout(go, 16); else busy = false; }; setTimeout(go, 0); }

@@ -466,7 +466,6 @@
 "Острів ваш. Розвивайте його далі": "Ada senin. Geliştirmeye devam et",
 "Клавіша {}": "Tuş {}",
 "Розмір пензля {} на {}": "Fırça boyutu {} x {}",
-"Тип": "Tür",
 "Довжина": "Uzunluk",
 "{} км/год": "{} km/s",
 "Гудок": "Korna",
@@ -1683,6 +1682,6 @@
 "Дитячий майданчик": "Oyun parkı",
 "Ставок із качками": "Ördekli gölet",
 "Повітряна куля": "Sıcak hava balonu",
-"Декорації в меню «Місто»: п'ятнадцять прикрас, від дерев, фонтана й прапорів до паровоза на постаменті та ставка з качками": "“Şehir” menüsünde süslemeler: ağaçlardan, çeşmeden ve bayraklardan kaidedeki lokomotife ve ördekli gölete kadar on beş süs",
-"Споруди культури тепер із картинками: видно, як виглядає кожна, скільки коштує і який рівень міста потрібен": "Kültür yapılarının artık resimleri var: her birinin nasıl göründüğü, fiyatı ve gereken şehir seviyesi görülüyor"
+"Нижнє меню з картинками: на кожній кнопці справжня модель з гри, від колії й депо до порту та бульдозера": "Alt menüde artık resimler var: her düğme oyundan gerçek bir modeli gösterir, ray ve depodan liman ve buldozere kadar",
+"Види колій, доріг, світлофорів, вантажних станцій і житла теж видно на картинках, а житло показане в стилі поточної епохи": "Ray, yol, sinyal, yük istasyonu ve konut türleri de resimlerle gösterilir, konutlar geçerli çağın tarzındadır"
 }

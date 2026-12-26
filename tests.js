@@ -1,9 +1,9 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
-import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8 } from './js/sim.js';
+import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8, RAILS, ROADS, DOCKS } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
 import { ERAS, TOLL } from './js/ages.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
-import { hasScene } from './js/scenes.js';
+import { hasScene, scenery } from './js/scenes.js';
 import { between, partners, search } from './js/chains.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
@@ -766,6 +766,7 @@ export function feats() {
 export async function sizes() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, go = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
 	const same = (n, s) => { const w = Sim.load(s.save()); ok(n + ': save opens the same', w.save() === s.save()); for (const q of [s, w]) go(q, 20); ok(n + ': goes on the same', w.save() === s.save()); }, find = (s, f) => { for (let c = 0; c < s.H.length; c++) if (!f(c).why) return c; return -1; };
+	{ const need = ['look', 'list', 'rail', 'station', 'signal', 'dwarf', 'way', 'shed', 'train', 'road', 'halt', 'dock', 'depot', 'light', 'car', 'port', 'ship', 'airport', 'plane', 'town', 'line', 'dozer', 'clear', 'fell', 'level', 'up', 'down', 'fill', ...RAILS.map((_, i) => 'rail' + i), ...ROADS.map((_, i) => 'road' + i), ...DOCKS.map((_, i) => 'dock' + i), ...Array.from({ length: 30 }, (_, i) => `home${i % 3}-${i / 3 | 0}`)], bad = need.filter(k => !hasScene('ui-' + k) || !(scenery('ui-' + k).attributes.position.count > 0)); ok(`menu: every button has a picture ${bad}`, !bad.length); }
 	{ // вантажні станції
 		const s = new Sim(7, easy); s.money = 90000; const made = [0, 1, 2].map(k => { const c = find(s, q => s.planDock(q, 0, 0, k)), had = s.money, p = s.planDock(c, 0, 0, k), h = s.act(0, 'dock', [c, 0, 0, k]); return { h, k, paid: had - s.money, p }; });
 		ok('docks: three sizes are built', made.every(q => q.h && (q.h.size || 0) === q.k)); ok('docks: the price is as shown', made.every(q => q.paid === q.p.cost)); ok('docks: bigger ones take more land', made.every(q => s.landOf(q.h).length === 2 + q.k * 2 && s.landOf(q.h).every(c => s.haltAt[c] === q.h.id)));
