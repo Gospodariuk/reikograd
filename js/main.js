@@ -23,6 +23,7 @@ import { makeSettings, gfxOf } from './settings.js';
 import { makePhoto } from './photo.js';
 import { makeLesson } from './lesson.js';
 import { makeRoutes } from './routes.js';
+import { makeFinance } from './finance.js';
 import { makeShelf, brief, trace } from './shelf.js';
 import { LANGS, flag, guess, lang, setLang, townsAre } from './lang.js';
 import { together as link } from './account.js';
@@ -201,7 +202,7 @@ const gasFact = k => (sim.fuelPrice() ? `<br>${gas(k)}` : ''), burnt = (t, k) =>
 let log7 = [], unread7 = 0, open7 = false, shut7 = 0, popped7 = 0; // open7: панель будівництва розгорнута; shut7: коли її згорнути; popped7: коли розгорнули наведенням
 function news(text, bad = false) {
 	log7.unshift({ text, bad, at: sim?.time || 0, fresh: true }); log7.length = Math.min(log7.length, 80); if (page?.[0] !== 'notes') unread7++;
-	const d = document.createElement('div'); d.className = bad ? 'card bad' : 'card'; d.textContent = text; $('news').append(d);
+	const d = document.createElement('div'); d.className = bad ? 'card bad' : 'card'; d.textContent = text.replace(/(\d)\s(?=\d{3}(?!\d))/g, '$1\u00a0'); $('news').append(d);
 	while ($('news').children.length > 3) $('news').firstChild.remove(); setTimeout(() => d.remove(), 6000);
 }
 // --- Проблеми ---------------------------------------------------------------------------
@@ -408,9 +409,9 @@ let deco = 'fountain'; function gallery(all, act, now) {
 	const top = act === 'cult' ? sim.sites.reduce((n, s) => (s.kind === 'town' && !s.dead && s.level > n ? s.level : n), 1) : 9;
 	return Object.entries(all).map(([k, v]) => `<button data-act="${act} ${k}" class="shot5${k === now ? ' on' : ''}${v.level > top ? ' far' : ''}" aria-pressed="${k === now}"><i class="pic small ${picture('city', k, '', true)}" aria-hidden="true"></i><b>${v.name}</b><small>${fmt(v.price)}${v.level ? ` <em class="${v.level > top ? 'no' : ''}" title="${TOWN_LEVELS[v.level - 1].name}">рівень ${v.level}</em>` : ''}</small></button>`).join('');
 }
-/** Вкладки сторінки грошей: фінанси, графіки, валюта. */
+/** Вкладки вікна грошей: огляд, графіки, поради, валюта. */
 let ledge = 'sum', metric = 'income', probe = null; const muted5 = new Set();
-const TABS5 = { sum: 'Фінанси', plot: 'Графіки', coin: 'Валюта' }, tabs5 = () => `<div class="seg">${Object.entries(TABS5).map(([k, t]) => btn('ledge ' + k, t, k === ledge ? 'on' : '')).join('')}</div>`;
+const TABS5 = { sum: 'Підсумок', plot: 'Графіки', tips: 'Поради', coin: 'Валюта' };
 const coins5 = () => `<p>Яку монету показувати?</p><div class="coins">${Object.entries(COINS).map(([k, q]) => `<button data-act="coin ${k}" class="${q === money5() ? 'on' : ''}" aria-pressed="${q === money5()}">${coin(q[0])}<span>${q[1]}</span></button>`).join('')}</div><p class="muted">Змінюється лише знак грошей, ціни лишаються такими самими. У спільній грі кожен вибирає свою.</p>`;
 /** Графіки розвитку за роками; у спільній грі лінія для кожного гравця й різниця з вашою. */
 function charts5() {
@@ -419,10 +420,9 @@ function charts5() {
 	const pick = `<div class="wrap chips5">${keys.map(k => btn('metric ' + k, METRICS[k][0], k === metric ? 'on' : '')).join('')}</div>`, who = t && !pool && all.length > 1 ? `<p class="muted">Натисніть на гравця, щоб сховати чи показати його лінію.</p><div class="wrap chips5">${all.map(q => `<button data-act="rival ${q.p}" class="${muted5.has(q.p) ? 'off' : ''}" aria-pressed="${!muted5.has(q.p)}"><i style="background:${q.hue}"></i>${esc(q.name)}${q.p === sim.me ? ' (ви)' : ''}</button>`).join('')}</div>` : '';
 	if (!list.length) return pick + who + '<p>Виберіть хоча б одного гравця.</p>'; const [a, b] = range(list); if (b - a < MONTH) return pick + who + '<p>Історія щойно почала записуватися: графік з\'явиться за місяць гри.</p>';
 	const at = probe === null ? b : a + (b - a) * probe, sign = metric === 'fleet' || metric === 'cargo' ? fmt : sum5, me = list.find(q => q.p === sim.me), mine = me && value(me.rows, metric, at), rows = list.map(q => [q, value(q.rows, metric, at)]).sort((x, y) => y[1] - x[1]);
-	const past = []; for (let y = Math.floor(b / MONTH / 12); y >= Math.floor(a / MONTH / 12) && past.length < 6; y--) past.push(y); const end = y => Math.min(b, (y + 1) * MONTH * 12 - 0.01);
-	return pick + who + plot(list, metric, probe, esc)
-		+ `<div><p class="muted">${probe === null ? 'Зараз' : month(at)}</p><table>${rows.map(([q, v]) => `<tr><td>${list.length > 1 ? `<i class="dot5" style="background:${q.hue}"></i>${esc(q.name)}` : q.name || METRICS[metric][0]}</td><td><b>${sign(v)}</b></td>${me && list.length > 1 ? `<td class="${q === me || v === mine ? 'muted' : v > mine ? 'poor' : 'good'}">${q === me ? 'ви' : (v > mine ? '+' : '') + fmt(v - mine)}</td>` : ''}</tr>`).join('')}</table>${me && list.length > 1 ? '<p class="muted">Праворуч: на скільки інші попереду чи позаду вас.</p>' : ''}</div>`
-		+ `<div><p><b>За роками</b></p><table><tr><td class="muted">Рік</td>${list.map(q => `<td class="muted">${list.length > 1 ? esc(q.name.slice(0, 9)) : METRICS[metric][0]}</td>`).join('')}</tr>${past.map(y => `<tr><td>${1950 + y}</td>${list.map(q => `<td>${end(y) < q.rows[0][0] ? '–' : fmt(yearly(q.rows, y, end(y)))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+	const past = []; for (let y = Math.floor(b / MONTH / 12); y >= Math.floor(a / MONTH / 12) && past.length < 9; y--) past.push(y); const end = y => Math.min(b, (y + 1) * MONTH * 12 - 0.01);
+	return pick + who + `<div class="plot9"><section class="card9"><h3>${METRICS[metric][0]}</h3>${innerWidth > 760 ? plot(list, metric, probe, esc, 680, 330) : plot(list, metric, probe, esc)}<div><p class="muted">${probe === null ? 'Зараз' : month(at)}</p><table>${rows.map(([q, v]) => `<tr><td>${list.length > 1 ? `<i class="dot5" style="background:${q.hue}"></i>${esc(q.name)}` : q.name || METRICS[metric][0]}</td><td><b>${sign(v)}</b></td>${me && list.length > 1 ? `<td class="${q === me || v === mine ? 'muted' : v > mine ? 'poor' : 'good'}">${q === me ? 'ви' : (v > mine ? '+' : '') + fmt(v - mine)}</td>` : ''}</tr>`).join('')}</table>${me && list.length > 1 ? '<p class="muted">Праворуч: на скільки інші попереду чи позаду вас.</p>' : ''}</div></section>`
+		+ `<section class="card9"><h3>За роками</h3><table><tr><td class="muted">Рік</td>${list.map(q => `<td class="muted">${list.length > 1 ? esc(q.name.slice(0, 9)) : METRICS[metric][0]}</td>`).join('')}</tr>${past.map(y => `<tr><td>${1950 + y}</td>${list.map(q => `<td>${end(y) < q.rows[0][0] ? '–' : fmt(yearly(q.rows, y, end(y)))}</td>`).join('')}</tr>`).join('')}</table></section></div>`;
 }
 /** Показник за календарний рік y: приріст від його початку або значення наприкінці. */
 const yearly = (rows, y, end) => (METRICS[metric][2] ? growth(rows, metric, Math.max(rows[0][0], y * MONTH * 12), end) : value(rows, metric, end));
@@ -535,12 +535,10 @@ const PAGES = {
 	},
 	towns: () => head('Міста', `Успішних викликів: ${sim.helped}`) + someTowns().map(s => { const has = SERVICE.filter(k => sim.helpers(s, k).length), call = sim.calls.find(q => q.site === s.id); return `<button class="item" data-act="town ${s.id}"><div class="grow"><b>${s.name}</b><span>Рівень ${s.level}, осель: ${s.houses}. ${call ? CALLS[call.kind].on[0].toUpperCase() + CALLS[call.kind].on.slice(1) : has.length === 3 ? 'Усі служби є' : 'Бракує: ' + SERVICE.filter(k => !has.includes(k)).map(k => TOOL[k][0].toLowerCase()).join(', ')}</span></div>${has.map(k => svg(TOOL[k][1])).join('')}</button>`; }).join(''),
 	money: () => {
-		const y = sim.year, z = sim.lastYear || {}, r = (n, k, s = 1) => `<tr><td>${n}</td><td>${fmt((y[k] || 0) * s)}</td><td class="muted">${sim.lastYear ? fmt((z[k] || 0) * s) : '–'}</td></tr>`;
-		const top = head(TABS5[ledge]) + tabs5(); if (ledge === 'coin') return top + coins5(); if (ledge === 'plot') return top + charts5();
-		return top + `<table><tr><td class="muted"></td><td class="muted">цей рік</td><td class="muted">минулий</td></tr>${r('Перевезення', 'income')}${r('Нагороди', 'prize')}${r('Будівництво', 'build', -1)}${r('Новий транспорт', 'trains', -1)}${r('Утримання', 'upkeep', -1)}${r('Паливо', 'fuel', -1)}<tr><td><b>Прибуток</b></td><td><b>${sum5(profit(y))}</b></td><td class="muted">${sim.lastYear ? fmt(profit(z)) : '–'}</td></tr></table>`
-			+ `<div><p><b>Ціни на паливо</b></p><div class="seg" style="margin:7px 0">${Object.entries(CHOICE.fuel[1]).map(([q, t]) => btn('gas ' + q, t, sim.opts.fuel === q ? 'on' : '', q === 'free' && sim.eco.strict && sim.opts.fuel !== q)).join('')}</div><p class="muted">${GAS[sim.opts.fuel]}${sim.opts.fuel === 'hard' ? ` Цього місяця ціна ${Math.round(sim.fuelPrice() / FUEL.hard * 100)}% від середньої.` : ''}</p></div>`
-			+ market() + `<p>Борг банку: <b>${sum5(sim.loan)}</b> із ${sum5(sim.eco.limit)}, ${Math.round(sim.eco.rate * 100)}% на рік</p><div class="wrap">${(sim.eco.limit > 8000 ? [1000, 5000] : [1000]).map(k => btn('loan ' + k, `Узяти ${fmt(k)}`, '', sim.loan + k > sim.eco.limit) + btn('loan -' + k, `Повернути ${fmt(k)}`, '', !sim.loan || sim.money < k)).join('')}</div>`
-			+ `<div><p class="muted">Перевезено всього: ${fmt(sim.total)}</p><div class="wrap">${Object.entries(sim.done).map(([c, n]) => `<span title="${CARGO[c].name}">${ic(c)} ${fmt(n)}</span>`).join('')}</div></div>`;
+		const fuel = `<div class="seg">${Object.entries(CHOICE.fuel[1]).map(([q, t]) => btn('gas ' + q, t, sim.opts.fuel === q ? 'on' : '', q === 'free' && sim.eco.strict && sim.opts.fuel !== q)).join('')}</div><p class="muted">${GAS[sim.opts.fuel]}${sim.opts.fuel === 'hard' ? ` Цього місяця ціна ${Math.round(sim.fuelPrice() / FUEL.hard * 100)}% від середньої.` : ''}</p>`;
+		const loan = `<p>Борг банку: <b>${sum5(sim.loan)}</b> із ${sum5(sim.eco.limit)}, ${Math.round(sim.eco.rate * 100)}% на рік</p><div class="wrap">${(sim.eco.limit > 8000 ? [1000, 5000] : [1000]).map(k => btn('loan ' + k, `Узяти ${fmt(k)}`, '', sim.loan + k > sim.eco.limit) + btn('loan -' + k, `Повернути ${fmt(k)}`, '', !sim.loan || sim.money < k)).join('')}</div>`;
+		const n = finance.count(); return `<header class="top9">${coin(money5()[0])}<h2>Фінанси</h2><nav>${Object.entries(TABS5).map(([k, t]) => `<button data-act="ledge ${k}" class="${k === ledge ? 'on' : ''}" aria-pressed="${k === ledge}">${t}${k === 'tips' && n ? `<em>${n}</em>` : ''}</button>`).join('')}</nav><button data-act="close" class="x9" title="Закрити" aria-label="Закрити">${CROSS7}</button></header>`
+			+ `<div class="body9">${ledge === 'coin' ? `<section class="card9">${coins5()}</section>` : ledge === 'plot' ? charts5() : ledge === 'tips' ? finance.all() : finance.sum({ fuel, loan, market: market() })}</div>`;
 	},
 	team: () => T.PAGES.team(sim), mate: () => T.PAGES.mate(sim, page[1]),
 	menu: () => head('Меню', esc(slot?.name || T.room?.meta.name || '')) + btn('exit', T.room ? 'Вийти з острова' : 'Зберегти й на головний екран', 'main') + `<div class="list">${sim.grows() ? btn('tree', '<span>Дерево розвитку</span><b>T</b>') : ''}${T.room ? btn('open team', '<span>Гравці й правила</span><b>спільна гра</b>') : ''}${btn('hall feats', `<span>Досягнення</span><b>${got5()} із 100</b>`)}${btn('open rules', `<span>Правила залізниці</span><b>${RAIL.rules[1][sim.opts.rules].toLowerCase()}</b>`)}${btn('open settings', '<span>Налаштування</span><b>звук, графіка, мова</b>')}${btn('photo', '<span>Фоторежим</span><b>P</b>')}${T.room ? '' : btn('teach', `<span>Навчання</span><b>${lesson.on ? 'триває' : prefs.lesson?.id === slot?.id && prefs.lesson ? 'продовжити' : 'почати'}</b>`)}${btn('version', `<span>Версія ${VERSION}</span><b>що нового</b>`, prefs.seen === VERSION ? '' : 'new')}</div>`
@@ -667,6 +665,7 @@ let lookAt = null; const lesson = makeLesson({ btn, esc, sim: () => sim, rev: ()
 const study = makeStudy({ btn, esc, fmt, ic, coin: () => coin(money5()[0]), picture, vista, sim: () => sim, fresh: q => fresh5(q), paint: (el, h) => paint5(el, h) });
 const ways = makeRoutes({ btn, esc, fmt, signed: n => signed(n), ic, chip: r => chip(r), picture, vista, prefs, keep: () => keepPrefs(), sim: () => sim, rev: () => rev, alarm: t => alarm(t), sure: () => sure, bin: (a, n, sum) => bin(a, n, sum), run: (n, a, f) => run(n, a, f),
 	done: (n, cells, r) => { if (cells) { SFX.build(); cells.forEach((c, i) => { if (i % 3 === 0) view.burst(c); }); } else SFX.win(); news(`${r.name}: ${cells ? (r.kind === 'rail' ? 'колію покращено' : 'дорогу покращено') : 'транспорт оновлено'}`); if (playing) draw(); } });
+const finance = makeFinance({ btn, esc, fmt, sum: n => sum5(n), signed: n => signed(n), ic, svg, title: q => study.title(q), sim: () => sim });
 /** Елемент, який зараз натиснуто. Поки кнопку тримають, її частину сторінки не перемальовуємо: інакше кнопку замінить нова, і натискання загубиться. */
 let held = null, press = 0, pressed = null; const still = el => !!held && el.contains(held);
 const paint5 = (el, h) => { if (el.h !== h && !still(el)) el.innerHTML = el.h = h; };
@@ -706,7 +705,7 @@ function draw() {
 	if (still($('side')) || (document.activeElement?.tagName === 'INPUT' && $('side').contains(document.activeElement))) return; // не заважаємо набирати назву
 	view.paintOwners(T.room && sim.team && prefs.owners !== false && sim.team.players.filter(Boolean).length > 1 ? sim.team.players.map(q => q?.hue || '') : null);
 	let html = page && !cab ? PAGES[page[0]](...page) : null; if (html && sim.team && /^(station|depot|shed|signal)$/.test(page[0])) html = html.replace('</header>', () => '</header>' + keeper(page[0] === 'signal' ? sim.ownerAt(page[1]) : sim.whose(page[0] === 'station' ? sim.stop(page[1]) : sim[page[0]](page[1])))); if (page && !html && !cab) page = null;
-	const wide7 = ['routes', 'route', 'site'].includes(page?.[0]); $('side').hidden = !html; $('side').classList.toggle('broad', wide7); $('hud').classList.toggle('paged', !!html); $('hud').classList.toggle('wide', wide7); if (html) set($('side'), html); if (page?.[0] === 'map' && html) drawMap($('map'), sim, view, page[1] && { ...search(sim, page[1], view.look), color: CARGO[page[1]].color });
+	const wide7 = ['routes', 'route', 'site'].includes(page?.[0]); $('side').hidden = !html; $('side').classList.toggle('broad', wide7); const grand = page?.[0] === 'money' && !!html; $('side').classList.toggle('grand9', grand); $('veil').hidden = !grand; $('hud').classList.toggle('paged', !!html && !grand); $('hud').classList.toggle('wide', wide7); if (html) set($('side'), html); if (page?.[0] === 'map' && html) drawMap($('map'), sim, view, page[1] && { ...search(sim, page[1], view.look), color: CARGO[page[1]].color });
 	if (picking && !(page?.[0] === 'route' && page[1] === picking)) { picking = 0; hover = -2; aim(-1); }
 	const l5 = cab ? [] : links5(); chainSites = new Set(l5.flatMap(q => [q.a, q.b])); view.drawChain(l5);
 }
@@ -734,7 +733,7 @@ const ACT = {
 	find: c => { page = c ? ['map', c] : ['map']; const p = c && search(sim, c, view.look).pairs[0]; if (p) ACT.look(`${p[0].id}:${p[1].id}`); }, hunt: c => { const s = page?.[0] === 'site' && sim.sites[page[1]], q = s && partners(sim, s, c, false, 1)[0]; ACT.find(c); if (q) ACT.look(`${q.id}:${s.id}`); }, dawn, about: () => greet('Грати далі'), slots: i => run('slots', [+i], q => { if (q) { SFX.build(); view.burst(q.cell); } }),
 	newcomers: () => { const l = risen, d = s => Math.hypot(s.x - view.look.x, s.z - view.look.z), s = l.reduce((b, q) => (!b || d(q) < d(b) ? q : b), null); dawn(); if (s) visit5(s, 24); },
 	/** Показує два об'єкти разом: «звідки:куди». */
-	look: v => { const [a, b] = v.split(':').map(i => sim.sites[+i]), d = between(a, b); view.follow = null; view.cab = false; view.jump((a.x + b.x) / 2, (a.z + b.z) / 2, Math.max(18, d * 1.75)); },
+	look: v => { const [a, b] = v.split(':').map(i => sim.sites[+i]), d = between(a, b); if (page?.[0] === 'money') page = null; view.follow = null; view.cab = false; view.jump((a.x + b.x) / 2, (a.z + b.z) / 2, Math.max(18, d * 1.75)); },
 	wing: i => { planeType = +i; }, class: v => { const pax = v === 'pax'; if (PLANES[planeType].pax !== pax) planeType = pax ? 0 : 1; }, plane: i => { ACT.train(i); page = ['plane', +i]; },
 	takeoff: () => run('plane', [planeType, stops], t => launched(t, 13)),
 	deco: k => { deco = k; again(); }, flat: k => { homeSize = +k; again(); }, size: k => { dockSize = +k; again(); }, rows: n => { rows = +n; again(); }, cult: k => { cult = k; if (tool === 'culture') again(); else { const s = page?.[0] === 'site' && sim.sites[page[1]]; setTool('culture'); if (s) { page = null; view.focus(s.x, s.z, 16); } } }, town: i => { const s = sim.sites[+i]; if (tool !== 'look') setTool('look'); page = ['site', +i]; view.follow = null; view.focus(s.x, s.z, 14); },
@@ -792,7 +791,7 @@ const ACT = {
 	scene: k => { scene = k; trouble = ''; aside(); if (k === 'team' || k === 'mates') T.ready(); if (k === 'version') { prefs.seen = VERSION; keepPrefs(); } if (k === 'new') { setup.lesson = prefs.taught || saves().length ? 'n' : 'y'; setup.coop = false; setup.seed = 1 + Math.random() * 1e6 | 0; preview(); } },
 	pick: v => { const [k, q] = v.split(':'); setup[k] = q; if (/^(land|size|towns|sites|mode)$/.test(k)) preview(); else if (k !== 'lesson') sim.opts[k] = q; }, step: k => { create.step = k; $('start').scrollTop = 0; }, preset: k => { create.preset(setup, k); preview(); }, surprise: () => { create.surprise(setup); ACT.reroll(); },
 	hall: k => { hall.tab = k; if (playing) credit(); drawHall(); }, tier: i => { hall.tier = +i; drawHall(); }, unhall: () => { $('hall').hidden = true; $('hall').innerHTML = ''; }, learn: id => run('learn', [id], ok => { if (ok) SFX.coin(); }),
-	tree: () => { study.open(); showTree(); }, leaf: id => { const was = study.on && study.tab; study.open(id); if (was !== study.tab) showTree(); }, grove: k => { study.turn(k); showTree(); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; }, where: k => { ACT.untree(); ACT.show(k); },
+	tree: () => { study.open(); showTree(); }, leaf: id => { if (page?.[0] === 'money') page = null; const was = study.on && study.tab; study.open(id); if (was !== study.tab) showTree(); }, grove: k => { study.turn(k); showTree(); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; }, where: k => { ACT.untree(); ACT.show(k); },
 	reroll: () => { setup.seed = 1 + Math.random() * 1e6 | 0; preview(); },
 	homeward: () => { const st = sim.stations[0] || sim.halts[0], c = st && mid(st); if (st) { view.follow = null; view.jump(cx(c), cz(c), 30); } },
 	conew: () => { ACT.scene('new'); setup.coop = true; }, coset: v => { const [k, q] = v.split(':'); setup.team[k] = q; }, cocreate: async () => { await preview(true); T.create(sim, setup.name.trim() || 'Спільний острів', setup.team); setup.name = ''; },
@@ -1100,7 +1099,7 @@ addEventListener('keydown', e => {
 	else if (e.code === 'KeyH') { ACT.slim(); draw(); }
 	else if (e.code === 'KeyF' || e.code === 'KeyM') { ACT.open('map'); draw(); }
 	else if (e.code === 'KeyR') { if (tool === 'rail') trackKind = (trackKind + 1) % RAILS.filter(k => sim.opened(k)).length; if (tool === 'road') paveKind = (paveKind + 1) % ROADS.filter(k => sim.opened(k)).length; if (tool === 'home') homeSize = (homeSize + 1) % 3; if (tool === 'line') poleKind = (poleKind + 1) % POLES.length; if (tool === 'street') streetKind = streetKind === 1 && sim.opened(ROADS[2]) ? 2 : 1; if (tool === 'signal') sigLook = sigLook === 'mast' ? 'dwarf' : 'mast'; axis = 1 - axis; dir = (dir + 1) & 3; tint = 1; aim(hover); tint = ''; }
-	else if (e.code === 'Escape') { if (view.cab) ACT.outside(); else if (anchor >= 0) { anchor = -1; aim(-1); } else if (tool !== 'look') setTool('look'); else if (page) page = null; else open7 = false; draw(); }
+	else if (e.code === 'Escape') { if (page?.[0] === 'money') page = null; else if (view.cab) ACT.outside(); else if (anchor >= 0) { anchor = -1; aim(-1); } else if (tool !== 'look') setTool('look'); else if (page) page = null; else open7 = false; draw(); }
 });
 document.addEventListener('pointerdown', e => { if (e.target.id === 'map') { e.preventDefault(); view.follow = null; grabMap(e.target, e, view); } }); document.addEventListener('pointermove', e => { dragMap(e, view); }); for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, dropMap);
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());

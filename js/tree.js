@@ -179,10 +179,12 @@ export const treeMethods = {
 	},
 	/** Скільки на острові транспорту такого виду. */
 	count5(kind) { const l = this[RIDES[kind]]; return kind === 'bus' ? l.filter(t => CARS[t.type].bus).length : kind === 'truck' ? l.filter(t => !CARS[t.type].bus).length : l.length; },
-	/** Чи виконано завдання вузла, коли все перед ним уже куплено. */
-	studied(q, all) { return q.up.every(id => this.known.has(id)) && this.jobs(q, all).every(j => j[2] >= j[3]); },
-	/** Стан вузла: 'have' куплено, 'ready' вивчено й можна купити, 'study' завдання триває, 'far' спершу треба купити попередні. */
-	stateOf(q) { return this.known.has(q.id) ? 'have' : this.era.done.includes(q.id) ? 'ready' : q.up.every(id => this.known.has(id)) ? 'study' : 'far'; },
+	/** Чи можна вивчати вузол: усе перед ним куплено або хоча б вивчено. Купувати попереднє для цього не треба. */
+	reachable(q) { return q.up.every(id => this.known.has(id) || this.era.done.includes(id)); },
+	/** Чи виконано завдання вузла, який уже можна вивчати. */
+	studied(q, all) { return this.reachable(q) && this.jobs(q, all).every(j => j[2] >= j[3]); },
+	/** Стан вузла: 'have' куплено, 'ready' вивчено й можна купити, 'wait' вивчено, та спершу треба купити попередні, 'study' завдання триває, 'far' спершу треба вивчити попередні. */
+	stateOf(q) { return this.known.has(q.id) ? 'have' : this.era.done.includes(q.id) ? (q.up.every(id => this.known.has(id)) ? 'ready' : 'wait') : this.reachable(q) ? 'study' : 'far'; },
 	/** Скільки коштує вузол на цьому острові й скільки дають за виконане завдання. */
 	priceOf(q) { return Math.round(q.price * (this.eco.study || 1) / 100) * 100; },
 	bonusOf(q) { return this.prizeOf(Math.max(150, Math.round(q.price * 0.15 / 50) * 50)); },
