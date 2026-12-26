@@ -27,8 +27,8 @@ export const RULES = { rules: ['easy', 'real'], spin: ['y', 'n'], back: ['y', 'n
 /** Види колії. speed: найбільша швидкість, way: ціна клітинки під час пошуку шляху. Електровози їздять лише там, де є дроти. */
 export const RAILS = [
 	{ name: 'Звичайна', full: 'Звичайна колія', price: 20, speed: 2.2, way: 1 },
-	{ name: 'Швидкісна', full: 'Швидкісна колія', price: 45, speed: 3, way: 0.85 },
-	{ name: 'З дротами', full: 'Швидкісна колія з дротами', price: 75, speed: 4, way: 0.8 },
+	{ name: 'Швидкісна', full: 'Швидкісна колія', price: 45, speed: 3, way: 0.85, age: 1 },
+	{ name: 'З дротами', full: 'Швидкісна колія з дротами', price: 75, speed: 4.8, way: 0.8, age: 2 },
 ];
 const BACK = 1000; // задки або з розворотом їдемо лише тоді, коли вперед дороги немає зовсім
 const STOP = 0.2, PUSH = [0.55, 0.7, 0.85], EXTRA_TRACK = 120, LONGER = 40;
@@ -72,7 +72,7 @@ export const railMethods = {
 		if (a === b || a < 0 || b < 0 || shut(a) || shut(b)) return null;
 		const best = new Map(), from = new Map(), heap = new Heap(), far = c => Math.hypot(cx(c) - cx(b), cz(c) - cz(b)), first = a * 16 + 8;
 		best.set(first, 0); heap.push(0, [first, 0]);
-		while (heap.size) {
+		for (let n = 0; heap.size && n < 250000; n++) {
 			const [, [k, g]] = heap.pop(), c = k >> 4, h = k & 15; if (g > best.get(k)) continue;
 			if (c === b) { const cells = [c]; let q = k; while (from.has(q)) { q = from.get(q); cells.push(q >> 4); } cells.reverse(); this.snap(cells); this.snap(cells.reverse()); cells.reverse(); return { cells, cost: this.railCost(cells, kind) }; }
 			for (let d = 0; d < 8; d++) {

@@ -4,6 +4,7 @@ import { N, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, ca
 import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, platform, shed, mast, dwarf, halt, dock, depot, loco, wagon, car, boat, ship, port, pier, lightPole, airport, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods, civicHouse } from './people.js';
+import { tileMethods } from './tiles.js';
 
 const WIRE = 0.565; // висота дроту над колією: якраз над струмоприймачем електровоза
 const DIR = (a, b) => DX.findIndex((x, i) => x === a && DZ[i] === b); // номер напрямку
@@ -78,23 +79,23 @@ export class View {
 
 	// --- Світ -------------------------------------------------------------------------
 	setSim(sim) {
-		this.sim = sim; this.calm = false; sim.wake(); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false;
+		this.sim = sim; this.calm = false; sim.wake(); this.big = sim.vast; this.K = Math.ceil(N / CH); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false;
 		if (this.world) { this.scene.remove(this.world); this.world.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 		this.world = new THREE.Group(); this.scene.add(this.world);
 		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = [];
-		this.terrain(); this.water(); this.forest(); this.buildings(); this.sky();
-		this.dirty = new Set(Array.from({ length: (N / CH) ** 2 }, (_, i) => i));
+		this.dirty = new Set(this.big ? [] : Array(this.K ** 2).keys()); this.terrain(); this.water(); if (this.big) this.openTiles(); else this.forest(); this.buildings(); this.sky();
 		this.stationsDirty = true; this.resetPeople();
 	}
 	/** Земля шматками CH на CH клітинок: бульдозер перебудовує лише ті, яких торкнувся. */
 	terrain() {
-		const s = this.sim, lava = s.crater; this.soilDirty = new Set(Array.from({ length: (N / CH) ** 2 }, (_, i) => i));
+		const s = this.sim, lava = s.crater; this.soilDirty = new Set(this.big ? [] : Array(this.K ** 2).keys());
 		if (lava && s.ground(lava.x, lava.z) > 1.8) for (const d of [-0.5, 0.5]) this.vents.push({ s: { busy: true }, x: lava.x + d, y: s.ground(lava.x, lava.z) + 0.4, z: lava.z, white: true, size: 0.3, t: 0.4 + d, crater: true });
 	}
-	soilChunk(q) {
-		const s = this.sim, k = new Kit(), G = (N - 1) * 2, half = 0.5, lava = s.crater && s.ground(s.crater.x, s.crater.z) > 1.8 ? s.crater : null, K = N / CH, i0 = (q % K) * CH * 2, j0 = (q / K | 0) * CH * 2;
+	/** step: 2 дає вчетверо менше трикутників, для далекої землі. */
+	soilChunk(q, step = this.live?.get(q)?.step || 1) {
+		const s = this.sim, k = new Kit(), G = (N - 1) * 2, half = 0.5, lava = s.crater && s.ground(s.crater.x, s.crater.z) > 1.8 ? s.crater : null, K = this.K, i0 = (q % K) * CH * 2, j0 = (q / K | 0) * CH * 2;
 		let seed = 0; const rnd = () => { const v = Math.sin(seed += 12.9898) * 43758.5453; return v - Math.floor(v); };
-		const col = new THREE.Color(), grass = ['#86d24e', '#7cc945', '#93d957', '#8bd04a'], farm = s.sites.filter(f => f.kind === 'farm' && !f.dead);
+		const col = new THREE.Color(), grass = ['#86d24e', '#7cc945', '#93d957', '#8bd04a'], farm = s.sites.filter(f => f.kind === 'farm' && !f.dead && Math.abs(f.x - i0 / 2 - 8) < 16 && Math.abs(f.z - j0 / 2 - 8) < 16);
 		const paint = (x, z, h, slope) => {
 			if (h < 0.24) return h < -0.7 ? '#4fb3b0' : '#f7e3a1';
 			if (lava && h > 1.8 && Math.hypot(lava.x - x, lava.z - z) < lava.r * 0.13) return rnd() < 0.4 ? '#ffb52e' : '#ff5a2b';
@@ -110,10 +111,10 @@ export class View {
 		const way = c => s.road[c] | s.rail[c], links = (x, z, d) => x >= 0 && z >= 0 && x < N && z < N && way(id(x, z)) >> d & 1;
 		const under = (i, j) => { const x = i >> 1, z = j >> 1; return i & 1 ? (j & 1 ? links(x, z, DIR(1, 1)) || links(x + 1, z, DIR(-1, 1)) : links(x, z, DIR(1, 0))) : j & 1 ? links(x, z, DIR(0, 1)) : way(id(x, z)); };
 		const P = (i, j) => [i * half, s.ground(i * half, j * half) - (under(i, j) && this.tilted(id(Math.min(N - 1, i >> 1), Math.min(N - 1, j >> 1))) ? 0.1 : 0), j * half]; // під дорогою на схилі земля трохи нижча, щоб не пробивалася крізь покриття
-		for (let j = j0; j < Math.min(G, j0 + CH * 2); j++) for (let i = i0; i < Math.min(G, i0 + CH * 2); i++) {
-			seed = i * 3.17 + j * 211.3; const a = P(i, j), b = P(i + 1, j), c = P(i + 1, j + 1), d = P(i, j + 1), T = (i + j) & 1 ? [[a, d, b], [b, d, c]] : [[a, d, c], [a, c, b]];
+		for (let j = j0; j < Math.min(G, j0 + CH * 2); j += step) for (let i = i0; i < Math.min(G, i0 + CH * 2); i += step) {
+			seed = i % 997 * 3.17 + j % 991 * 211.3; const I = Math.min(G, i + step), J = Math.min(G, j + step), a = P(i, j), b = P(I, j), c = P(I, J), d = P(i, J), T = (i + j) / step & 1 ? [[a, d, b], [b, d, c]] : [[a, d, c], [a, c, b]];
 			for (const [p, q, r] of T) {
-				const h = (p[1] + q[1] + r[1]) / 3, sl = (Math.max(p[1], q[1], r[1]) - Math.min(p[1], q[1], r[1])) / half;
+				const h = (p[1] + q[1] + r[1]) / 3, sl = (Math.max(p[1], q[1], r[1]) - Math.min(p[1], q[1], r[1])) / half / step;
 				k.tri(p, q, r, paint((p[0] + r[0]) / 2, (p[2] + r[2]) / 2, h, sl));
 			}
 		}
@@ -122,12 +123,12 @@ export class View {
 	}
 	/** Висоти змінилися: перемальовуємо землю, воду, дерева й колії поруч. */
 	soilChanged(cells) {
-		const s = this.sim, K = N / CH, near = new Set();
+		const s = this.sim, K = this.K, near = new Set();
 		for (const c of cells) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) { const x = cx(c) + a, z = cz(c) + b; if (x >= 0 && z >= 0 && x < N && z < N) near.add(id(x, z)); }
 		for (const c of near) { const q = (cz(c) / CH | 0) * K + (cx(c) / CH | 0); this.soilDirty.add(q); if (s.rail[c] || s.hasRoad(c)) { this.dirty.add(q); this.stationsDirty = true; } }
 		const t = this.sea.uniforms.map.value; for (const c of cells) t.image.data[c] = clamp((s.H[c] + 2) / 4 * 255, 0, 255); t.needsUpdate = true;
 		this.clearTrees(cells);
-		for (const c of near) {
+		if (this.big) this.regrove([...near]); else for (const c of near) {
 			for (const [k, i, x, z, r, e] of this.treeAt.get(c) || []) this.trees[k].set(i, this.pose(x, s.ground(x, z) - 0.02, z, r, e));
 			for (const [i, x, z, r, e] of this.stoneAt.get(c) || []) this.stones.set(i, this.pose(x, s.ground(x, z), z, r, e));
 		}
@@ -139,17 +140,17 @@ export class View {
 		else {
 			for (const m of [this.siteMesh.get(s.id), this.addons.get(s.id)]) if (m) { this.world.remove(m); m.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); }
 			this.siteMesh.delete(s.id); this.addons.delete(s.id); this.spins = this.spins.filter(q => q.s !== s); this.vents = this.vents.filter(v => v.s !== s);
-			if (s.kind === 'farm') { const all = []; for (let b = -5; b < 8; b++) for (let a = -5; a < 8; a++) { const x = s.x + a, z = s.z + b; if (x >= 0 && z >= 0 && x < N && z < N) all.push((z / CH | 0) * (N / CH) + (x / CH | 0)); } all.forEach(q => this.soilDirty.add(q)); }
+			if (s.kind === 'farm') { const all = []; for (let b = -5; b < 8; b++) for (let a = -5; a < 8; a++) { const x = s.x + a, z = s.z + b; if (x >= 0 && z >= 0 && x < N && z < N) all.push((z / CH | 0) * this.K + (x / CH | 0)); } all.forEach(q => this.soilDirty.add(q)); }
 		}
 		for (const c of cells) this.burst(c, 0.5);
 	}
 	water() {
 		const s = this.sim, d = new Uint8Array(N * N); for (let i = 0; i < N * N; i++) d[i] = clamp((s.H[i] + 2) / 4 * 255, 0, 255);
-		const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
+		const t = new THREE.DataTexture(d, N, N, THREE.RedFormat); t.minFilter = t.magFilter = THREE.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true;
 		const m = this.sea = new THREE.ShaderMaterial({
-			uniforms: { map: { value: t }, time: { value: 0 }, sky: { value: new THREE.Color(SKY) } }, transparent: true,
+			uniforms: { map: { value: t }, time: { value: 0 }, sky: { value: new THREE.Color(SKY) }, fog: { value: new THREE.Vector2(60 * N / 64, 150 * N / 64) } }, transparent: true,
 			vertexShader: 'varying vec3 p; varying float far; void main(){ vec4 w = modelMatrix*vec4(position,1.); p = w.xyz; vec4 v = viewMatrix*w; far = -v.z; gl_Position = projectionMatrix*v; }',
-			fragmentShader: `varying vec3 p; varying float far; uniform sampler2D map; uniform float time; uniform vec3 sky;
+			fragmentShader: `varying vec3 p; varying float far; uniform sampler2D map; uniform float time; uniform vec3 sky; uniform vec2 fog;
 			float h(vec2 a){ return fract(sin(dot(a, vec2(12.98,78.23)))*43758.5); }
 			float n(vec2 a){ vec2 i=floor(a), f=fract(a); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
 			void main(){
@@ -160,14 +161,14 @@ export class View {
 				float ring = d + wob - .08; float foam = 1.-smoothstep(.10,.12, ring);
 				float w = fract(d*2.4 + wob*2. - time*.16); foam = max(foam, step(.86, w)*step(d,.85)*.55);
 				c = mix(c, vec3(1.), foam);
-				gl_FragColor = vec4(mix(c, sky, smoothstep(${60 * N / 64}.,${150 * N / 64}.,far)), mix(.86,.98, smoothstep(.1,.7,d)));
+				gl_FragColor = vec4(mix(c, sky, smoothstep(fog.x,fog.y,far)), mix(.86,.98, smoothstep(.1,.7,d)));
 				#include <colorspace_fragment>
 			}`,
 		});
 		// кольори в шейдері задано як екранні, тому переводимо їх у лінійні
 		m.fragmentShader = m.fragmentShader.replace('gl_FragColor = vec4(mix(c, sky,', 'c = pow(c, vec3(2.2)); gl_FragColor = vec4(mix(c, sky,');
 		const w = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-HALF), m); w.position.set(N / 2, 0, N / 2); this.world.add(w);
-		const bed = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed);
+		const bed = new THREE.Mesh(new THREE.PlaneGeometry(420, 420).rotateX(-HALF), new THREE.MeshBasicMaterial({ color: '#2f9fc0' })); bed.position.set(N / 2, -2.2, N / 2); this.world.add(bed); this.sheets = [w, bed];
 	}
 	/** Багато однакових моделей одним викликом, разом із контуром. */
 	many(geo, list, outline = 0.012, shadow = true, look = roof) {
@@ -195,25 +196,28 @@ export class View {
 		this.stones = this.many(new Kit().ball(1, '#c9c2b6', 0, 0.3, 0, 0).geo(), stones, 0.1);
 	}
 	clearTrees(cells) {
-		const s = this.sim, none = new THREE.Matrix4().makeScale(0, 0, 0);
+		if (this.big) { this.regrove(cells); return; } const s = this.sim, none = new THREE.Matrix4().makeScale(0, 0, 0);
 		for (const c of cells) if (this.stoneAt.has(c) && (s.busy(c) || s.touched(c))) { for (const [i] of this.stoneAt.get(c)) this.stones.set(i, none); this.stoneAt.delete(c); }
 		for (const c of cells) if (!this.sim.tree[c] && this.treeAt.has(c)) { for (const [k, i] of this.treeAt.get(c)) this.trees[k].set(i, none); this.treeAt.delete(c); }
 	}
 	buildings() {
 		this.houseGeo = houses(); this.hallGeo = townHall(); this.blockGeo = blocks();
-		for (const s of this.sim.sites) {
-			if (s.dead) continue;
+		if (!this.big) for (const s of this.sim.sites) if (!s.dead) this.building(s);
+	}
+	/** Переліт: далеко одразу, поруч плавно. */
+	jump(x, z, dist) { this.focus(x, z, dist); if (this.big && Math.hypot(x - this.look.x, z - this.look.z) > 90) { this.look.copy(this.goal); this.fresh = true; } }
+	building(s) {
 			const m = (s.size - 1) / 2, x = s.x + m, z = s.z + m, y = this.sim.ground(x, z);
-			if (s.kind === 'town') { this.town(s); continue; }
+			if (s.kind === 'town') { this.town(s); return; }
 			const d = site(s.kind), g = new THREE.Group(); g.position.set(x, y, z); g.add(solid(d.geo, 0.018));
 			const f = new Kit().box(s.size * 0.96, 0.8, s.size * 0.96, '#c9b48a', 0, -0.8).geo(); g.add(new THREE.Mesh(f, toon));
 			for (const q of d.spin) { const w = solid(q.geo, 0.012); w.position.set(...q.pos); g.add(w); this.spins.push({ w, q, s }); }
 			for (const v of d.smoke) this.vents.push({ s, x: x + v[0], y: y + v[1], z: z + v[2], white: v[3], t: Math.random() });
 			this.siteMesh.set(s.id, g); this.world.add(g); this.upgrade(s);
-		}
 	}
 	/** Прибудови, що показують покращення виробництва. */
 	upgrade(s) {
+		if (this.big && !this.siteMesh.has(s.id)) return;
 		const old = this.addons.get(s.id); if (old) { this.world.remove(old); old.geometry.dispose(); old.children[0].geometry.dispose(); }
 		const geo = extras(s.up, s.size / 2), m = (s.size - 1) / 2; if (!geo) return;
 		const g = solid(geo, 0.012); g.position.set(s.x + m, this.sim.ground(s.x + m, s.z + m), s.z + m); this.addons.set(s.id, g); this.world.add(g);
@@ -221,6 +225,7 @@ export class View {
 	/** Чи нерівна земля навколо клітинки. */
 	tilted(c) { const H = this.sim.H, h = Math.max(DECK, H[c]), x = cx(c), z = cz(c); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && z + b >= 0 && x + a < N && z + b < N && Math.abs(Math.max(DECK, H[id(x + a, z + b)]) - h) > 0.02) return true; return false; }
 	town(s, still = false) {
+		if (this.big && !this.live.has(this.tileOf(s.x, s.z))) return;
 		const old = this.homes.get(s.id); if (old) { this.world.remove(old); old.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); }
 		const g = new THREE.Group(), h = c => this.sim.ground(cx(c), cz(c)), pick = l => c => l[(c * 7 + s.id) % l.length];
 		const low = pick(this.houseGeo), flat = pick(this.blockGeo[0]), tower = pick(this.blockGeo[1]);
@@ -241,7 +246,8 @@ export class View {
 			const m = new THREE.Mesh(k.geo(), shadowOnly ? new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }) : new THREE.MeshBasicMaterial({ color: '#ffffff' })); m.castShadow = shadowOnly; return m;
 		};
 		this.clouds = []; // над островом лише тіні хмар, щоб не закривати гру; справжні хмари на обрії
-		for (let i = 0; i < 6; i++) { const m = cloud(true); m.position.set(rnd() * N, 11, rnd() * N); this.world.add(m); this.clouds.push(m); }
+		const W = this.big ? 120 : N; for (let i = 0; i < 6; i++) { const m = cloud(true); m.position.set(rnd() * W, 11, rnd() * W); this.world.add(m); this.clouds.push(m); }
+		if (this.big) { this.boats = []; return; } // берег може бути за сотні клітинок
 		for (let i = 0; i < 16; i++) { const a = i / 16 * 6.283 + rnd() * 0.3, r = 75 * Math.max(1, N / 64) + rnd() * 25, m = cloud(false); m.scale.setScalar(1.6 + rnd() * 1.6); m.position.set(N / 2 + Math.cos(a) * r, 5 + rnd() * 12, N / 2 + Math.sin(a) * r); this.world.add(m); }
 		const g = boat(); this.boats = [0, 1, 2, 3].map(i => { const m = solid(g, 0.02); m.userData.a = i * 1.7; this.world.add(m); return m; });
 	}
@@ -249,7 +255,7 @@ export class View {
 	// --- Колії й станції -----------------------------------------------------------------
 	railsChanged(cells) {
 		this.walkRev++; if (cells.length < 400) cells = [...new Set(cells.flatMap(c => [c, ...[0, 1, 2, 3].map(d => this.sim.next(c, d)).filter(e => e >= 0)]))].filter(c => cells.includes(c) || this.sim.road[c]);
-		for (const c of cells) { this.dirty.add((cz(c) / CH | 0) * (N / CH) + (cx(c) / CH | 0)); if (this.tilted(c)) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) this.soilDirty.add((clamp(cz(c) + b, 0, N - 1) / CH | 0) * (N / CH) + (clamp(cx(c) + a, 0, N - 1) / CH | 0)); }
+		for (const c of cells) { this.dirty.add((cz(c) / CH | 0) * this.K + (cx(c) / CH | 0)); if (this.tilted(c)) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) this.soilDirty.add((clamp(cz(c) + b, 0, N - 1) / CH | 0) * this.K + (clamp(cx(c) + a, 0, N - 1) / CH | 0)); }
 		this.clearTrees(cells);
 	}
 	slab(k, c, h, d, t0, t1, o0, o1, y, depth, color, segs, point = trackPoint) {
@@ -320,10 +326,20 @@ export class View {
 		const way = s.only(c); if (way !== undefined && ds.length === 2) { const h = opp8(ds.find(d => d !== way)), P = (t, o) => { const [a, b] = railPoint(c, h, way, t, o); return [a, s.deck(a, b) + 0.1, b]; }; for (const t of [0.12, 0.42, 0.72]) k.quad(P(t, -0.13), P(t + 0.16, 0), P(t + 0.28, 0), P(t + 0.12, -0.13), '#ffd21f').quad(P(t, 0.13), P(t + 0.12, 0.13), P(t + 0.28, 0), P(t + 0.16, 0), '#ffd21f'); }
 		if (bridge) { for (const [a, b] of [[-0.18, -0.18], [0.18, 0.18], [-0.18, 0.18], [0.18, -0.18]]) k.box(0.09, y0 + 2, 0.09, '#c25f3a', x + a, -2.05, z + b); k.box(0.46, 0.1, 0.46, '#c25f3a', x, y0 - 0.17, z); }
 	}
+	/** Опора в кутку клітинки та дроти до сусідніх опор і до будівель поруч. */
+	poleCell(k, c, x, z) {
+		const s = this.sim, top = e => { const u = cx(e) + 0.43, v = cz(e) + 0.43; return [u, s.deck(u, v) + 1.12, v]; }, [u, y, v] = top(c), q = s.poles.get(c), tone = this.tone(c), low = Math.min(s.ground(u, v), s.deck(u, v));
+		k.box(0.06, y - low + 0.1, 0.06, '#9a6b45', u, low - 0.05, v).box(0.075, 0.05, 0.075, tone || '#5b6484', u, y - 0.42, v).box(0.3, 0.03, 0.035, '#7d5236', u, y - 0.07, v, 0.785); for (const e of [-0.11, 0.11]) k.box(0.035, 0.06, 0.035, '#dfe9fb', u + e * 0.7, y - 0.04, v - e * 0.7);
+		const wire = (b, o, sag, n) => { for (let i = 0; i < n; i++) { const P = (t, h) => [u + (b[0] - u) * t + o, y + (b[1] - y) * t - Math.sin(t * Math.PI) * sag + h, v + (b[2] - v) * t - o], a = i / n, e = (i + 1) / n; k.quad(P(a, 0), P(e, 0), P(e, 0.026), P(a, 0.026), '#2a2f4f'); } };
+		for (const e of q.to) if (e > c) for (const o of [-0.08, 0.08]) wire(top(e), o, 0.13, 6);
+		for (const i of s.wired5(c)) { const t = s.sites[i], b = t.cells.reduce((p, e) => { const d = Math.hypot(cx(e) - x, cz(e) - z); return s.road[e] || d >= p[0] ? p : [d, e]; }, [9, -1])[1]; if (b >= 0) wire([cx(b), s.ground(cx(b), cz(b)) + 0.45, cz(b)], 0, 0.06, 4); }
+	}
+	/** Лінію струму змінено: перемальовуємо опори разом із сусідніми. */
+	gridChanged(cells) { const s = this.sim, all = new Set(cells); for (const c of cells) { for (const e of s.poles.get(c)?.to || []) all.add(e); for (let b = -5; b <= 5; b += 5) for (let a = -5; a <= 5; a += 5) all.add(id(clamp(cx(c) + a, 0, N - 1), clamp(cz(c) + b, 0, N - 1))); } for (const c of all) this.dirty.add((cz(c) / CH | 0) * this.K + (cx(c) / CH | 0)); this.clearTrees(cells); }
 	buildChunk(q) {
-		const s = this.sim, k = new Kit(), K = N / CH, x0 = (q % K) * CH, z0 = (q / K | 0) * CH;
-		for (let z = z0; z < z0 + CH; z++) for (let x = x0; x < x0 + CH; x++) {
-			const c = id(x, z); this.roadCell(k, c, x, z); this.walkCell(k, c, x, z); this.railCell(k, c, x, z);
+		const s = this.sim, k = new Kit(), K = this.K, x0 = (q % K) * CH, z0 = (q / K | 0) * CH;
+		for (let z = z0; z < Math.min(N, z0 + CH); z++) for (let x = x0; x < Math.min(N, x0 + CH); x++) {
+			const c = id(x, z); if (s.poles.size && s.poles.has(c)) this.poleCell(k, c, x, z); if (!s.road[c] && !s.rail[c] && !s.haltAt[c]) continue; this.roadCell(k, c, x, z); this.walkCell(k, c, x, z); this.railCell(k, c, x, z);
 		}
 		if (this.chunks[q]) { this.world.remove(this.chunks[q]); this.chunks[q].geometry.dispose(); this.chunks[q] = null; }
 		if (k.p.length) { const m = this.chunks[q] = new THREE.Mesh(k.geo(), both); m.receiveShadow = m.castShadow = true; this.world.add(m); }
@@ -391,7 +407,7 @@ export class View {
 	model(key, make) { return this.kinds[key] ||= (() => { const g = make(), o = shell(g, 0.0085); g.keep = o.keep = true; return [g, o]; })(); }
 	/** Кольори гравців для обведення споруд і транспорту або null, коли обводити не треба. */
 	paintOwners(hues) {
-		if (String(hues) === String(this.hues ?? null)) return; this.hues = hues; for (let q = 0; q < (N / CH) ** 2; q++) this.dirty.add(q); this.stationsDirty = true;
+		if (String(hues) === String(this.hues ?? null)) return; this.hues = hues; for (const q of this.big ? this.live.keys() : Array(this.K ** 2).keys()) this.dirty.add(q); this.stationsDirty = true;
 		for (const s of this.sim.sites) if (s.kind === 'town' && !s.dead && s.civic.length) this.town(s, true);
 	}
 	/** Колір власника клітинки або порожньо. */
@@ -427,7 +443,7 @@ export class View {
 				m.rotation.order = 'YXZ'; m.rotation.y = Math.atan2(ax - bx, az - bz); m.rotation.x = -Math.atan2(ay - by, Math.hypot(ax - bx, az - bz));
 			}
 			while (e.cars.length > t.cars.length + 1) e.g.remove(e.cars.pop());
-			if (t.model < 2 && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = t.model ? 0.55 : 0.3; const p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (t.model ? -0.17 : 0.29), p.y + (t.model ? 0.3 : 0.42), p.z + Math.cos(r) * (t.model ? -0.17 : 0.29), t.model ? 0.6 : 1, t.model ? 0.03 : 0.045); } }
+			if ((t.model < 2 || t.model === 3) && !(this.cab && this.follow === t.id) && e.g.visible && t.state !== 'lost') { e.puff -= dt * (0.6 + t.v * 1.4); if (e.puff < 0) { e.puff = t.model ? 0.55 : 0.3; const p = e.cars[0].position, r = e.cars[0].rotation.y; if (e.cars[0].visible) this.emit(p.x + Math.sin(r) * (t.model ? -0.17 : 0.29), p.y + (t.model ? 0.3 : 0.42), p.z + Math.cos(r) * (t.model ? -0.17 : 0.29), t.model ? 0.6 : 1, t.model ? 0.03 : 0.045); } }
 		}
 		for (const t of s.cars) { // машини лежать у тому самому списку: номери спільні з потягами
 			seen.add(t.id); let e = this.trainMeshes.get(t.id);
@@ -515,7 +531,7 @@ export class View {
 		const k = this.dist * 0.0011 * 900 / this.canvas.clientHeight, c = Math.cos(this.yawGoal), s = Math.sin(this.yawGoal), f = dy / Math.sin(this.pitch);
 		this.goal.x = clamp(this.goal.x - (dx * c + f * s) * k, 0, N); this.goal.z = clamp(this.goal.z - (f * c - dx * s) * k, 0, N); this.follow = null; this.cab = false;
 	}
-	zoom(f) { this.distGoal = clamp(this.distGoal * f, 4.5, 75 * Math.max(1, N / 64)); }
+	zoom(f) { this.distGoal = clamp(this.distGoal * f, 4.5, this.big ? 88 : 75 * Math.max(1, N / 64)); }
 	turn(a, b = 0) { this.yawGoal += a; this.pitchGoal = clamp(this.pitchGoal + b, 0.3, 1.45); }
 	focus(x, z, d) { this.goal.set(x, 0, z); if (d) this.distGoal = d; this.follow = null; this.cab = false; }
 	size() {
@@ -568,8 +584,8 @@ export class View {
 
 	frame(dt, play) {
 		this.time += dt; this.size(); this.sea.uniforms.time.value = this.time;
-		for (const q of this.soilDirty) this.soilChunk(q); this.soilDirty.clear();
-		for (const q of this.dirty) this.buildChunk(q); this.dirty.clear();
+		const here = q => !this.big || this.live.has(q); for (const q of this.soilDirty) if (here(q)) this.soilChunk(q); this.soilDirty.clear();
+		for (const q of this.dirty) if (here(q)) this.buildChunk(q); this.dirty.clear();
 		if (this.stationsDirty) { this.drawStations(); this.stationsDirty = false; }
 		if (this.bulbs) { const c = this.tint ||= new THREE.Color(); this.lamps.forEach(([q, a], i) => this.bulbs.setColorAt(i, c.set(q.green !== a ? '#ff3b30' : q.gap > 0 ? '#ffc21a' : '#35e06a'))); this.bulbs.instanceColor.needsUpdate = true; }
 		if (this.dots && this.time > this.aspectAt) {
@@ -580,10 +596,11 @@ export class View {
 		for (const { w, q, s } of this.spins) if (play && (s.busy !== false)) w.rotation[q.axis] += q.speed * dt * Math.min(play, 2);
 		for (const v of this.vents) { v.t -= dt * play; if (v.t < 0) { v.t = 0.55 + Math.random() * 0.3; if (v.s.busy || v.s.kind === 'power') this.emit(v.x, v.y, v.z, v.white, v.size || 0.075); } }
 		if (play) this.leaves(dt); this.drawSmoke(dt * Math.max(play, 0.5));
-		this.clouds.forEach((c, i) => { c.position.x += dt * 0.35; if (c.position.x > N + 8) { c.position.x = -8; c.position.z = (c.position.z + 17) % N; } });
+		if (this.big) for (const c of this.clouds) { const w = (v, m) => m - 60 + (((v - m + 60) % 120) + 120) % 120; c.position.set(w(c.position.x + dt * 0.35, this.look.x), 11, w(c.position.z, this.look.z)); }
+		else this.clouds.forEach((c, i) => { c.position.x += dt * 0.35; if (c.position.x > N + 8) { c.position.x = -8; c.position.z = (c.position.z + 17) % N; } });
 		this.boats.forEach((b, i) => { const a = b.userData.a + this.time * 0.012 * (i % 2 ? 1 : -1), r = N / 2 + 4 + i * 2; b.position.set(N / 2 + Math.cos(a) * r, Math.sin(this.time * 1.3 + i) * 0.04, N / 2 + Math.sin(a) * r); b.rotation.set(Math.sin(this.time + i) * 0.06, -a + (i % 2 ? 0 : Math.PI), Math.cos(this.time * 0.8 + i) * 0.06); });
 		if (this.pop) { this.pop.t += dt; const t = Math.min(1, this.pop.t / 0.7); this.pop.m.scale.setScalar(1.12 * (1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1)) || 0.01); if (t === 1) this.pop = null; }
-		this.camera(dt); this.atmosphere(dt); this.gl.render(this.scene, this.cam);
+		this.camera(dt); this.atmosphere(dt); if (this.big) this.stream(); this.gl.render(this.scene, this.cam);
 	}
 }
-Object.assign(View.prototype, peopleMethods);
+Object.assign(View.prototype, peopleMethods, tileMethods);

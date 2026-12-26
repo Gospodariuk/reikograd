@@ -7,16 +7,16 @@ export const ROAD_LANE = 0.13;
 export const CARS = [
 	{ name: 'Зайчик', kind: 'автобус', bus: true, cap: 12, price: 300, speed: 2.0, upkeep: 0.15, need: 0, gas: 'бензин', fuel: 0.35 },
 	{ name: 'Віл', kind: 'вантажівка', bus: false, cap: 10, price: 350, speed: 1.8, upkeep: 0.15, need: 0, gas: 'бензин', fuel: 0.35 },
-	{ name: 'Лелека', kind: 'великий автобус', bus: true, cap: 24, price: 900, speed: 2.6, upkeep: 0.3, need: 800, gas: 'дизель', fuel: 0.55 },
-	{ name: 'Тур', kind: 'важка вантажівка', bus: false, cap: 20, price: 1000, speed: 2.3, upkeep: 0.3, need: 800, gas: 'дизель', fuel: 0.55 },
-	{ name: 'Сокіл', kind: 'електробус', bus: true, cap: 36, price: 2200, speed: 3.1, upkeep: 0.5, need: 3000, gas: 'струм', fuel: 0.45 },
-	{ name: 'Зубр', kind: 'тягач', bus: false, cap: 32, price: 2400, speed: 2.7, upkeep: 0.5, need: 3000, gas: 'дизель', fuel: 0.8 },
+	{ name: 'Лелека', kind: 'великий автобус', bus: true, cap: 24, price: 900, speed: 2.6, upkeep: 0.3, need: 800, age: 1, gas: 'дизель', fuel: 0.55 },
+	{ name: 'Тур', kind: 'важка вантажівка', bus: false, cap: 20, price: 1000, speed: 2.3, upkeep: 0.3, need: 800, age: 1, gas: 'дизель', fuel: 0.55 },
+	{ name: 'Сокіл', kind: 'електробус', bus: true, cap: 36, price: 2200, speed: 3.1, upkeep: 0.5, need: 3000, age: 2, gas: 'струм', fuel: 0.45 },
+	{ name: 'Зубр', kind: 'тягач', bus: false, cap: 32, price: 2400, speed: 2.7, upkeep: 0.5, need: 3000, age: 2, gas: 'дизель', fuel: 0.8 },
 ];
 /** Види доріг. speed: найбільша швидкість, way: наскільки охоче сюди звертають, менше краще. */
 export const ROADS = [
 	{ name: 'Ґрунтова', full: 'Ґрунтова дорога', price: 4, speed: 1.3, way: 1.5 },
 	{ name: 'Бруківка', full: 'Бруківка', price: 9, speed: 2, way: 1.1 },
-	{ name: 'Асфальт', full: 'Асфальтова дорога', price: 16, speed: 3.2, way: 1 },
+	{ name: 'Асфальт', full: 'Асфальтова дорога', price: 16, speed: 3.2, way: 1, age: 1 },
 ];
 export const DEPOT_SIZE = 8;
 const STOP_AT = 0.62, HOME_AT = 0.5; // де машина стає в клітинці
@@ -189,7 +189,7 @@ export const roadMethods = {
 		}
 		return best ? best.q : full ? 'У депо немає місця. Збудуйте ще одне' : 'Жодне депо не з\'єднане дорогою з цими зупинками';
 	},
-	carUnlocked(m) { return this.total >= CARS[m].need; },
+	carUnlocked(m) { return this.opened(CARS[m]); },
 	buyCar(type, stops) {
 		const q = this.carStart(stops, type), k = CARS[type];
 		if (typeof q === 'string') { this.listen('note', q); return null; }

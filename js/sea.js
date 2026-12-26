@@ -4,8 +4,8 @@ import { Exact as Math } from './exact.js';
 
 export const SHIPS = [
 	{ name: 'Чайка', kind: 'катер', price: 1000, speed: 1.4, max: 4, upkeep: 0.6, need: 0, gas: 'дизель', fuel: 0.45 },
-	{ name: 'Дельфін', kind: 'пароплав', price: 3400, speed: 1.6, max: 8, upkeep: 1.4, need: 1000, gas: 'вугілля', fuel: 1.1 },
-	{ name: 'Кит', kind: 'контейнеровоз', price: 9000, speed: 1.9, max: 14, upkeep: 2.6, need: 4000, gas: 'дизель', fuel: 1.9 },
+	{ name: 'Дельфін', kind: 'пароплав', price: 3400, speed: 1.6, max: 8, upkeep: 1.4, need: 1000, age: 1, gas: 'вугілля', fuel: 1.1 },
+	{ name: 'Кит', kind: 'контейнеровоз', price: 9000, speed: 1.9, max: 14, upkeep: 2.6, need: 4000, age: 2, gas: 'дизель', fuel: 1.9 },
 ];
 
 export const PORT_REACH = 4; // берег рідко буває впритул до заводу
@@ -46,7 +46,7 @@ export const seaMethods = {
 		const a = id(Math.round(from[0]), Math.round(from[1])), b = this.berth(st), name = `${from.join()}:${b}`, had = this.seaCache.get(name); if (had !== undefined) return had;
 		const best = new Map([[a, 0]]), prev = new Map(), heap = new Heap(), free = new Map(), open = c => { let v = free.get(c); if (v === undefined) free.set(c, v = this.open(c)); return v; };
 		heap.push(0, [a, 0]); let found = a === b;
-		while (heap.size && !found) {
+		for (let n = 0; heap.size && !found && n < 400000; n++) {
 			const [, [c, g]] = heap.pop(); if (g > best.get(c)) continue; if (c === b) { found = true; break; }
 			const x = cx(c), z = cz(c);
 			for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
@@ -90,7 +90,7 @@ export const seaMethods = {
 	},
 
 	// --- Кораблі ------------------------------------------------------------------------------
-	shipUnlocked(m) { return this.total >= SHIPS[m].need; },
+	shipUnlocked(m) { return this.opened(SHIPS[m]); },
 	/** Чому не можна пустити корабель, або порожній текст. */
 	shipStart(stops) {
 		const st = stops.map(i => this.stop(i)); if (st.length < 2 || st.some(q => !q?.port)) return 'Виберіть два порти';

@@ -1,6 +1,6 @@
 // Спільна гра: гравці острова, їхні каси, власність, статистика та команди. Методи додаються до класу Sim у кінці sim.js.
 // Кожен гравець рахує весь острів у себе. Щоб острови збігалися, змінювати їх можна лише командами act(гравець, назва, дані).
-import { N, GOALS, CARS, SHIPS, PLANES, MONTH } from './sim.js';
+import { N, GOALS, CARS, SHIPS, PLANES, MONTH, each } from './sim.js';
 
 export const MAX_PLAYERS = 4, START_MONEY = 4000;
 export const HUES = ['#ff4238', '#2f86f0', '#ffb400', '#a24bff'];
@@ -17,6 +17,7 @@ const CMD = {
 	station(c, axis, len, k) { return this.buildStation(c, axis, len, k); }, halt(c, axis, k) { return this.buildHalt(c, axis, k); }, dock(c, dir, k) { return this.buildDock(c, dir, k); },
 	depot(c, dir) { return this.buildDepot(c, dir); }, shed(c, dir) { return this.buildShed(c, dir); }, port(c, dir) { return this.buildPort(c, dir); }, airport(c, dir) { return this.buildAirport(c, dir); },
 	signal(c, look) { return this.buildSignal(c, look); }, way(c) { return this.buildWay(c); }, light(c) { return this.buildLight(c); }, unsign(c) { return this.signalOn(c) ? this.removeSignal(c) : false; },
+	line(a, b) { return this.buildLine(a, b); },
 	civic(c, kind, size) { return this.buildCivic(c, kind, size); }, raze(c) { return this.remove(c); },
 	soil(kind, c, size, h, skip) { const p = this.planSoil(kind, c, size, h, new Set(skip)); return this.buildSoil(p) && p.list.map(q => q[0]); },
 	lift(stops, k) { return this.stop(stops[0])?.tracks ? this.buildLift(stops, k) : this.buildPave(stops, k); }, yard(i) { return this.buildYard(this.station(i)); },
@@ -47,13 +48,13 @@ export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number
 export const teamMethods = {
 	/** Виконує команду гравця p. Без спільної гри просто робить те саме. */
 	act(p, name, args = []) {
-		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (!t) return CMD[name].apply(this, args);
+		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Це відкриється в наступних епохах'); return null; } if (!t) return CMD[name].apply(this, args);
 		let out = null; this.by = p; this.seat(p); this.turnMemo = new Map(); // інтерфейс міг заздалегідь щось порахувати лише в одного з гравців
 		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else out = CMD[name].apply(this, args); } catch (e) { console.warn('command', name, args, e); }
 		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
 	},
 	/** Усе, що має власника. */
-	owned() { return [this.trains, this.cars, this.ships, this.planes, this.stations, this.halts, this.depots, this.sheds, this.routes, ...this.sites.map(s => s.civic || [])].flat(); },
+	owned() { return [this.trains, this.cars, this.ships, this.planes, this.stations, this.halts, this.depots, this.sheds, this.routes, [...this.poles.values()], ...this.sites.map(s => s.civic || [])].flat(); },
 	/** Чому гравцеві p цього не можна, або порожній текст. */
 	refuse(p, name, args) {
 		const t = this.team; if (p === 0) return ''; if (LEAD.includes(name)) return 'Це змінює лише лідер'; if (name === 'speed' && t.time === 'lead') return 'Швидкість гри змінює лише лідер';
@@ -65,6 +66,7 @@ export const teamMethods = {
 	whose(o) { const p = o?.own ?? Math.max(0, this.by ?? 0); return this.team?.players[p] ? p : 0; },
 	/** Кому належить споруда в клітинці: номер гравця або -1. Будинки й заводи під захистом лідера. */
 	ownerAt(c) {
+		if (this.poles.has(c)) return this.whose(this.poles.get(c));
 		const o = this.shedAt[c] ? this.shed(this.shedAt[c]) : this.haltAt[c] ? this.stop(this.haltAt[c]) : this.depotAt[c] ? this.depot(this.depotAt[c]) : this.stationAt[c] ? this.station(this.stationAt[c]) : this.civicAt(c); if (o) return this.whose(o);
 		if (this.rail[c] || this.road[c]) return this.deed[c] ? this.whose({ own: this.deed[c] - 1 }) : -1; return this.siteAt[c] >= 0 ? 0 : -1;
 	},
@@ -95,6 +97,7 @@ export const teamMethods = {
 			if (!t.own) { this.seat(0); close(sum); } this.unseat();
 		}
 		if (fresh) this.listen('year', y);
+		if (this.era) { this.stepEra(dt); return; } // епохи йдуть і тоді, коли цілі сховано
 		const g = this.goalsOff && !t ? null : GOALS[this.goal]; if (!g) return; // цілі вимкнено в меню: стоять на місці
 		const [a, b] = this.goalNow();
 		if (a >= b) { this.goal++; if (t?.own) { t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(g.prize, 'prize'); } }); this.unseat(); } else this.earn(g.prize, 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); }
@@ -112,7 +115,7 @@ export const teamMethods = {
 	/** Робить острів спільним; той, хто його відкрив, стає лідером із номером 0. */
 	startTeam(uid, name, rules = {}) {
 		if (this.team) return; this.team = { own: false, touch: 'all', time: 'all', gift: true, free: true, speed: 1, players: [{ id: uid, name, hue: HUES[0], stat: stat(), purse: null }] };
-		for (let c = 0; c < N * N; c++) this.deed[c] = (this.rail[c] || this.road[c]) && this.siteAt[c] < 0 ? 1 : 0;
+		this.deed.fill(0); for (const net of [this.rail, this.road]) each(net, c => { if (this.siteAt[c] < 0) this.deed[c] = 1; });
 		for (const o of this.owned()) o.own = 0; this.by = 0; for (const k in rules) if (TEAM_RULES[k]?.includes(rules[k])) this.setTeam(k, rules[k]); this.unseat();
 	},
 	seatOf(uid) { return this.team ? this.team.players.findIndex(q => q?.id === uid) : -1; },
@@ -126,7 +129,7 @@ export const teamMethods = {
 	dropPlayer(p) {
 		const t = this.team, q = t.players[p]; if (!q || p === 0) return false; if (t.own) { const to = t.players[0].purse; to.money += q.purse.money; to.loan += q.purse.loan; }
 		for (const o of this.owned()) if (o.own === p) o.own = 0;
-		for (let c = 0; c < N * N; c++) if (this.deed[c] === p + 1) this.deed[c] = 1; t.players[p] = null; this.listen('left', q); return true;
+		each(this.deed, (c, m) => { if (m === p + 1) this.deed[c] = 1; }); t.players[p] = null; this.listen('left', q); return true;
 	},
 	/** Правило острова. own: 'y' ділить спільну касу порівну, 'n' знову складає все докупи. */
 	setTeam(k, v) {
@@ -137,7 +140,7 @@ export const teamMethods = {
 		}
 		t.own = own; this.seat(this.by >= 0 ? this.by : 0); return true;
 	},
-	saveTeam() { return this.team ? { team: this.team, deed: Array.from(this.deed).reduce((a, m, c) => (m && a.push(c, m), a), []) } : {}; },
+	saveTeam() { if (!this.team) return {}; const deed = []; each(this.deed, (c, m) => deed.push(c, m)); return { team: this.team, deed }; },
 	loadTeam(d) { this.common = this.purse; if (!d.team) return; this.team = d.team; this.team.players.forEach((q, p) => { if (q) q.hue = HUES[p]; }); for (let i = 0; i < d.deed.length; i += 2) this.deed[d.deed[i]] = d.deed[i + 1]; this.unseat(); },
 };
 /** Гроші й підсумки Sim лежать у касі: this.money означає касу того, чия зараз черга. */

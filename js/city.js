@@ -42,7 +42,7 @@ export const cityMethods = {
 	},
 	buildCivic(c, kind, size = 0) {
 		const p = this.planCivic(c, kind, size), s = p.site; if (p.why || !this.pay(p.cost, 'build')) return null; this.claim(s, c);
-		if (kind === 'home') { s.homes.push(c); if (size) s.flats[c] = size; this.recount(s); this.listen('civic', { s, c }); this.promote(s); return s; }
+		s.live = true; if (kind === 'home') { s.homes.push(c); if (size) s.flats[c] = size; this.recount(s); this.listen('civic', { s, c }); this.promote(s); return s; }
 		const q = { id: this.nextId++, kind, cell: c, side: p.side }; s.civic.push(q); this.units.push(this.freshUnit(q)); this.listen('civic', { s, c }); return q;
 	},
 	freshUnit(q) { return { id: this.nextId++, civic: q.id, kind: q.kind, state: 'home', call: 0, s: 0, v: 0, at4: 0, t: 0, stuck: 0, load: false, path: null }; },
@@ -60,7 +60,7 @@ export const cityMethods = {
 		this.nextCall ??= this.time + 180;
 		if (this.time >= this.nextCall) {
 			const rnd = random(this.seed * 7 + ++this.callNo * 977); this.nextCall = this.time + (80 + rnd() * 140) * (this.units.length ? 1 : 3); // без служб виклики ще рідші
-			const list = this.sites.filter(s => s.kind === 'town' && !s.dead && (s.houses >= CALM || s.civic.length)); let pick = rnd() * list.reduce((n, s) => n + s.houses, 0); const s = list.find(q => (pick -= q.houses) <= 0) || list[0], kind = rnd() < 0.25 ? 'fire' : rnd() < 0.47 ? 'crime' : 'sick';
+			const list = this.sites.filter(s => s.kind === 'town' && !s.dead && !this.asleep(s) && (s.houses >= CALM || s.civic.length)); let pick = rnd() * list.reduce((n, s) => n + s.houses, 0); const s = list.find(q => (pick -= q.houses) <= 0) || list[0], kind = rnd() < 0.25 ? 'fire' : rnd() < 0.47 ? 'crime' : 'sick';
 			const homes = s ? s.homes.slice(1).filter(c => !s.burnt?.[c] && !this.calls.some(q => q.cell === c)) : [];
 			if (homes.length && this.calls.length < 3) this.ring(s, kind, homes[rnd() * homes.length | 0]);
 		}

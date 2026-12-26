@@ -1,6 +1,7 @@
 // Мультяшні моделі: усе складено з простих форм у коді, без зовнішніх файлів.
 import * as THREE from 'three';
 import { CARGO, random } from './sim.js';
+import { works, engine, freight } from './works.js';
 
 const ramp = new THREE.DataTexture(new Uint8Array([150, 205, 255]), 3, 1, THREE.RedFormat);
 ramp.minFilter = ramp.magFilter = THREE.NearestFilter; ramp.needsUpdate = true;
@@ -58,6 +59,8 @@ export const ink = new THREE.MeshBasicMaterial({ color: '#2a2f4f', side: THREE.B
 export const leafInk = shedding(new THREE.MeshBasicMaterial({ color: '#2a2f4f', side: THREE.BackSide })), leafShade = shedding(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }));
 
 /** Збирає форми з кольором в одну геометрію. */
+/** Сипучі вантажі та колір їхніх вагонів. */
+const BULK = { coal: '#6f86a6', iron: '#b5794f', grain: '#69b04a', copper: '#8a6f5c', bauxite: '#7a829f' };
 export class Kit {
 	constructor() { this.p = []; this.c = []; this.m = new THREE.Matrix4(); this.k = new THREE.Color(); }
 	add(geo, color, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) {
@@ -221,7 +224,7 @@ export function site(kind) {
 		k.add(new THREE.ConeGeometry(0.16, 0.5, 10), '#ff7aa8', 0.6, 0.28, 0.5).add(new THREE.ConeGeometry(0.16, 0.5, 10), '#ffc83d', -0.6, 0.28, 0.5);
 		const w = new Kit(); w.add(new THREE.TorusGeometry(0.2, 0.05, 5, 8), '#ffc83d'); for (let i = 0; i < 8; i++) w.add(new THREE.BoxGeometry(0.07, 0.09, 0.09), '#ffc83d', Math.cos(i * Math.PI / 4) * 0.27, Math.sin(i * Math.PI / 4) * 0.27, 0, 0, 0, i * Math.PI / 4);
 		out.spin.push({ geo: w.geo(), pos: [0.38, 0.32, 0.12], axis: 'z', speed: 1.2 });
-	}
+	} else works(kind, k, out);
 	out.geo = k.geo(); return out;
 }
 
@@ -290,7 +293,7 @@ export function car(type, cargo, full, paint) {
 		const a = paint || (big ? '#2f9e8f' : '#ff5a4e');
 		k.box(0.13, 0.025, L, '#2a2f4f', 0, 0.035).box(0.145, 0.12, 0.1, a, 0, 0.045, f - 0.055).box(0.135, 0.05, 0.075, '#a8e3f7', 0, 0.12, f - 0.04).box(0.147, 0.02, 0.105, a, 0, 0.165, f - 0.055);
 		const l = L - 0.13, z = -f + l / 2, col = CARGO[cargo].color;
-		if (['coal', 'iron', 'grain'].includes(cargo)) {
+		if (freight(k, cargo, full, 0.13, l - 0.01, 0.062, z)) { /* вантажі нових епох */ } else if (BULK[cargo]) {
 			for (const s of [-1, 1]) k.box(0.012, 0.07, l, '#ffc83d', s * 0.069, 0.06, z).box(0.15, 0.07, 0.012, '#ffc83d', 0, 0.06, z + s * l / 2);
 			k.box(0.13, 0.01, l, '#454b66', 0, 0.06, z);
 			if (full) for (let i = 0; i < 6; i++) k.add(new THREE.IcosahedronGeometry(0.042, 0), i % 2 ? col : new THREE.Color(col).lerp(new THREE.Color('#fff'), 0.2), (i % 2 - 0.5) * 0.06, 0.125, z + ((i >> 1) - 1) * l * 0.28);
@@ -346,7 +349,7 @@ export function dwarf() { return new Kit().box(0.15, 0.04, 0.11, '#8a92ab').box(
 const bogie = (k, z, r = 0.04, gap = 0.12) => { k.box(0.17, 0.03, gap + 0.1, '#30354f', 0, r - 0.005, z); for (const s of [-1, 1]) { k.box(0.014, 0.034, gap + 0.07, '#59617e', s * 0.118, r - 0.012, z); for (const d of [-1, 1]) k.tube(r, 0.026, '#8d97b3', s * 0.1, r, z + d * gap / 2, true, 10).tube(r * 0.45, 0.032, '#30354f', s * 0.1, r, z + d * gap / 2, true, 6); } };
 const buffers = (k, half) => { for (const e of [-1, 1]) { k.box(0.045, 0.028, 0.05, '#30354f', 0, 0.062, e * (half + 0.012)); for (const s of [-1, 1]) k.tube(0.013, 0.036, '#59617e', s * 0.072, 0.09, e * (half + 0.012)).tube(0.023, 0.01, '#8d97b3', s * 0.072, 0.09, e * (half + 0.029)); } };
 export function loco(m, paint) {
-	const k = new Kit(), glass = '#a8e3f7';
+	const k = new Kit(), glass = '#a8e3f7'; if (m > 2) return engine(m, k, paint, bogie, buffers);
 	if (m === 0) { // паровоз із тендером
 		const c = '#2c7f70'; for (const z of [0, 0.115, 0.23]) for (const s of [-1, 1]) k.tube(0.054, 0.026, '#d8402f', s * 0.1, 0.054, z, true, 14).tube(0.02, 0.034, '#fff3d6', s * 0.1, 0.054, z, true, 8);
 		for (const s of [-1, 1]) k.box(0.01, 0.016, 0.26, '#e4e9f2', s * 0.124, 0.035, 0.115).box(0.045, 0.05, 0.09, '#d8402f', s * 0.105, 0.07, 0.285).tube(0.028, 0.026, '#30354f', s * 0.1, 0.028, 0.31, true, 9);
@@ -383,8 +386,8 @@ export function wagon(cargo, full, paint) {
 	if (cargo === 'pax') {
 		const c = paint || '#ff5a7f'; k.box(0.208, 0.18, 0.48, '#fff3d6', 0, 0.1).box(0.213, 0.055, 0.484, c, 0, 0.103).box(0.213, 0.014, 0.484, c, 0, 0.255).box(0.215, 0.018, 0.5, '#59617e', 0, 0.28).box(0.16, 0.018, 0.48, '#7a829f', 0, 0.297);
 		for (let i = -2; i <= 2; i++) k.box(0.214, 0.06, 0.055, full ? '#ffe27a' : '#8fd3ee', 0, 0.178, i * 0.078); for (const e of [-1, 1]) k.box(0.212, 0.13, 0.034, '#e9cfa0', 0, 0.112, e * 0.215).box(0.09, 0.15, 0.02, '#454b66', 0, 0.1, e * 0.248); for (const z of [-0.12, 0.12]) k.cyl(0.018, 0.018, 0.012, '#454b66', 0, 0.315, z, 8);
-	} else if (['coal', 'iron', 'grain'].includes(cargo)) {
-		const body = { coal: '#6f86a6', iron: '#b5794f', grain: '#69b04a' }[cargo], dark = new THREE.Color(body).multiplyScalar(0.72); k.box(0.17, 0.02, 0.45, '#30354f', 0, 0.105);
+	} else if (freight(k, cargo, full, 0.19, 0.45, 0.105)) { /* вантажі нових епох */ } else if (BULK[cargo]) {
+		const body = BULK[cargo], dark = new THREE.Color(body).multiplyScalar(0.72); k.box(0.17, 0.02, 0.45, '#30354f', 0, 0.105);
 		for (const s of [-1, 1]) { k.box(0.018, 0.125, 0.48, body, s * 0.1, 0.103).box(0.2, 0.125, 0.018, body, 0, 0.103, s * 0.231).box(0.026, 0.014, 0.49, dark, s * 0.1, 0.225); for (let i = -2; i <= 2; i++) k.box(0.012, 0.12, 0.018, dark, s * 0.112, 0.104, i * 0.105); }
 		if (full) for (let i = 0; i < 15; i++) k.add(new THREE.IcosahedronGeometry(0.046 + rnd() * 0.018, 0), i % 3 ? col : pale, (i % 3 - 1) * 0.056, 0.205 + (i % 3 === 1 ? 0.03 : 0), ((i / 3 | 0) - 2) * 0.092);
 	} else if (cargo === 'wood') {

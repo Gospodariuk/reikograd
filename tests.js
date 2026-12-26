@@ -1,6 +1,7 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
 import { Sim, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
 
+const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
 /** Найближче місце станції біля об'єкта site, якомога ближче до target. */
 export function spot(sim, site, target) {
 	let best = null, score = 1e9;
@@ -30,7 +31,7 @@ export function run() {
 	// острови
 	for (let seed = 1; seed <= 12; seed++) {
 		const s = new Sim(seed), kinds = new Set(s.sites.map(q => q.kind));
-		ok(`seed ${seed}: ${s.sites.length} sites, land ${(100 * s.H.filter(h => h > 0.25).length / s.H.length).toFixed(0)}%`, kinds.size === Object.keys(SITES).length && s.sites.length >= 14);
+		ok(`seed ${seed}: ${s.sites.length} sites, land ${(100 * s.H.filter(h => h > 0.25).length / s.H.length).toFixed(0)}%`, kinds.size === BASIC.length && s.sites.length >= 14);
 		s.money = 1e6;
 		const coal = s.sites[0], power = s.sites[1];
 		ok(`seed ${seed}: coal line can be built`, connect(s, coal, power));
@@ -124,7 +125,7 @@ export function lands() {
 			const o = { land, size, towns: 'sml'[i % 3], sites: 'sml'[i / 3 | 0] }, t0 = performance.now(), s = new Sim(i * 97 + 5, o); slow = Math.max(slow, performance.now() - t0); s.money = 1e6;
 			const kinds = new Set(s.sites.map(q => q.kind)), dry = [...s.H].filter(h => h > 0.25), n = `${o.towns}${o.sites}`;
 			sum.land += dry.length / s.H.length / all; sum.high += dry.filter(h => h > 1.5).length / dry.length / all; sum.sites += s.sites.length / all;
-			if (kinds.size !== Object.keys(SITES).length || s.sites.filter(q => q.kind === 'town').length < 3) bad.push(n + ' kinds ' + kinds.size);
+			if (kinds.size !== BASIC.length || s.sites.filter(q => q.kind === 'town').length < 3) bad.push(n + ' kinds ' + kinds.size);
 			if (!s.joined()) bad.push(n + ' cut off'); if (!s.sites.every(q => q.cells.every(c => s.siteAt[c] === q.id && s.H[c] > 0.25))) bad.push(n + ' bad site');
 			const l = connect(s, s.sites[0], s.sites[1]); if (!l) bad.push(n + ' no coal line'); else if (1e6 - s.money > 3000) bad.push(n + ' coal line costs ' + (1e6 - s.money));
 			const text = s.save(); if (Sim.load(text).save() !== text) bad.push(n + ' save differs');
@@ -165,7 +166,7 @@ export function islands() {
 		const bad = [], t0 = performance.now(), seen = [];
 		for (let seed = 1; seed <= 4; seed++) {
 			const s = new Sim(seed * 31, { size, towns, sites }), kinds = new Set(s.sites.map(q => q.kind)), t = s.sites.filter(q => q.kind === 'town'); s.money = 1e6; seen.push(s.sites.length);
-			if (kinds.size !== Object.keys(SITES).length || t.length < 3) bad.push(`${seed}: kinds ${kinds.size}, towns ${t.length}`);
+			if (kinds.size !== BASIC.length || t.length < 3) bad.push(`${seed}: kinds ${kinds.size}, towns ${t.length}`);
 			if (!s.sites.every(q => q.cells.every(c => s.siteAt[c] === q.id))) bad.push(seed + ': sites overlap');
 			if (!connect(s, s.sites[0], s.sites[1])) bad.push(seed + ': no coal line');
 			const text = s.save(); if (Sim.load(text).save() !== text) bad.push(seed + ': save differs');
@@ -587,4 +588,31 @@ export async function rooms(Room, delay = 30) {
 	const lead = now.find(r => r.leading), rest = now.filter(r => r !== lead); lead.cut(); ok('room: another player takes the lead', await until(() => rest.some(r => r.leading))); const tick = rest[0].tick; rest[0].send('soil', ['up', 2500, 3, 0, []]); ok('room: the game goes on', await until(() => rest.every(r => r.tick > tick + 60))); a === lead ? 0 : 0; await level(rest, 'room: equal after the leader left');
 	const back = await come(lead.me.uid, code); ok('room: the lost player returns', await until(() => back.ready && back.sim.seatOf(lead.me.uid) >= 0)); const L = [...rest, back]; await level(L, 'room: equal after the return'); const time = Math.max(...L.map(r => r.sim.time)); for (const r of L) { clearInterval(r.clock); await r.leave(); }
 	const alone = await come('vira', code); ok('room: the island waits for players', await until(() => alone.leading && alone.sim.time >= time - 0.5 && alone.sim.stations.length === 1)); await alone.leave(); for (const r of list) { clearInterval(r.clock); if (!r.closed) r.closed = true; } return out;
+}
+/** Епохи, електрика та великі острови. */
+export function ages() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm' }, run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
+	for (const size of ['m', '100', '250', '1000']) {
+		const s = new Sim(21, { ...easy, size }), kinds = new Set(s.sites.map(q => q.kind)); ok(`ages ${size}: every kind of site`, kinds.size === Object.keys(SITES).length); ok(`ages ${size}: first age`, s.era.n === 0 && !s.unlocked(1) && !s.unlocked(2) && s.unlocked(0));
+		ok(`ages ${size}: later things are refused`, !s.act(0, 'line', [id(9, 9), id(12, 9)]) && !s.act(0, 'airport', [id(20, 20), 0]) && s.poles.size === 0); ok(`ages ${size}: later sites sleep`, s.sites.filter(q => s.shut(q)).every(q => !s.offers(q).length));
+		const mine = s.sites.find(q => q.kind === 'coalmine'), power = s.sites.filter(q => q.kind === 'power').sort((a, b) => Math.hypot(a.x - mine.x, a.z - mine.z) - Math.hypot(b.x - mine.x, b.z - mine.z))[0], link = connect(s, mine, power), rest = Math.round(s.money);
+		ok(`ages ${size}: coal line fits the first money (${rest} left)`, !!link && rest > 700); const t = link && s.buyTrain(0, 2, link.map(q => q.id)); let sec = 0; while (t && !s.era.done.includes(0) && sec < 900) { run2(s, 5); sec += 5; } ok(`ages ${size}: 80 coal in ${sec} s, money ${Math.round(s.money)}`, sec < 900 && s.money > rest - 700);
+		const twin = Sim.load(s.save()); ok(`ages ${size}: save keeps the age`, twin.save() === s.save()); run2(s, 20); const one = s.save(); run2(twin, 20); ok(`ages ${size}: the same after loading`, twin.save() === one);
+		s.money = 1e6; s.era.done = [0, 1, 2, 3, 4, 5]; const heard = []; s.listen = (e, d) => heard.push([e, d]); run2(s, 1); ok(`ages ${size}: second age`, s.era.n === 1 && s.unlocked(1) && s.unlocked(3) && !s.unlocked(2) && heard.some(e => e[0] === 'era' && e[1] === 1)); s.era.done = [0, 1, 2, 3, 4, 5]; run2(s, 1); ok(`ages ${size}: third age`, s.era.n === 2 && s.unlocked(4));
+		const town = s.sites.filter(q => q.kind === 'town').sort((a, b) => Math.hypot(a.x - power.x, a.z - power.z) - Math.hypot(b.x - power.x, b.z - power.z))[0], beside = q => { for (const c of q.cells) for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) { const k = c + b * N + a; if (s.poleFree(k, cx(k), cz(k))) return k; } }, far = Math.hypot(town.x - power.x, town.z - power.z);
+		let at = beside(power), good = true; const end = beside(town); while (at !== end && good) { const d = Math.hypot(cx(end) - cx(at), cz(end) - cz(at)), k = Math.min(1, 100 / d), next = k === 1 ? end : id(Math.round(cx(at) + (cx(end) - cx(at)) * k), Math.round(cz(at) + (cz(end) - cz(at)) * k)); good = !!s.act(0, 'line', [at, next]); at = next; }
+		ok(`grid ${size}: line to a town (${Math.round(far)} cells)`, good); s.stoke(power, 'coal', 200); run2(s, 2); ok(`grid ${size}: the town has power`, town.volt > 0.9); if (t) s.act(0, 'sell', [t.id]); const was = s.year.income, charge = power.charge; run2(s, 30); ok(`grid ${size}: pays for it and burns fuel`, (s.year.income > was || s.lastYear?.income > was) && power.charge < charge);
+		const copy = Sim.load(s.save()); ok(`grid ${size}: save keeps poles`, copy.poles.size === s.poles.size && copy.sites[town.id].volt === town.volt && copy.save() === s.save()); const cut = [...s.poles.keys()][1]; s.act(0, 'raze', [cut]); run2(s, 1); ok(`grid ${size}: a cut line`, !s.poles.has(cut));
+	}
+	const old = new Sim(7); ok('ages: old islands stay as they were', !old.era && !old.modern && new Set(old.sites.map(q => q.kind)).size === BASIC.length && !old.sites.some(q => SITES[q.kind].mod)); return out;
+}
+/** Спільна гра на великому острові з епохами: двоє гравців, окремі каси. */
+export async function wide(Room, size = '1000') {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), base = fakeBase(30), nap = ms => new Promise(r => setTimeout(r, ms)), until = async (f, ms = 90000) => { const t = performance.now(); while (performance.now() - t < ms) { if (f()) return true; await nap(40); } return false; };
+	const heard = [], come = async (uid, code) => { const c = base.client(), r = new Room(c.db, { uid, name: uid }, code, '1', { sim(s) { s.me = s.seatOf(uid); s.unseat(); s.listen = (e, d) => { if (e === 'era') heard.push(uid + d); }; }, did() {}, closed(w) { r.why = w; }, change() {} }); r.clock = setInterval(() => r.drive(performance.now()), 25); await r.open(); return r; };
+	const start = new Sim(33, { ...REAL, fuel: 'norm', era: 'y', size }), text = start.save(); ok(`wide ${size}: the island travels as ${Math.round(text.length / 1024)} KB`, text.length < 1.4e6); const boss = base.client(), code = await Room.create(boss.db, { uid: 'anna', name: 'anna' }, start, 'Великий', { own: 'y' });
+	const t0 = performance.now(), a = await come('anna', code), b = await come('bohdan', code); ok(`wide ${size}: both are in (${Math.round(performance.now() - t0)} ms)`, await until(() => [a, b].every(r => r.ready && r.sim.team.players.filter(Boolean).length === 2)));
+	const mine = b.sim.sites.find(q => q.kind === 'coalmine'), p = spot(b.sim, mine, b.sim.sites.find(q => q.kind === 'power')); let got = 0; b.send('station', [p[0], p[1], 3, 0], r => { got = r ? 1 : -1; }); await until(() => got && a.sim.stations.length === 1, 20000); ok(`wide ${size}: a station for both`, got === 1 && a.sim.stations.length === 1);
+	const same = async n => { a.send('speed', [0]); const still = await until(() => a.sim.team.speed === 0 && b.sim.team.speed === 0 && a.tick === b.tick && a.done === b.done, 30000); ok(n, still && a.sim.save() === b.sim.save()); a.send('speed', [1]); await nap(500); };
+	await nap(4000); await same(`wide ${size}: equal islands`); ok(`wide ${size}: own purses, one age`, b.sim.team.own && a.sim.era.n === 0); ok(`wide ${size}: nobody drifted`, !a.drift && !b.drift); for (const r of [a, b]) { clearInterval(r.clock); await r.leave(); } return out;
 }

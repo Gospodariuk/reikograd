@@ -144,14 +144,14 @@ export class Room {
 	/** Показує іншим, де зараз курсор: точка острова [x, z]. Викликати щокадру: зайве відкидає сама. */
 	point(p) {
 		const now = performance.now(); if (!p || now - (this.pointAt || 0) < 90 || !this.online || Object.keys(this.live).length < 2) return;
-		const v = Math.round((p[0] + 1) * 64) * 65536 + Math.round((p[1] + 1) * 64); if (v === this.pointed) return; this.pointed = v; this.pointAt = now; this.set('cur/' + this.me.uid, v); // правила бази дозволяють тут лише число
+		const v = Math.round((p[0] + 1) * 64) * 1048576 + Math.round((p[1] + 1) * 64); if (v === this.pointed) return; this.pointed = v; this.pointAt = now; this.set('cur/' + this.me.uid, v); // правила бази дозволяють тут лише число
 	}
 	/** Запам'ятовує останні точки чужих курсорів, щоб вести їх плавно. */
 	trace(all) {
 		const now = performance.now(); this.cur = all; this.trails ||= new Map(); for (const u of this.trails.keys()) if (!(u in all)) this.trails.delete(u);
 		for (const u in all) {
 			const v = all[u]; let q = this.trails.get(u); if (!q) this.trails.set(u, q = { v: null, list: [] }); if (q.v === v || !(v >= 0)) continue; q.v = v;
-			const p = { t: now, x: Math.floor(v / 65536) / 64 - 1, z: v % 65536 / 64 - 1 }, last = q.list[q.list.length - 1];
+			const p = { t: now, x: Math.floor(v / 1048576) / 64 - 1, z: v % 1048576 / 64 - 1 }, last = q.list[q.list.length - 1];
 			if (last && now - last.t > 200) q.list.push({ ...last, t: now - 120 }); q.list.push(p); while (q.list.length > 12) q.list.shift(); // після паузи рушаємо з місця, а не доганяємо здалеку
 		}
 	}

@@ -33,7 +33,7 @@ export function makeTogether(kit) {
 			sim: s => { s.me = Math.max(0, s.seatOf(me.uid)); s.unseat(); kit.show(s, first); if (first) { first = false; if (hub) { hub.keepRoom(code, r.meta.name).catch(() => null); hub.dropInvite(code).catch(() => null); } } }, did: kit.did, change: () => kit.redraw(),
 			closed: w => { if (T.room !== r) return; T.room = null; stop(); word = END[w] || ''; bad = true; if (hub && (w === 'gone' || w === 'kick')) hub.dropRoom(code).catch(() => null); kit.exit('team'); },
 		});
-		T.room = r; go(); try { await r.open(); const t = performance.now(); while (first && T.room === r) { if (performance.now() - t > 25000 && !r.away) throw new Error('slow'); if (r.away) throw new Error('away'); await new Promise(q => setTimeout(q, 100)); } } catch (e) { if (T.room === r) { T.room = null; stop(); r.leave().catch(() => null); if (e.message === 'away') { say('Лідера зараз немає, а без нього цей острів чекає. Спробуйте пізніше.', true); return; } throw e; } }
+		T.room = r; go(); try { await r.open(); const t = performance.now(); while (first && T.room === r) { if (performance.now() - t > 60000 && !r.away) throw new Error('slow'); if (r.away) throw new Error('away'); await new Promise(q => setTimeout(q, 100)); } } catch (e) { if (T.room === r) { T.room = null; stop(); r.leave().catch(() => null); if (e.message === 'away') { say('Лідера зараз немає, а без нього цей острів чекає. Спробуйте пізніше.', true); return; } throw e; } }
 	}
 	// вкладку сховано: браузер зупиняє кадри, тому час рухає окремий потік
 	let worker = null; const beat = () => { if (document.hidden) T.room?.drive(performance.now()); };

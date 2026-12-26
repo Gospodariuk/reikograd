@@ -6,13 +6,13 @@ import { N, DX, DZ, DECK, PRICE, DOZER, WAGON_CAP, id, cx, cz, resample } from '
 import { Exact as Math } from './exact.js';
 
 export const PLANES = [
-	{ name: 'Ластівка', kind: 'пасажирський літак', pax: true, price: 3000, speed: 5.5, max: 2, upkeep: 1.5, need: 500, gas: 'гас', fuel: 0.9 },
-	{ name: 'Пелікан', kind: 'вантажний літак', pax: false, price: 3200, speed: 5, max: 3, upkeep: 1.5, need: 500, gas: 'гас', fuel: 1 },
-	{ name: 'Альбатрос', kind: 'реактивний лайнер', pax: true, price: 9500, speed: 9, max: 6, upkeep: 3, need: 4000, gas: 'гас', fuel: 1.8 },
-	{ name: 'Кондор', kind: 'важкий вантажний літак', pax: false, price: 10500, speed: 8, max: 8, upkeep: 3.2, need: 4000, gas: 'гас', fuel: 2 },
+	{ name: 'Ластівка', kind: 'пасажирський літак', pax: true, price: 3000, speed: 5.5, max: 2, upkeep: 1.5, need: 500, age: 1, gas: 'гас', fuel: 0.9 },
+	{ name: 'Пелікан', kind: 'вантажний літак', pax: false, price: 3200, speed: 5, max: 3, upkeep: 1.5, need: 500, age: 1, gas: 'гас', fuel: 1 },
+	{ name: 'Альбатрос', kind: 'реактивний лайнер', pax: true, price: 9500, speed: 9, max: 6, upkeep: 3, need: 4000, age: 2, gas: 'гас', fuel: 1.8 },
+	{ name: 'Кондор', kind: 'важкий вантажний літак', pax: false, price: 10500, speed: 8, max: 8, upkeep: 3.2, need: 4000, age: 2, gas: 'гас', fuel: 2 },
 ];
 /** Що беруть вантажні літаки: сировина для неба заважка. */
-export const AIR_CARGO = ['food', 'planks', 'steel', 'toys'];
+export const AIR_CARGO = ['food', 'planks', 'steel', 'toys', 'furniture', 'cable', 'alu', 'tech'];
 export const AIR_REACH = 5, BAYS = [-1.7, 0, 1.7];
 const LINE = -1.08, PARK = 0.15; // вісь смуги й місце стоянки впоперек аеропорту
 const R = 2.4, TAXI = 1.2, LAND = 2.6, SLOPE = 9, FINAL = 3, APART = 10, UNEVEN = 0.8;
@@ -112,7 +112,7 @@ export const airMethods = {
 	},
 
 	// --- Літаки --------------------------------------------------------------------------------------
-	planeUnlocked(m) { return this.total >= PLANES[m].need; },
+	planeUnlocked(m) { return this.opened(PLANES[m]); },
 	/** Чому не можна пустити літак, або порожній текст. */
 	planeStart(stops) {
 		const st = stops.map(i => this.stop(i)); if (st.length < 2 || st.some(q => !q?.air)) return 'Виберіть два аеропорти';

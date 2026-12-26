@@ -96,7 +96,7 @@ export const peopleMethods = {
 		}
 	},
 	/** Перемальовує вулиці навколо міста, коли воно змінилося. */
-	repave(s) { if (this.dirty) for (const c of s.cells) for (let d = -1; d < 4; d++) { const e = d < 0 ? c : this.sim.next(c, d); if (e >= 0 && this.sim.road[e]) this.dirty.add((cz(e) / 16 | 0) * (N / 16) + (cx(e) / 16 | 0)); } },
+	repave(s) { if (this.dirty) for (const c of s.cells) for (let d = -1; d < 4; d++) { const e = d < 0 ? c : this.sim.next(c, d); if (e >= 0 && this.sim.road[e]) this.dirty.add((cz(e) / 16 | 0) * this.K + (cx(e) / 16 | 0)); } },
 
 	// --- Перехожі ---------------------------------------------------------------------------
 	/** Усі вулиці з тротуаром, що належать місту. */

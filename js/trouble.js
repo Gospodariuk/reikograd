@@ -15,31 +15,31 @@ export const troubleMethods = {
 	watch(dt) { for (const t of this.fleet()) if (t.state === 'run' && t.v < 0.05) t.still = (t.still || 0) + dt; else if (t.still) delete t.still; },
 	/** Усі клітинки мережі, з'єднані з даними. */
 	spread(net, cells) {
-		const seen = new Uint8Array(N * N), todo = []; for (const c of cells) if (!seen[c]) { seen[c] = 1; todo.push(c); }
+		const seen = this.vast ? {} : new Uint8Array(N * N), todo = []; for (const c of cells) if (!seen[c]) { seen[c] = 1; todo.push(c); }
 		for (let i = 0; i < todo.length; i++) for (let d = 0; d < 8; d++) if (net[todo[i]] >> d & 1) { const e = this.next(todo[i], d); if (e >= 0 && !seen[e]) { seen[e] = 1; todo.push(e); } }
 		return { seen, list: todo };
 	},
 	/** Місце розриву між двома частинами мережі: [x, z], або null, якщо вони з'єднані. */
 	gap(net, a, b) {
 		const p = this.spread(net, a); if (b.some(c => p.seen[c])) return null;
-		const q = this.spread(net, b), from = new Int32Array(N * N).fill(-1), todo = [...p.list]; for (const c of todo) from[c] = c;
-		for (let i = 0; i < todo.length; i++) {
-			const c = todo[i]; if (q.seen[c]) { const o = from[c]; return [(cx(c) + cx(o)) / 2, (cz(c) + cz(o)) / 2]; }
-			for (let d = 0; d < 4; d++) { const e = this.next(c, d); if (e >= 0 && from[e] < 0) { from[e] = from[c]; todo.push(e); } }
+		const q = this.spread(net, b), from = new Map(), todo = [...p.list]; for (const c of todo) from.set(c, c);
+		for (let i = 0; i < todo.length && i < 150000; i++) {
+			const c = todo[i]; if (q.seen[c]) { const o = from.get(c); return [(cx(c) + cx(o)) / 2, (cz(c) + cz(o)) / 2]; }
+			for (let d = 0; d < 4; d++) { const e = this.next(c, d); if (e >= 0 && !from.has(e)) { from.set(e, from.get(c)); todo.push(e); } }
 		}
 		return [cx(b[0]), cz(b[0])];
 	},
 	/** Що перекриває шлях водою від клітинки a до b: {what, at} або null. */
 	dyke(a, b) {
 		const cost = new Map([[a, 0]]), prev = new Map(), rows = [[a], []]; let done = false;
-		for (let k = 0; k < rows.length && !done && k < 60; k++) for (let i = 0; i < rows[k].length; i++) {
+		for (let k = 0; k < rows.length && !done && k < 60 && cost.size < 200000; k++) for (let i = 0; i < rows[k].length; i++) {
 			const c = rows[k][i]; if (cost.get(c) !== k) continue; if (c === b) { done = true; break; }
 			for (let d = 0; d < 4; d++) {
 				const e = this.next(c, d); if (e < 0 || (this.H[e] >= -0.02 && this.H0[e] >= -0.02)) continue; // справжня суша
 				const w = k + (this.wet(e) ? 0 : 1); if (w < (cost.get(e) ?? 1e9)) { cost.set(e, w); prev.set(e, c); (rows[w] ||= []).push(e); }
 			}
 		}
-		if (!done) return null;
+		if (!done || cost.size > 200000) return null;
 		let hit = -1; for (let c = b; c !== undefined; c = prev.get(c)) if (!this.wet(c)) hit = c;
 		if (hit < 0) return { what: 'вузька протока', at: [cx(b), cz(b)] };
 		return { what: this.haltAt[hit] ? 'причал порту' : this.rail[hit] ? 'залізничний міст' : this.road[hit] ? 'дорожній міст' : 'засипана вода', at: [cx(hit), cz(hit)] };
@@ -76,7 +76,7 @@ export const troubleMethods = {
 		return { brief: 'немає де повернути', why: `${rail ? 'Колія' : 'Дорога'} є, але повороти на ній не дають проїхати всім маршрутом.`, fix: rail ? 'Доведіть колію до обох країв станції або прокладіть її заново без різких відгалужень.' : 'З\'єднайте дорогу з іншого боку зупинки.', at: pos };
 	},
 	/** Вантаж, якого на маршруті вже ніхто не приймає. */
-	stale(t) { return t.cars.filter(w => w.n >= 1 && !t.stops.some(b => this.serves(this.stop(b)).some(q => q.id !== w.from && SITES[q.kind].take.includes(w.cargo)))); },
+	stale(t) { return t.cars.filter(w => w.n >= 1 && !t.stops.some(b => this.serves(this.stop(b)).some(q => q.id !== w.from && this.takes(q, w.cargo)))); },
 	dump(t) { for (const w of this.stale(t)) w.n = 0; },
 	/** Чому транспорт їздить порожнім. */
 	hungry(t) {
