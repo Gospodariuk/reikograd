@@ -18,7 +18,7 @@ p{margin:0}
 .card{background:var(--card);border-radius:16px;box-shadow:0 3px 0 #1f2b5626,0 8px 24px #1f2b5626}
 button{font:inherit;color:inherit;border:0;border-radius:12px;background:#eaf1fb;min-height:40px;padding:8px 14px;cursor:pointer;box-shadow:0 3px 0 #c3d0e8}
 button:hover{background:#dce8f8}
-button:active{transform:translateY(2px);box-shadow:0 1px 0 #c3d0e8}
+button,[data-act]{touch-action:manipulation}button:active{transform:translateY(2px);box-shadow:0 1px 0 #c3d0e8}
 button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
 button:disabled{opacity:.45;cursor:default}
 button.main{background:var(--red);color:#fff;box-shadow:0 3px 0 #c43a32;font-weight:700}

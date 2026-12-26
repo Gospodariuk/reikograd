@@ -246,7 +246,7 @@ function drawTags() {
 		const k = 's' + s.id, t = tag(k, '', 'site ' + s.id), m = (s.size - 1) / 2; live.add(k);
 		const out = sim.offers(s).map(c => `${ic(c)} ${Math.floor(s.stock[c] || 0)}`).join(' '), need = SITES[s.kind].take.filter(c => s.kind !== 'town' && found5(c)).map(c => ic(c)).join('');
 		const html = `<b>${s.name}</b>${s.volt > 0 ? BOLT : ''}${sim.shut(s) ? `<br><span class="muted">ще не відкрито</span>` : view.dist < 52 ? `<br>${need ? need + ' → ' : ''}${out || (SITES[s.kind].plant ? BOLT : '')}` : ''}`;
-		if (t.h !== html) t.innerHTML = t.h = html;
+		paint5(t, html);
 		t.classList.toggle('hot', near.includes(s)); put(t, view.screen(s.x + m, sim.ground(s.x + m, s.z + m) + (s.kind === 'town' ? 1.35 : 1.5), s.z + m));
 	}
 	const label = (st, act, cls, own, c) => {
@@ -655,12 +655,15 @@ const photo = makePhoto({ btn, vista, view, sound, pace: () => pace(), room: () 
 let lookAt = null; const lesson = makeLesson({ btn, esc, sim: () => sim, rev: () => rev + ',' + sim.sheds.length, run: (n, a, f) => run(n, a, f), look: () => view.look, fly: (x, z, d) => { view.follow = null; view.jump(x, z, (d || 17) * (innerWidth < 620 ? 1.35 : 1)); }, reset: () => { lookAt = [view.goal.x, view.goal.z, view.distGoal, view.yawGoal]; },
 	moved: () => !!lookAt && (Math.hypot(view.goal.x - lookAt[0], view.goal.z - lookAt[1]) > 3 || Math.abs(view.distGoal - lookAt[2]) > 3 || Math.abs(view.yawGoal - lookAt[3]) > 0.3),
 	save: L => { prefs.lesson = L && slot ? { id: slot.id, step: L.step, a: L.a.id, b: L.b.id, cargo: L.cargo, off: L.off } : null; keepPrefs(); } });
-const study = makeStudy({ btn, esc, fmt, ic, coin: () => coin(money5()[0]), picture, vista, sim: () => sim, fresh: q => fresh5(q) });
+const study = makeStudy({ btn, esc, fmt, ic, coin: () => coin(money5()[0]), picture, vista, sim: () => sim, fresh: q => fresh5(q), paint: (el, h) => paint5(el, h) });
 const ways = makeRoutes({ btn, esc, fmt, signed: n => signed(n), ic, chip: r => chip(r), picture, vista, prefs, keep: () => keepPrefs(), sim: () => sim, rev: () => rev, alarm: t => alarm(t), sure: () => sure, run: (n, a, f) => run(n, a, f),
 	done: (n, cells, r) => { if (cells) { SFX.build(); cells.forEach((c, i) => { if (i % 3 === 0) view.burst(c); }); } else SFX.win(); news(`${r.name}: ${cells ? (r.kind === 'rail' ? 'колію покращено' : 'дорогу покращено') : 'транспорт оновлено'}`); if (playing) draw(); } });
-let held = false, building = '', stale = false;
+/** Елемент, який зараз натиснуто. Поки кнопку тримають, її частину сторінки не перемальовуємо: інакше кнопку замінить нова, і натискання загубиться. */
+let held = null, press = 0, pressed = null; const still = el => !!held && el.contains(held);
+const paint5 = (el, h) => { if (el.h !== h && !still(el)) el.innerHTML = el.h = h; };
+let building = '', stale = false;
 function draw() {
-	const m = Math.floor(sim.time / MONTH), rate = sim.perMinute(), set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; };
+	const m = Math.floor(sim.time / MONTH), rate = sim.perMinute(), set = paint5;
 	if (study.on) study.draw($('study')); $('photo').hidden = !photo.on; if (photo.on) { set($('photo'), photo.html()); return; }
 	if (lesson.tick()) { SFX.win(); rev5 = -1; } $('undo').hidden = !undoable(); arrows();
 	set($('bank'), `<button data-act="open money" title="Фінанси, графіки й валюта" aria-label="Фінанси, графіки й валюта"></button>${coin(money5()[0])}<div><div id="money" class="num${sim.money < 0 ? ' poor' : ''}">${sim.free ? `∞&nbsp;${money5()[0]}` : sum5(sim.money)}</div><div id="rate">${rate >= 0 ? '+' : ''}${sum5(rate)} за хвилину</div></div>`);
@@ -690,7 +693,7 @@ function draw() {
 	if (sign !== drawnRoutes) { drawnRoutes = sign; view.drawRoutes(live.map(r => ({ color: r.color, lines: sim.routeLines(r) }))); }
 	if (cab) set($('cabbar'), `<b>${cab.name}</b><span>${Math.round(cab.v * 40)} км/год</span>${btn('horn', 'Гудок')}${btn('outside', cab.plane === undefined ? 'Вийти з кабіни' : 'До огляду', 'main')}`);
 	$('side').classList.toggle('up', !!group);
-	if (held || (document.activeElement?.tagName === 'INPUT' && $('side').contains(document.activeElement))) return; // не заважаємо набирати назву
+	if (still($('side')) || (document.activeElement?.tagName === 'INPUT' && $('side').contains(document.activeElement))) return; // не заважаємо набирати назву
 	view.paintOwners(T.room && sim.team && prefs.owners !== false && sim.team.players.filter(Boolean).length > 1 ? sim.team.players.map(q => q?.hue || '') : null);
 	let html = page && !cab ? PAGES[page[0]](...page) : null; if (html && sim.team && /^(station|depot|shed|signal)$/.test(page[0])) html = html.replace('</header>', () => '</header>' + keeper(page[0] === 'signal' ? sim.ownerAt(page[1]) : sim.whose(page[0] === 'station' ? sim.stop(page[1]) : sim[page[0]](page[1])))); if (page && !html && !cab) page = null;
 	$('side').hidden = !html; $('side').classList.toggle('broad', ['routes', 'route', 'site'].includes(page?.[0])); if (html) set($('side'), html); if (page?.[0] === 'map' && html) drawMap($('map'), sim, view, page[1] && { ...search(sim, page[1], view.look), color: CARGO[page[1]].color });
@@ -793,7 +796,7 @@ const T = makeTogether({
 	btn, head, esc, fmt, signed, prefs, keepPrefs, store, link, saves, version: VERSION, sure: () => sure, confirm: k => { if (sure === k) return true; sure = k; return false; }, tell: t => { if (playing) news(t); else { trouble = t; drawIntro(); trouble = ''; } },
 	open: p => { page = p; if (playing) draw(); }, exit: to => { ACT.exit(); scene = to; drawIntro(); }, did: (e, out) => { if (out && SHOW[e.c]) for (const c of SHOW[e.c](e.a)) if (c >= 0) view.burst(c, 0.7); },
 	show: (s, first) => { if (first) { slot = null; group = null; use(s); ACT.begin(); draw(); if (s.era && !s.free && !s.era.n && s.time < MONTH * 3 + 8) greet('Почати гру'); } else use(s, true); },
-	redraw: () => { if (playing) { ui = 0; return; } if (/^(main|team|mates|new)$/.test(scene) && !(document.activeElement?.tagName === 'INPUT' && $('start').contains(document.activeElement))) drawIntro(); },
+	redraw: function later5() { if (playing) { ui = 0; return; } if (still($('start'))) { setTimeout(later5, 120); return; } if (/^(main|team|mates|new)$/.test(scene) && !(document.activeElement?.tagName === 'INPUT' && $('start').contains(document.activeElement))) drawIntro(); },
 });
 T.can = () => store.canLogin; Object.assign(ACT, T.ACT);
 $('opts').addEventListener('wheel', e => { const o = $('opts'); if (o.scrollWidth > o.clientWidth && e.deltaY) { o.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); // довгий ряд картинок гортаємо коліщатком
@@ -804,8 +807,8 @@ function probing(e) {
 }
 document.addEventListener('pointermove', probing); document.addEventListener('pointerdown', e => { probing(e); if (!e.target.closest?.('#clock')) $('clock').classList.remove('open'); });
 document.addEventListener('click', e => {
-	const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
-	const [a, v] = b.dataset.act.split(' '); if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); const wait = ACT[a](v); if (wait !== true) sure = ''; held = false; if (playing) draw(); else drawIntro();
+	const b = e.target.closest('[data-act]') || slipped(e); pressed = null; if (!b || b.disabled) return;
+	const [a, v] = b.dataset.act.split(' '); if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); const wait = ACT[a](v); if (wait !== true) sure = ''; held = null; if (playing) draw(); else drawIntro();
 });
 document.addEventListener('input', e => {
 	const t = e.target, v = t.value; if (t.id === 'isle') setup.name = v; T.input(t.id, v);
@@ -816,7 +819,11 @@ document.addEventListener('input', e => { const k = e.target.dataset?.slide; if 
 document.addEventListener('change', e => { const k = e.target.dataset?.slide; if (!k) return; if (k === 'fx' || k === 'all') SFX.coin(); });
 addEventListener('pointerup', () => { if (document.activeElement?.dataset?.slide) document.activeElement.blur(); });
 for (const k of ['pointerdown', 'keydown']) addEventListener(k, () => sound.start(), true); // браузер дозволяє звук лише після дії гравця
-$('side').addEventListener('pointerdown', () => { held = true; }); addEventListener('pointerup', () => setTimeout(() => { held = false; }, 0));
+addEventListener('pointerdown', e => { press++; held = e.target.id === 'view' ? null : e.target; const b = held?.closest?.('[data-act]'); pressed = b && { b, r: b.getBoundingClientRect() }; }, true);
+for (const k of ['pointerup', 'pointercancel']) addEventListener(k, () => { const n = press; setTimeout(() => { if (n === press) held = null; }, 80); }, true); // на дотик click приходить трохи пізніше за pointerup
+addEventListener('blur', () => { held = null; });
+/** Кнопка, з якої палець ледь зсунувся: під час натискання вона опускається, і край вислизає. */
+function slipped(e) { const p = pressed; if (!p || !p.b.isConnected || !e.detail) return null; const { r } = p, d = 5; return e.clientX > r.left - d && e.clientX < r.right + d && e.clientY > r.top - d && e.clientY < r.bottom + d ? p.b : null; }
 
 // --- Інструменти на карті -----------------------------------------------------------------
 let picking = 0; /** Маршрут, до якого саме додають зупинку, або 0. */
@@ -1022,7 +1029,7 @@ el.addEventListener('pointermove', e => {
 		view.zoom(pinch.d / Math.max(d, 1)); view.turn(t); view.pan(x - pinch.x, y - pinch.y); pinch = { d, a: g, x, y }; return;
 	}
 	if (drag) {
-		const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y; if (Math.hypot(e.offsetX - drag.sx, e.offsetY - drag.sy) > 6) drag.moved = true;
+		const dx = e.offsetX - drag.x, dy = e.offsetY - drag.y; if (Math.hypot(e.offsetX - drag.sx, e.offsetY - drag.sy) > (e.pointerType === 'mouse' ? 6 : 14)) drag.moved = true; // палець тремтить більше за мишу
 		if (drag.moved && drag.b === 2) view.turn(-dx * 0.006, dy * 0.005);
 		else if (drag.moved && (drag.b === 1 || (drag.b === 0 && tool === 'look' && !view.cab))) view.pan(dx, dy);
 		else if (drag.b === 0 && drag.moved && dozing()) { const c = at(e); if (!drag.dozed) { drag.dozed = true; doze(drag.c); } if (c >= 0 && c !== drag.c) { if (drag.c >= 0) dozeTo(drag.c, c); else doze(c); drag.c = c; } }

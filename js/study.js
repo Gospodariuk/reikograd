@@ -74,7 +74,7 @@ export function makeStudy(kit) {
 	S.shell = () => `<section class="card" role="dialog" aria-label="Дерево розвитку"><header></header><div class="split5"><div class="pane5"><div class="field5" tabindex="0"></div><div class="lens5"><button data-act="lens -1" aria-label="Віддалити">−</button><button data-act="lens 0" class="now5" aria-label="Звичайний масштаб">100%</button><button data-act="lens 1" aria-label="Наблизити">+</button><button data-act="lens all" aria-label="Показати все дерево"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div></div><aside></aside></div></section>`;
 	/** Перемальовує лише те, що змінилося, тому дерево не стрибає під час гри. */
 	S.draw = box => {
-		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); size(box.querySelector('.field5')); } const set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; }, s = sim(), $ = q => box.querySelector(q);
+		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); size(box.querySelector('.field5')); } const set = kit.paint, s = sim(), $ = q => box.querySelector(q);
 		set($('header'), `<h2>Дерево розвитку</h2><nav>${Object.entries(TABS).map(([k, t]) => { const n = NODES.filter(q => q.tab === k && s.stateOf(q) === 'ready').length; return `<button data-act="grove ${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${t}${n ? ` <i>${n}</i>` : ''}</button>`; }).join('')}</nav><b class="purse5">${kit.coin()}${fmt(s.money)}</b><button data-act="untree" aria-label="Закрити">×</button>`);
 		$('.field5').dataset.tab = S.tab; set($('.field5'), wood()); set($('aside'), detail());
 	};
@@ -106,7 +106,7 @@ export function makeStudy(kit) {
 		f.addEventListener('touchstart', e => { pinch = e.touches.length === 2 ? span(e) : 0; }, { passive: true }); f.addEventListener('touchend', () => { pinch = 0; });
 		f.addEventListener('touchmove', e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const n = span(e); f.scrollBy(pinch[1] - n[1], pinch[2] - n[2]); zoom(f, S.z * n[0] / Math.max(1, pinch[0]), n[1], n[2]); pinch = n; }, { passive: false });
 		let from = null, moved = false; f.addEventListener('pointerdown', e => { moved = false; if (e.pointerType === 'mouse') from = [e.clientX, e.clientY, f.scrollLeft, f.scrollTop]; });
-		addEventListener('pointermove', e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (Math.hypot(x, y) > 6) moved = true; if (moved) f.scrollTo(from[2] - x, from[3] - y); }); addEventListener('pointerup', () => { from = null; });
+		addEventListener('pointermove', e => { if (!from) return; const x = e.clientX - from[0], y = e.clientY - from[1]; if (Math.hypot(x, y) > 8) moved = true; if (moved) f.scrollTo(from[2] - x, from[3] - y); }); addEventListener('pointerup', () => { from = null; });
 		f.addEventListener('click', e => { if (moved) { e.stopPropagation(); e.preventDefault(); moved = false; } }, true);
 	}
 	return S;
