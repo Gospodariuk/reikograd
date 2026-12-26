@@ -23,6 +23,7 @@ import { makeSettings, gfxOf } from './settings.js';
 import { makePhoto } from './photo.js';
 import { makeLesson } from './lesson.js';
 import { makeRoutes } from './routes.js';
+import { makeShelf, brief, trace } from './shelf.js';
 import { LANGS, flag, guess, lang, setLang, townsAre } from './lang.js';
 import { together as link } from './account.js';
 import { openStore, list as saves, save, rename, drop, push, login, logout, store, book, MAX_SAVES } from './store.js';
@@ -609,24 +610,19 @@ function rules(now, act) {
 		+ (now.spin === 'n' && now.back === 'n' ? '<p class="care">Без розвороту й руху задки кожному маршруту потрібна петля на обох кінцях.</p>' : now.spin === 'y' && now.back === 'y' ? '<p class="muted">Коли дозволено обидва, потяг розвертається на місці.</p>' : '');
 }
 const month = t => { const m = Math.floor(t / MONTH); return `${MONTHS[m % 12]} ${1950 + (m / 12 | 0)}`; };
-function about(e) { // короткий опис збереження
-	let i = e.info; if (!i) try { i = JSON.parse(e.text); } catch { return 'збереження пошкоджене'; }
-	const o = i.opts || {}; if (o.mode === 'y') return `${isle(o.size || 'm')}, творчий режим, ${month(i.time || 0)}`; return `${isle(o.size || 'm')}${o.land && CHOICE.land[1][o.land] && o.land !== 'm' ? ` (${CHOICE.land[1][o.land].toLowerCase()})` : ''}, ${month(i.time || 0)}, грошей ${fmt(i.money)}, ${o.era === 'y' ? `епоха ${(i.era?.n ?? i.era ?? 0) + 1}` : `цілей ${i.goal || 0} із ${GOALS.length}`}`;
-}
 const back = () => btn('scene main', 'Назад');
 const INTRO = {
 	main: () => { const e = saves()[0]; return (e ? btn('load ' + e.id, `Продовжити: ${esc(e.name || 'Перший острів')}`, 'main') : '') + btn('scene new', 'Створити острів', e ? '' : 'main') + (T.can() ? btn('scene team', 'Грати з друзями', T.badge() ? 'new' : '') : '') + btn('scene saves', `Збереження: ${saves().length}`, '', !e) + btn('hall feats', `Мій профіль, досягнень: ${got5()}`) + btn('scene settings', 'Налаштування') + btn('scene version', `Версія ${VERSION}`, prefs.seen === VERSION ? '' : 'new') + (store.trouble ? `<p>${store.trouble}</p>` : '') + (store.user ? `<p>Ви ввійшли як ${esc(store.user.name)}</p>` + btn('logout', 'Вийти з акаунта') : store.canLogin ? btn('login', entering ? 'Відкриваємо вхід…' : 'Увійти через Google', '', entering) : ''); },
 	team: () => T.INTRO.team(), mates: () => T.INTRO.mates(),
 	new: () => { const full = !setup.coop && saves().length >= MAX_SAVES; return create.html(setup, { note: T.note(), hint: setup.coop ? 'Спільний острів' : `Острів ${saves().length + 1}`, free: setup.coop ? !T.busy() : !full, stop: full ? `Збережень уже ${MAX_SAVES}. Видаліть одне, щоб створити новий острів.` : '', count: stale ? 'Такий великий острів побудується, коли почнете гру.' : `Міст: ${sim.sites.filter(s => s.kind === 'town').length}, шахт, ферм і заводів: ${sim.sites.filter(s => s.kind !== 'town' && !s.veil).length}` }); },
-	saves: () => `<h2>Збереження</h2>` + (saves().map(e => `<div class="save"><label>Назва<input data-save="${esc(e.id)}" maxlength="30" value="${esc(e.name || 'Перший острів')}"></label><p class="muted">${about(e)}</p><div class="wrap">${btn('load ' + esc(e.id), 'Грати', 'main')}${btn('drop ' + esc(e.id), sure === 'drop' + e.id ? 'Точно видалити назавжди?' : 'Видалити')}</div></div>`).join('') || '<p>Збережень ще немає.</p>')
-		+ `<p class="muted">${store.where === 'account' ? 'Острови зберігаються у вашому акаунті.' : 'Острови зберігаються в цьому браузері.'}</p><div class="wrap">${back()}</div>`,
+	saves: () => shelf.html(saves()),
 	settings: () => `<div class="row"><h2 class="grow">Налаштування</h2>${btn('scene main', '×').replace('<button', '<button aria-label="Назад"')}</div>${tune5.html()}`,
 	version: () => `<h2>Версія ${VERSION}</h2>${changes()}<div class="wrap">${back()}</div>`,
 };
 /** Меню створення острова закриває лівий бік: зсуваємо острів праворуч. */
 function aside() { view.side = scene === 'new' && innerWidth > 1000 ? Math.min(760, innerWidth * 0.62) : 0; }
 function drawIntro() {
-	const s = $('start'); if (building) { s.className = 'card'; s.innerHTML = `<h2>${building}</h2><p>Це може зайняти до пів хвилини. Екран може завмерти, не закривайте сторінку.</p>`; return; } s.className = scene === 'main' ? '' : 'card'; $('intro').classList.toggle('open', scene !== 'main'); $('intro').classList.toggle('make', scene === 'new'); s.classList.toggle('tuning', scene === 'settings'); s.classList.toggle('make', scene === 'new'); aside();
+	const s = $('start'); if (building) { s.className = 'card'; s.innerHTML = `<h2>${building}</h2><p>Це може зайняти до пів хвилини. Екран може завмерти, не закривайте сторінку.</p>`; return; } s.className = scene === 'main' ? '' : 'card'; $('intro').classList.toggle('open', scene !== 'main'); $('intro').classList.toggle('make', scene === 'new'); s.classList.toggle('tuning', scene === 'settings'); s.classList.toggle('vault', scene === 'saves'); s.classList.toggle('make', scene === 'new'); aside();
 	s.innerHTML = (trouble ? `<p class="${scene === 'main' ? '' : 'poor'}">${trouble}</p>` : '') + INTRO[scene]();
 }
 function frameIsland() { if (view.big) view.focus(sim.sites[0].x, sim.sites[0].z, 74); else view.focus(N / 2, N / 2, 52 * N / 64 * (view.side ? Math.min(2.2, innerHeight * 1.5 / (innerWidth - view.side)) : 1)); view.pitchGoal = 0.52; }
@@ -634,7 +630,7 @@ function frameIsland() { if (view.big) view.focus(sim.sites[0].x, sim.sites[0].z
 async function slowly(text, f) { building = text; $('intro').hidden = false; drawIntro(); await new Promise(r => setTimeout(r, 80)); try { return f(); } finally { building = ''; } }
 // --- Досягнення й профіль ---------------------------------------------------------------------
 let bk = readBook(''), feasts = [], feastTill = 0; book.merge(mergeBooks);
-const got5 = () => Object.keys(bk.got).length, hall = makeHall({ btn, esc, fmt, picture, vista, store }), create = makeCreate({ btn, esc, vista, modes: MODES, sizes: SIZE, choice: CHOICE, land: LAND, gas: GAS, eco: ECO, rail: RAIL, team: s => T.coop(s) });
+const got5 = () => Object.keys(bk.got).length, hall = makeHall({ btn, esc, fmt, picture, vista, store }), shelf = makeShelf({ btn, esc, vista, picture, svg, fmt, month, isle, coin: () => coin(money5()[0]), choice: CHOICE, eco: ECO, goals: GOALS.length, max: MAX_SAVES, sure: () => sure, where: () => (store.where === 'account' ? 'Острови зберігаються у вашому акаунті.' : 'Острови зберігаються в цьому браузері.') }), create = makeCreate({ btn, esc, vista, modes: MODES, sizes: SIZE, choice: CHOICE, land: LAND, gas: GAS, eco: ECO, rail: RAIL, team: s => T.coop(s) });
 /** Перечитує книгу досягнень, наприклад після входу в акаунт. */
 function openBook() { bk = readBook(mergeBooks(book.read(), JSON.stringify(bk))); award(bk); }
 /** Зараховує зроблене на цьому острові. У спільній грі рахується лише своє. */
@@ -774,11 +770,11 @@ const ACT = {
 	homeward: () => { const st = sim.stations[0] || sim.halts[0], c = st && mid(st); if (st) { view.follow = null; view.jump(cx(c), cz(c), 30); } },
 	conew: () => { ACT.scene('new'); setup.coop = true; }, coset: v => { const [k, q] = v.split(':'); setup.team[k] = q; }, cocreate: async () => { await preview(true); T.create(sim, setup.name.trim() || 'Спільний острів', setup.team); setup.name = ''; },
 	share: i => { const e = saves().find(q => q.id === i); let s = null; try { s = Sim.load(e.text); } catch { trouble = 'Це збереження не вдалося відкрити.'; return; } T.create(s, e.name || 'Спільний острів', setup.team); }, colog: async () => { await ACT.login(); T.ready(); drawIntro(); }, mate: p => { page = ['mate', +p]; },
-	create: async () => { await preview(true); slot = { id: Date.now().toString(36), name: setup.name.trim() || `Острів ${saves().length + 1}` }; setup.name = ''; ACT.begin(); leave(); draw(); if (setup.lesson === 'y' && !sim.free) { ACT.teach(); if (lesson.on) { draw(); return; } } if (sim.era && !sim.free) greet('Почати гру'); },
+	create: async () => { await preview(true); slot = { id: Date.now().toString(36), born: Date.now(), spent: 0, name: setup.name.trim() || `Острів ${saves().length + 1}` }; setup.name = ''; ACT.begin(); leave(); draw(); if (setup.lesson === 'y' && !sim.free) { ACT.teach(); if (lesson.on) { draw(); return; } } if (sim.era && !sim.free) greet('Почати гру'); },
 	load: async i => {
 		const e = saves().find(q => q.id === i); if (!e) return; let s = null;
 		try { s = giant(e.info?.opts?.size) ? await slowly('Відкриваємо острів…', () => Sim.load(e.text)) : Sim.load(e.text); } catch (err) { console.warn('save is broken', err); sim.wake(); trouble = 'Це збереження не вдалося відкрити.'; return; }
-		slot = { id: i, name: e.name || 'Перший острів' }; use(s); ACT.begin(); if (!e.text.includes('"sheds"')) news('Колії тепер одноколійні. Щоб увімкнути справжній рух, відкрийте «Меню», «Правила залізниці»'); if (prefs.lesson?.id === i && !prefs.lesson.off) lesson.start(prefs.lesson); draw();
+		slot = { ...trace(e), id: i, name: e.name || 'Перший острів' }; use(s); ACT.begin(); if (!e.text.includes('"sheds"')) news('Колії тепер одноколійні. Щоб увімкнути справжній рух, відкрийте «Меню», «Правила залізниці»'); if (prefs.lesson?.id === i && !prefs.lesson.off) lesson.start(prefs.lesson); draw();
 	},
 	drop: i => { if (sure !== 'drop' + i) { sure = 'drop' + i; return true; } drop(i); push(true); }, login: async () => { entering = true; const p = login(); drawIntro(); await p; openBook(); entering = false; const e = saves()[0]; if (!playing) { if (e && !giant(e.info?.opts?.size)) try { use(Sim.load(e.text)); frameIsland(); } catch (q) { console.warn('save is broken', q); } drawIntro(); } }, logout: () => { logout().then(() => { if (!playing) drawIntro(); }); },
 	exit: () => { dawn(); ACT.untree(); if (photo.on) ACT.unphoto(); lesson.on = false; $('here').textContent = ''; if (T.room) { keep(); push(true); T.leave(); } else leave(); slot = null; playing = false; setTool('look'); group = null; page = null; view.drawRoutes([]); drawnRoutes = ''; view.follow = null; view.cab = false; scene = 'main'; trouble = ''; $('hud').hidden = true; $('intro').hidden = false; $('labels').style.display = 'none'; frameIsland(); },
@@ -1076,7 +1072,7 @@ function move(dt) {
 }
 
 // --- Цикл -------------------------------------------------------------------------------------
-function keep() { if (playing && slot) save(slot.id, slot.name, sim.save(), { opts: sim.opts, money: Math.round(sim.money), time: sim.time, goal: sim.goal, era: sim.era?.n }); credit(); if (playing) book.write(JSON.stringify(bk)); }
+function keep() { if (playing && slot) save(slot.id, slot.name, sim.save(), { ...brief(sim), born: slot.born || undefined, last: Date.now(), spent: Math.round(slot.spent), guess: slot.guess || undefined }); credit(); if (playing) book.write(JSON.stringify(bk)); }
 /** Спільна гра рахує двадцять кроків за секунду. Щоб рух на екрані був плавним, на час малювання зсуваємо транспорт на частку кроку. */
 function glide(sec) {
 	const out = []; if (!sec) return out; const push5 = (t, k, max) => { out.push([t, k, t[k]]); t[k] = Math.min(max, t[k] + t.v * sec); };
@@ -1096,6 +1092,7 @@ function say5(text) { const d = $('said'); d.textContent = text; d.hidden = fals
 let pointed = 0, last = performance.now(), ui = 0, saving = 0;
 function loop(now) {
 	requestAnimationFrame(loop); const cap = view.gfx.fps; if (cap && now - last < 1000 / cap - 3) return;
+	if (playing && slot && !document.hidden) slot.spent += Math.min(1, (now - last) / 1000); // час гри на цьому острові
 	const dt = Math.min(0.1, (now - last) / 1000); last = now;
 	if (T.room) T.room.drive(now); if (playing) { move(dt); if (!T.room) for (let left = dt * speed; left > 1e-5; left -= 0.05) sim.step(Math.min(0.05, left)); } else view.yawGoal += dt * 0.045;
 	const back5 = playing && T.room ? glide(T.room.glide) : null; view.frame(dt, playing ? pace() : 1); if (back5) for (const [t, k, v] of back5) t[k] = v;

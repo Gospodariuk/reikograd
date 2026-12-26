@@ -63,9 +63,9 @@ export async function attach(p) {
 export async function login() { store.trouble = ''; try { await attach(await signIn()); } catch (e) { store.trouble = why(e); console.warn('login', e?.code || e); } }
 export async function logout() { await push(true); try { await signOut(); location.reload(); } catch (e) { store.trouble = 'Вийти не вдалося. Перевірте інтернет і спробуйте ще раз.'; console.warn('logout', e?.code || e); } }
 /** Острови, найновіший перший. */
-export const list = () => [...slots].filter(([id, e]) => !e.gone && id !== BOOK).map(([id, e]) => ({ id, ...e })).sort((a, b) => b.at - a.at);
+export const list = () => [...slots].filter(([id, e]) => !e.gone && id !== BOOK).map(([id, e]) => ({ id, ...e })).sort((a, b) => (b.info?.last ?? b.at) - (a.info?.last ?? a.at));
 export function save(id, name, text, info) { slots.set(id, { name, text, info, at: Date.now() }); dirty.add(id); return local(id) || !!cloud; }
-export function rename(id, name) { const e = slots.get(id); if (e && !e.gone) save(id, name, e.text, e.info || null); }
+export function rename(id, name) { const e = slots.get(id); if (e && !e.gone) save(id, name, e.text, e.info ? { ...e.info, last: e.info.last ?? e.at } : null); } // перейменувати не означає зіграти
 export function drop(id) {
 	slots.set(id, { gone: true, at: Date.now() }); dirty.add(id); local(id);
 	if (id === FIRST) try { localStorage.removeItem(OLD); } catch { /* нічого прибирати */ }
