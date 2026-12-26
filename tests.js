@@ -4,6 +4,7 @@ import { ALL_NAMES } from './js/names.js';
 import { ERAS, TOLL } from './js/ages.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
 import { hasScene, scenery } from './js/scenes.js';
+import { POLES } from './js/grid.js';
 import { between, partners, search } from './js/chains.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
@@ -766,7 +767,40 @@ export function feats() {
 export async function sizes() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, go = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
 	const same = (n, s) => { const w = Sim.load(s.save()); ok(n + ': save opens the same', w.save() === s.save()); for (const q of [s, w]) go(q, 20); ok(n + ': goes on the same', w.save() === s.save()); }, find = (s, f) => { for (let c = 0; c < s.H.length; c++) if (!f(c).why) return c; return -1; };
-	{ const need = ['look', 'list', 'rail', 'station', 'signal', 'dwarf', 'way', 'shed', 'train', 'road', 'halt', 'dock', 'depot', 'light', 'car', 'port', 'ship', 'airport', 'plane', 'town', 'line', 'dozer', 'clear', 'fell', 'level', 'up', 'down', 'fill', ...RAILS.map((_, i) => 'rail' + i), ...ROADS.map((_, i) => 'road' + i), ...DOCKS.map((_, i) => 'dock' + i), ...Array.from({ length: 30 }, (_, i) => `home${i % 3}-${i / 3 | 0}`)], bad = need.filter(k => !hasScene('ui-' + k) || !(scenery('ui-' + k).attributes.position.count > 0)); ok(`menu: every button has a picture ${bad}`, !bad.length); }
+	{ const need = ['look', 'list', 'rail', 'station', 'signal', 'dwarf', 'way', 'shed', 'train', 'road', 'halt', 'dock', 'depot', 'light', 'car', 'port', 'ship', 'airport', 'plane', 'town', 'line', 'dozer', 'clear', 'fell', 'level', 'up', 'down', 'fill', 'street', 'street1', 'street2', ...POLES.map((_, i) => 'line' + i), ...RAILS.map((_, i) => 'rail' + i), ...ROADS.map((_, i) => 'road' + i), ...DOCKS.map((_, i) => 'dock' + i), ...Array.from({ length: 30 }, (_, i) => `home${i % 3}-${i / 3 | 0}`)], bad = need.filter(k => !hasScene('ui-' + k) || !(scenery('ui-' + k).attributes.position.count > 0)); ok(`menu: every button has a picture ${bad}`, !bad.length); }
+	{ // аеропорти різного розміру: ніхто нікого не зачіпає, шлях без стрибків
+		for (const [len, strips, planes] of [[8, 1, 6], [10, 2, 10], [12, 3, 14], [6, 3, 7]]) {
+			const s = field(), t1 = s.town(0, 12, 26), t2 = s.town(1, 48, 46); t1.level = t2.level = 3; const a = s.act(0, 'airport', [id(14, 32), 2, len, strips]), b = s.act(0, 'airport', [id(46, 40), 0, len, strips]);
+			if (!a || !b) { ok(`air ${len}x${strips}: is built`, false); continue; } ok(`air ${len}x${strips}: takes its land`, a.cells.length === len * [3, 5, 8][strips - 1] && new Set(a.cells).size === a.cells.length && a.cells.every(c => s.haltAt[c] === a.id));
+			for (let i = 0; i < planes; i++) s.buyPlane([0, 2][i % 2], [a.id, b.id]); let jump = 0, clash = 0, trips = 0, same = true; const was = new Map(), leg = new Map(), hit = new Set();
+			for (let i = 0; i < 9000; i++) {
+				s.step(0.05); const down = [];
+				for (const t of s.planes) { if (t.state === 'depot') continue; const p = s.pose(t), q = was.get(t.id); was.set(t.id, p); if (q) jump = Math.max(jump, Math.hypot(p.x - q.x, p.z - q.z)); if (leg.has(t.id) && leg.get(t.id) !== t.next) trips++; leg.set(t.id, t.next); if (!p.air) down.push([p, t]); }
+				for (let x = 0; x < down.length; x++) for (let y = 0; y < x; y++) if (Math.hypot(down[x][0].x - down[y][0].x, down[x][0].z - down[y][0].z) < 0.6) { clash++; hit.add(s.flightState(down[x][1]).slice(0, 14) + '/' + s.flightState(down[y][1]).slice(0, 14)); }
+				if (i % 1500 === 700) { const w = Sim.load(s.save()), text = w.save(), v = Sim.load(text); if (v.save() !== text) same = false; for (let j = 0; j < 200; j++) { w.step(0.05); v.step(0.05); } if (v.save() !== w.save()) same = false; }
+			}
+			ok(`air ${len}x${strips}: ${planes} planes, trips ${trips}, touching ${clash} ${[...hit]}, jump ${jump.toFixed(2)}`, trips > planes * 3 && !clash && jump < 0.7 && same);
+			if (strips > 1) ok(`air ${len}x${strips}: nobody is stuck`, s.planes.every(t => t.stuck < 200));
+		}
+		const s = field(); ok('air: strange sizes become usual', s.planAirport(id(30, 30), 0, 99, 77).len === 6 && s.planAirport(id(30, 30), 0, 99, 77).strips === 3); ok('air: bigger costs more', s.planAirport(id(30, 30), 0, 12, 2).cost > s.planAirport(id(30, 30), 0, 6, 1).cost);
+	}
+	{ // опори: кожен вид має власний крок
+		for (let k = 0; k < POLES.length; k++) {
+			const s = field(), a = id(6, 50), b = id(54, 50), cells = s.act(0, 'line', [a, b, k]), far = cells && cells.slice(1).map((c, i) => Math.hypot(cx(c) - cx(cells[i]), cz(c) - cz(cells[i])));
+			ok(`poles ${k}: the step is ${POLES[k].span}`, cells && Math.max(...far) <= POLES[k].span + 1 && cells.length === Math.ceil(48 / POLES[k].span) + 1); const text = s.save(), w = Sim.load(text); ok(`poles ${k}: save opens the same`, w.save() === text && cells.every(c => (w.poles.get(c).kind || 0) === k));
+		}
+	}
+	{ // міські вулиці
+		for (const seed of [3, 7, 11]) {
+			const s = new Sim(seed, easy); s.money = 90000; const t = s.sites.filter(q => q.kind === 'town'); let best = null;
+			for (const q of t) for (const c of q.cells) if (s.road[c]) for (let d = 0; d < 4; d++) { let e = c; for (let i = 0; i < 7 && e >= 0; i++) e = s.next(e, d); if (e < 0) continue; const p = s.planStreet(c, e, 1); if (!p.why && (!best || p.room > best.p.room)) best = { q, c, e, p }; }
+			if (!best) { ok(`street ${seed}: a place is found`, false); continue; } const { q, c, e, p } = best, had = s.money, homes = q.homes.length;
+			ok(`street ${seed}: is built`, !!s.act(0, 'street', [c, e, 1]) && had - s.money === p.cost && p.fresh.every(k => s.siteAt[k] === q.id && s.road[k] && s.roadKind[k] === 1)); same('street ' + seed, s);
+			const spots = q.homes.length; for (let i = 0; i < 6; i++) s.addHouse(q); ok(`street ${seed}: houses stand along it`, q.homes.length === spots + 6 && q.homes.slice(-Math.min(6, p.room - 1)).every(h => [0, 1, 2, 3].some(d => p.fresh.includes(s.next(h, d))))); s.recount(q); s.promote(q);
+			const w = Sim.load(s.save()); ok(`street ${seed}: the town keeps it`, w.save() === s.save() && w.sites[q.id].added.length === p.fresh.length); const end = p.fresh[p.fresh.length - 1]; ok(`street ${seed}: can be taken away`, s.act(0, 'raze', [end]) && s.siteAt[end] < 0 && !s.road[end]); same(`street ${seed} cut`, s);
+			const old = q.cells.find(k => s.road[k] && !s.addedAt(k)); ok(`street ${seed}: old streets stay`, !s.act(0, 'raze', [old]) && !!s.road[old]);
+		}
+	}
 	{ // вантажні станції
 		const s = new Sim(7, easy); s.money = 90000; const made = [0, 1, 2].map(k => { const c = find(s, q => s.planDock(q, 0, 0, k)), had = s.money, p = s.planDock(c, 0, 0, k), h = s.act(0, 'dock', [c, 0, 0, k]); return { h, k, paid: had - s.money, p }; });
 		ok('docks: three sizes are built', made.every(q => q.h && (q.h.size || 0) === q.k)); ok('docks: the price is as shown', made.every(q => q.paid === q.p.cost)); ok('docks: bigger ones take more land', made.every(q => s.landOf(q.h).length === 2 + q.k * 2 && s.landOf(q.h).every(c => s.haltAt[c] === q.h.id)));

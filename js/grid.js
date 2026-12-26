@@ -3,7 +3,14 @@
 import { N, SITES, DOZER, id, cx, cz } from './sim.js';
 import { Exact as Math } from './exact.js';
 
-export const SPAN = 4, WIRE_REACH = 2, POLE = { price: 30, water: 40, longest: 120 };
+export const WIRE_REACH = 2, POLE = { water: 40, longest: 120 };
+/** Види опор. span: відстань між сусідніми, high: висота дроту, wide: на скільки дроти розведені. Номер виду збережено в островах: нові лише в кінець. */
+export const POLES = [
+	{ name: 'Дерев\'яна', full: 'Дерев\'яна опора', price: 30, span: 4, high: 1.12, wide: 0.08 },
+	{ name: 'Бетонна', full: 'Бетонна опора', price: 52, span: 6, high: 1.45, wide: 0.13 },
+	{ name: 'Металева', full: 'Металева вежа', price: 95, span: 10, high: 2.1, wide: 0.24 },
+	{ name: 'Магістральна', full: 'Магістральна вежа', price: 165, span: 16, high: 3, wide: 0.36 },
+];
 const TARIFF = 0.2, BURN = 0.03, STORE = 400, HEAT = { coal: 1, fuel: 2.5, atomfuel: 9 }; // монет за одиницю струму за секунду, палива на одиницю струму, запас палива, скільки дає одиниця вантажу
 const RING = []; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) RING.push([a, b]); RING.sort((p, q) => p[0] * p[0] + p[1] * p[1] - q[0] * q[0] - q[1] * q[1]);
 
@@ -11,25 +18,26 @@ export const gridMethods = {
 	freshGrid() { this.poles = new Map(); this.current = { dirty: true, nets: [], sold: [0, 0, 0, 0] }; },
 	poleFree(c, x, z) { return x > 0 && z > 0 && x < N - 1 && z < N - 1 && this.siteAt[c] < 0 && !this.stationAt[c] && !this.haltAt[c] && !this.depotAt[c] && !this.shedAt[c]; },
 	/** Лінія від a до b: {cells, cost, why, sites}. Кінці самі чіпляються до опор поруч. */
-	planLine(a, b) {
+	planLine(a, b, kind = 0) {
+		const K = POLES[kind] || POLES[0];
 		const snap = c => { if (this.poles.has(c)) return c; for (const [u, v] of RING.slice(0, 9)) { const x = cx(c) + u, z = cz(c) + v; if (x >= 0 && z >= 0 && x < N && z < N && this.poles.has(id(x, z))) return id(x, z); } return c; };
-		a = snap(a); b = snap(b); const dx = cx(b) - cx(a), dz = cz(b) - cz(a), far = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(far / SPAN)), cells = []; let why = far > POLE.longest ? 'Задалеко для однієї лінії. Протягніть її частинами' : '', cost = 0;
+		a = snap(a); b = snap(b); const dx = cx(b) - cx(a), dz = cz(b) - cz(a), far = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(far / K.span)), cells = []; let why = far > POLE.longest ? 'Задалеко для однієї лінії. Протягніть її частинами' : '', cost = 0;
 		for (let i = 0; i <= n && !why; i++) {
 			const x0 = Math.round(cx(a) + dx * i / n), z0 = Math.round(cz(a) + dz * i / n); let hit = -1;
 			for (const [u, v] of RING) { const x = x0 + u, z = z0 + v, c = id(x, z); if (x >= 0 && x < N && (this.poles.has(c) || this.poleFree(c, x, z))) { hit = c; break; } }
-			if (hit < 0) { why = 'Тут немає місця для опори'; break; } if (cells.includes(hit)) continue; cells.push(hit); if (!this.poles.has(hit)) cost += POLE.price + (this.H[hit] < 0 ? POLE.water : 0);
+			if (hit < 0) { why = 'Тут немає місця для опори'; break; } if (cells.includes(hit)) continue; cells.push(hit); if (!this.poles.has(hit)) cost += K.price + (this.H[hit] < 0 ? POLE.water : 0);
 		}
 		if (!why && cells.length < 2) why = 'Протягніть лінію далі'; if (!why && cells.every((c, i) => this.poles.has(c) && (!i || this.poles.get(cells[i - 1]).to.includes(c)))) why = 'Тут уже є лінія';
 		const near = new Set(); if (!why) for (const c of cells) for (const s of this.wired5(c)) near.add(s); return { cells: why ? [a, b] : cells, cost, why, sites: [...near].map(i => this.sites[i]) };
 	},
-	buildLine(a, b) {
-		const p = this.planLine(a, b); if (p.why || !this.pay(p.cost, 'build')) return false;
-		for (const c of p.cells) if (!this.poles.has(c)) { this.poles.set(c, { own: this.by >= 0 ? this.by : 0, to: [] }); this.tree[c] = 0; }
+	buildLine(a, b, kind = 0) {
+		const p = this.planLine(a, b, kind); if (p.why || !this.pay(p.cost, 'build')) return false;
+		for (const c of p.cells) if (!this.poles.has(c)) { this.poles.set(c, { own: this.by >= 0 ? this.by : 0, to: [], ...(POLES[kind] && kind ? { kind } : {}) }); this.tree[c] = 0; }
 		for (let i = 1; i < p.cells.length; i++) { const u = this.poles.get(p.cells[i - 1]), v = this.poles.get(p.cells[i]); if (!u.to.includes(p.cells[i])) u.to.push(p.cells[i]); if (!v.to.includes(p.cells[i - 1])) v.to.push(p.cells[i - 1]); }
 		this.gridChanged(p.cells); return p.cells;
 	},
 	removePole(c) { if (!this.pay(DOZER.pole, 'build')) return false; this.losePole(c); return true; },
-	losePole(c) { const q = this.poles.get(c); if (!q) return; for (const e of q.to) { const o = this.poles.get(e); o.to = o.to.filter(k => k !== c); } this.poles.delete(c); this.gridChanged([c]); },
+	losePole(c) { const q = this.poles.get(c); if (!q) return; for (const e of q.to) { const o = this.poles.get(e); o.to = o.to.filter(k => k !== c); } this.poles.delete(c); this.gridChanged([c, ...q.to]); },
 	gridChanged(cells) { this.current.dirty = true; this.listen('grid', cells); },
 	/** Номери об'єктів, до яких дотягуються дроти опори. */
 	wired5(c) { const out = [], x = cx(c), z = cz(c); for (let b = -WIRE_REACH; b <= WIRE_REACH; b++) for (let a = -WIRE_REACH; a <= WIRE_REACH; a++) if (x + a >= 0 && z + b >= 0 && x + a < N && z + b < N) { const s = this.siteAt[id(x + a, z + b)]; if (s >= 0 && !out.includes(s)) out.push(s); } return out; },
@@ -58,6 +66,6 @@ export const gridMethods = {
 	/** Електростанція запасає привезене паливо. */
 	stoke(s, c, n) { s.charge = Math.min(STORE, (s.charge || 0) + n * (HEAT[c] || 1)); },
 	netOf(s) { return this.current.nets.find(n => n.sites.includes(s.id)); },
-	saveGrid() { if (!this.poles.size) return {}; const list = [...this.poles.keys()], at = new Map(list.map((c, i) => [c, i])); return { poles: list.map(c => { const q = this.poles.get(c); return [c, q.own, ...q.to.map(e => at.get(e))]; }), sold: this.current.sold }; },
-	loadGrid(d) { if (!d.poles) return; for (const [c, own] of d.poles) this.poles.set(c, { own, to: [] }); for (const [c, , ...to] of d.poles) this.poles.get(c).to = to.map(i => d.poles[i][0]); if (d.sold) this.current.sold = d.sold; this.stepGrid(0); },
+	saveGrid() { if (!this.poles.size) return {}; const list = [...this.poles.keys()], at = new Map(list.map((c, i) => [c, i])); return { poles: list.map(c => { const q = this.poles.get(c); return [c, q.own, ...q.to.map(e => at.get(e))]; }), poleKinds: list.some(c => this.poles.get(c).kind) ? list.map(c => this.poles.get(c).kind || 0) : undefined, sold: this.current.sold }; },
+	loadGrid(d) { if (!d.poles) return; for (const [c, own] of d.poles) this.poles.set(c, { own, to: [] }); for (const [c, , ...to] of d.poles) this.poles.get(c).to = to.map(i => d.poles[i][0]); (d.poleKinds || []).forEach((k, i) => { if (POLES[k] && k) this.poles.get(d.poles[i][0]).kind = k; }); if (d.sold) this.current.sold = d.sold; this.stepGrid(0); },
 };

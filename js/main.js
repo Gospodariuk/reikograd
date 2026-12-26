@@ -7,9 +7,11 @@ import { VERSION, since, inWords, askSite } from './update.js';
 import { award, collect, makeHall, mergeBooks, readBook } from './feats.js';
 import { makeCreate } from './create.js';
 import { lateIcons } from './icons.js';
-import { drawMap, spotOn } from './map.js';
+import { drawMap, drawEye, grabMap, dragMap, dropMap } from './map.js';
 import { between, gives, partners, search } from './chains.js';
-import { POLE } from './grid.js';
+import { POLES } from './grid.js';
+import { FIELDS, STRIPS, baysOf, stripsOf, stripRow } from './air.js';
+import { WALK_PRICE } from './towns.js';
 import { View } from './view.js';
 import { picture, vista } from './pictures.js';
 import { makeTogether } from './together.js';
@@ -82,6 +84,7 @@ Object.assign(TOOL, {
 	hospital: ['Лікарня', `<rect x="2.500" y="3" width="19" height="18" rx="3" fill="#fff" stroke="${I}" stroke-width="1.600"/><path d="M12 6.500v11M6.500 12h11" stroke="#e0453d" stroke-width="4"/>`],
 });
 TOOL.line = ['Лінія', `<path d="M12 2v20M6 6h12M4 10.500h16M8 22l4-7 4 7" stroke="${I}" stroke-width="2" fill="none"/><path d="M1 8q5 3 5-2M23 8q-5 3-5-2" stroke="${I}" stroke-width="1.300" fill="none"/><path d="M14.500 11l-6 6.500h4L10.500 23l7-7.500h-4z" fill="#ffd42e" stroke="${I}" stroke-width="1.200" stroke-linejoin="round"/>`];
+TOOL.street = ['Вулиця', ''];
 TOOL.decor = ['Декорації', `<path d="M8 21v-6" stroke="#8a5a34" stroke-width="2.600"/><circle cx="8" cy="9" r="6" fill="#5fae46" stroke="${I}" stroke-width="1.500"/><circle cx="6" cy="7.500" r="1.800" fill="#a6e07a"/><path d="M17.500 21V6" stroke="${I}" stroke-width="1.800"/><path d="M17.500 6h5l-1.500 2.200 1.500 2.300h-5z" fill="#ffc83d" stroke="${I}" stroke-width="1.200" stroke-linejoin="round"/><path d="M2 21.500h20" stroke="${I}" stroke-width="2.200"/>`];
 TOOL.culture = ['Культура', `<path d="M2 9.500l10-7 10 7z" fill="#ffc83d" stroke="${I}" stroke-width="1.600" stroke-linejoin="round"/><path d="M5 10.500v8M9.700 10.500v8M14.300 10.500v8M19 10.500v8" stroke="#8a5cf0" stroke-width="2.400"/><path d="M2 21h20" stroke="${I}" stroke-width="2.800"/>`];
 const SERVICE = ['fire', 'police', 'hospital'];
@@ -98,7 +101,7 @@ const GROUPS = {
 	roads: ['Транспорт', TOOL.car[1], ['road', 'halt', 'dock', 'depot', 'light', 'car'], 'cars', 'Усі машини'],
 	sea: ['Кораблі', TOOL.ship[1], ['port', 'ship'], 'ships', 'Усі кораблі'],
 	air: ['Літаки', TOOL.plane[1], ['airport', 'plane'], 'planes', 'Усі літаки'],
-	town: ['Місто', TOOL.home[1], ['home', ...SERVICE, 'culture', 'decor', 'line'], 'towns', 'Усі міста'],
+	town: ['Місто', TOOL.home[1], ['home', 'street', ...SERVICE, 'culture', 'decor', 'line'], 'towns', 'Усі міста'],
 	dozer: ['Редагування', DOZER_ICON, ['clear', ...SOIL], null, ''],
 };
 /** Вид транспорту: сторінка купівлі та інструмент. */
@@ -139,7 +142,7 @@ function run(name, args, then) {
 }
 /** Показує острів sim. same: це той самий острів, лише перечитаний, тому екран не чіпаємо. */
 function use(s, same = false) {
-	const seen = same && [view.follow, view.cab]; sim = s; townsAre(s.sites.filter(q => q.kind === 'town').map(q => q.name)); if (!same) { trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
+	const seen = same && [view.follow, view.cab]; sim = s; townsAre(s.sites.filter(q => q.kind === 'town').map(q => q.name)); if (!same) { streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
 	if (same) [view.follow, view.cab] = seen; else { troubles = []; known = null; page = null; stops = []; anchor = -1; const a = s.sites[0], b = s.sites[1]; view.focus((a.x + b.x) / 2 + 1, (a.z + b.z) / 2 + 1, 30); }
 	s.listen = (e, d) => {
 		if (/^(hint|poor|note)$/.test(e) && s.team && (s.by >= 0 ? s.by !== s.me : s.team.own && s.now !== s.me)) return; // чужі підказки
@@ -153,10 +156,10 @@ function use(s, same = false) {
 		if (e === 'siren') beep([[740, 0, 0.25], [560, 0.25, 0.25], [740, 0.5, 0.25], [560, 0.75, 0.25]], 'triangle', 0.025);
 		if (e === 'called') news(`${s.sites[d.q.site].name}: ${CALLS[d.q.kind][d.good ? 'done' : 'fail']}${d.good ? '. +60' : ''}`);
 		if (e === 'town') { const t = d.s; view.clearTrees(t.cells); view.town(t); news(`${t.name} тепер ${TOWN_LEVELS[t.level - 1].name}, рівень ${t.level}.${d.fresh ? ` +${fmt(200 * t.level)}` : ''}`); SFX.win(); const l = d.fresh ? Object.values(CULTURE).filter(k => k.level === t.level) : []; if (l.length) news(`${t.name}: тепер можна збудувати: ${l.map(k => k.name.toLowerCase()).join(', ')}`); }
-		if (e === 'grid') view.gridChanged(d);
+		if (e === 'grid') view.gridChanged(d); if (e === 'street') { rev++; view.clearTrees(d.cells); view.town(d, true); }
 		if (e === 'rise') { rev++; view.rise(d, true); }
 		if (e === 'era') { view.restyle(); if (d.n) news('Міста перебудовуються в стилі нової епохи'); } if (e === 'era') epoch(d.n, 'new', d.fresh, d.prize);
-		if (e === 'age') setTimeout(() => { if (sim !== s) return; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; if (later(tool)) setTool('look'); use(s, true); news(d.pick ? `Тепер на острові ${ERAS[d.n].name.toLowerCase()}` : 'Знову відкрито всі епохи'); draw(); });
+		if (e === 'age') setTimeout(() => { if (sim !== s) return; streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; if (later(tool)) setTool('look'); use(s, true); news(d.pick ? `Тепер на острові ${ERAS[d.n].name.toLowerCase()}` : 'Знову відкрито всі епохи'); draw(); });
 		if (e === 'soil') { rev++; view.soilChanged(d); }
 		if (e === 'raze') { rev++; view.razed(d.s, d.cells); if (d.s.dead) news(`${d.s.name}: знесено`); }
 		if (e === 'skip') news(`Ціль пропущено, бо потрібне для неї знесено: ${d.text}`);
@@ -369,6 +372,7 @@ function ages5(n) {
 		+ (now < 0 ? '' : big('age -1', 'Відкрити всі епохи разом')) + '<p class="muted">Коли ви переходите в епоху, острів виглядає так, наче дожив до неї: міста мають її стиль, а пізніші заводи й транспорт сховані. Збудоване вами лишається.</p>';
 }
 /** Споруди картинками для вибору під інструментом: ціна й рівень міста, з якого їх можна ставити. */
+let field = 6, strips = 1, poleKind = 0, streetKind = 1; const STREETS = { 1: { name: 'Бруківка', full: 'Вулиця з бруківки' }, 2: { name: 'Асфальт', full: 'Асфальтова вулиця', age: 1 } };
 let deco = 'fountain'; function gallery(all, act, now) {
 	const top = act === 'cult' ? sim.sites.reduce((n, s) => (s.kind === 'town' && !s.dead && s.level > n ? s.level : n), 1) : 9;
 	return Object.entries(all).map(([k, v]) => `<button data-act="${act} ${k}" class="shot5${k === now ? ' on' : ''}${v.level > top ? ' far' : ''}" aria-pressed="${k === now}"><i class="pic small ${picture('city', k, '', true)}" aria-hidden="true"></i><b>${v.name}</b><small>${fmt(v.price)}${v.level ? ` <em class="${v.level > top ? 'no' : ''}" title="${TOWN_LEVELS[v.level - 1].name}">рівень ${v.level}</em>` : ''}</small></button>`).join('');
@@ -488,7 +492,7 @@ const PAGES = {
 	station: () => {
 		const st = sim.stop(page[1]); if (!st) return null; const sites = sim.serves(st), tr = (st.air ? sim.planes : st.port ? sim.ships : st.halt ? sim.cars : sim.trains).filter(t => t.stops.includes(st.id));
 		const yard = st.tracks && sim.planYard(st), rail = st.tracks ? `<p class="muted">Колій: ${st.tracks.length}, найдовша вміщає вагонів: ${wagonsAt(Math.max(...st.tracks.map(t => t.length)))}. ${st.tracks.length < 2 ? 'Щоб потяги могли розминутися, поставте інструментом «Станція» ще ряд упритул.' : 'Кожну колію з\'єднайте з лінією, щоб потяги нею їздили.'}</p>${yard.list.length ? btn('yard ' + st.id, `Розставити світлофори: ${yard.list.length}, ціна ${fmt(yard.cost)}`, '', sim.money < yard.cost) : ''}` : '';
-		return head(st.name) + rail + (sites.length ? sites.map(s => `<button class="item" data-act="site ${s.id}"><div class="grow"><b>${s.name}</b><span>${sim.offers(s).length ? 'віддає ' + sim.offers(s).map(c => CARGO[c].name).join(', ') : ''}${sim.offers(s).length && SITES[s.kind].take.length ? '; ' : ''}${SITES[s.kind].take.length ? 'приймає ' + SITES[s.kind].take.filter(c => sim.trades(c)).map(c => CARGO[c].name).join(', ') : ''}</span></div></button>`).join('') : '<p>Поруч немає ні міст, ні виробництв. Вантаж беруть на відстані до ' + (st.air ? 'п\'яти' : st.port ? 'чотирьох' : 'двох') + ' клітинок.</p>') + (st.cargo && !st.air && !st.port ? `<p class="muted">${DOCKS[st.size || 0].name} вантажна станція${st.size ? `: вантажить швидше у ${String(DOCKS[st.size].fast).replace('.', ',')} раза` : ''}.</p>` : '')
+		return head(st.name) + rail + (st.air ? `<p class="muted">Смуг: ${stripsOf(st)}, стоянок: ${baysOf(st).length}, довжина ${st.len || 6}</p>` : '') + (sites.length ? sites.map(s => `<button class="item" data-act="site ${s.id}"><div class="grow"><b>${s.name}</b><span>${sim.offers(s).length ? 'віддає ' + sim.offers(s).map(c => CARGO[c].name).join(', ') : ''}${sim.offers(s).length && SITES[s.kind].take.length ? '; ' : ''}${SITES[s.kind].take.length ? 'приймає ' + SITES[s.kind].take.filter(c => sim.trades(c)).map(c => CARGO[c].name).join(', ') : ''}</span></div></button>`).join('') : '<p>Поруч немає ні міст, ні виробництв. Вантаж беруть на відстані до ' + (st.air ? 'п\'яти' : st.port ? 'чотирьох' : 'двох') + ' клітинок.</p>') + (st.cargo && !st.air && !st.port ? `<p class="muted">${DOCKS[st.size || 0].name} вантажна станція${st.size ? `: вантажить швидше у ${String(DOCKS[st.size].fast).replace('.', ',')} раза` : ''}.</p>` : '')
 			+ `<p class="muted">${tr.length ? (st.air ? 'Сюди літають: ' : 'Сюди їздять: ') + tr.map(t => t.name).join(', ') : 'Сюди ще ніхто не їздить.'}</p>` + (st.up ? `<div style="display:grid;gap:6px"><p><b>Покращення</b></p>${Object.entries(STOP_UPGRADES).map(([u, k]) => { const n = st.up[u], p = n < k.max && STOP_UPGRADE_PRICE[n]; return `<div class="item"><div class="grow"><b>${k.name}</b><span>${k.text}</span>${steps(n, k.max)}</div>${p ? btn('boost ' + u, fmt(p), '', sim.money < p) : '<b class="good">готово</b>'}</div>`; }).join('')}</div>` : '') + btn('from ' + st.id, st.air ? 'Пустити звідси літак' : st.port ? 'Пустити звідси корабель' : st.halt ? 'Пустити звідси машину' : 'Пустити звідси потяг', 'main');
 	},
 	buy: () => {
@@ -653,13 +657,16 @@ function draw() {
 	set($('tools'), one('look') + Object.entries(GROUPS).map(([k, [n]]) => `<button data-act="group ${k}" class="${group === k ? 'on' : ''}" aria-expanded="${group === k}">${face(k)}${n}</button>`).join(''));
 	$('sub').hidden = !group;
 	if (group) { const [, , list, p, n] = GROUPS[group]; set($('sub'), list.map(one).join('') + (p ? `<button data-act="open ${p}" class="${page?.[0] === p ? 'on' : ''}">${face('list')}${n}</button>` : `<button data-act="brush" aria-label="Розмір пензля ${brush} на ${brush}">${svg(brushIcon(), '')}${brush}×${brush}</button>`)); $('sub').className = 'card ' + group; }
-	const card = (act, pic, k, on, off = false) => `<button data-act="${act}" class="shot5${on ? ' on' : ''}" aria-pressed="${!!on}"${off ? ' disabled' : ''}><i class="pic small ${vista('ui-' + pic)}" aria-hidden="true"></i><b>${k.name}</b><small>${fmt(k.price)}</small></button>`;
+	const card = (act, pic, k, on, off = false) => `<button data-act="${act}" class="shot5${on ? ' on' : ''}" aria-pressed="${!!on}"${off ? ' disabled' : ''}><i class="pic small ${vista('ui-' + pic)}" aria-hidden="true"></i><b>${k.name}</b><small>${fmt(k.price)}${k.span ? ` <em>крок ${k.span}</em>` : ''}</small></button>`;
 	const kinds = (all, act, now, pic) => all.map((k, i) => (act !== 'flat' && sim.era && k.age > sim.era.n && k.age > 2 ? '' : card(`${act} ${i}`, pic(i), k, now === i, act !== 'flat' && !sim.opened(k)))).join('');
 	const dial = (act, n, lo, hi) => btn(`${act} ${n - 1}`, '−', '', n <= lo) + `<b>${n}</b>` + btn(`${act} ${n + 1}`, '+', '', n >= hi);
 	const more = tool === 'rail' ? kinds(RAILS, 'track', trackKind, i => 'rail' + i) : tool === 'road' ? kinds(ROADS, 'pave', paveKind, i => 'road' + i) : tool === 'home' ? kinds(HOMES, 'flat', homeSize, i => `home${i}-${homeAge()}`) : tool === 'signal' ? Object.entries(LOOKS).map(([k, v]) => card('siglook ' + k, k === 'mast' ? 'signal' : 'dwarf', v, sigLook === k)).join('') : tool === 'station' ? '<span>Довжина</span>' + dial('long', platform, LENGTHS[0], LENGTHS[LENGTHS.length - 1]) + '<span>Колій</span>' + dial('rows', rows, 1, TRACKS) + btn('rotate', 'Повернути') + `<small>Уміщає вагонів: ${wagonsAt(platform)}</small>`
 		: tool === 'dock' ? DOCKS.map((k, i) => card('size ' + i, 'dock' + i, k, dockSize === i)).join('') + btn('rotate', 'Повернути')
-		: tool === 'culture' ? gallery(CULTURE, 'cult', cult) : tool === 'decor' ? gallery(DECOR, 'deco', deco) : /^(halt|depot|shed|port|airport)$/.test(tool) ? btn('rotate', 'Повернути') : '';
-	$('opts').hidden = !more; $('opts').classList.toggle('many', tool === 'culture' || tool === 'decor'); $('opts').classList.toggle('few', /^(rail|road|home|signal|dock)$/.test(tool)); if (more) set($('opts'), more); $('side').classList.toggle('up2', !!more); $('side').classList.toggle('up3', $('opts').classList.contains('many'));
+		: tool === 'line' ? POLES.map((k, i) => card('pole ' + i, 'line' + i, k, poleKind === i)).join('')
+		: tool === 'street' ? [1, 2].map(i => card('street ' + i, 'street' + i, { name: STREETS[i].name, price: ROADS[i].price + WALK_PRICE }, streetKind === i, !sim.opened(ROADS[i]))).join('')
+		: tool === 'airport' ? `<span>Довжина</span>${btn('field ' + (field - 2), '−', '', field <= FIELDS[0])}<b>${field}</b>${btn('field ' + (field + 2), '+', '', field >= FIELDS[FIELDS.length - 1])}<span>Смуг</span>${dial('strips', strips, 1, STRIPS)}${btn('rotate', 'Повернути')}<small>Стоянок: ${field / 2 * strips}</small>`
+		: tool === 'culture' ? gallery(CULTURE, 'cult', cult) : tool === 'decor' ? gallery(DECOR, 'deco', deco) : /^(halt|depot|shed|port)$/.test(tool) ? btn('rotate', 'Повернути') : '';
+	$('opts').hidden = !more; $('opts').classList.toggle('many', tool === 'culture' || tool === 'decor'); $('opts').classList.toggle('few', /^(rail|road|home|signal|dock|line|street)$/.test(tool)); if (more) set($('opts'), more); $('side').classList.toggle('up2', !!more); $('side').classList.toggle('up3', $('opts').classList.contains('many'));
 	document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', !!page && b.dataset.act === 'open ' + ({ route: 'routes', version: 'menu', rules: 'menu', lang: 'menu', mate: 'team' }[page[0]] || page[0])); b.classList.toggle('new', b.dataset.act === 'open menu' && prefs.seen !== VERSION); });
 	const cab = view.cab && sim.mover(view.follow); $('cabbar').hidden = !cab; $('dock').hidden = !!cab; $('goal').hidden = !!cab || prefs.goals === false;
 	const shown = !page || cab ? [] : page[0] === 'routes' ? sim.routes : page[0] === 'route' ? [sim.route(page[1])] : /^(train|car|ship|plane)$/.test(page[0]) ? [sim.route(sim.mover(page[1])?.route)] : [], live = shown.filter(Boolean), sign = rev + live.map(r => r.id + r.color).join();
@@ -691,6 +698,7 @@ const ACT = {
 	goals: () => { prefs.goals = prefs.goals === false; sim.goalsOff = !prefs.goals; keepPrefs(); }, wing: i => { planeType = +i; }, class: v => { const pax = v === 'pax'; if (PLANES[planeType].pax !== pax) planeType = pax ? 0 : 1; }, plane: i => { ACT.train(i); page = ['plane', +i]; },
 	takeoff: () => run('plane', [planeType, stops], t => launched(t, 13)),
 	deco: k => { deco = k; again(); }, flat: k => { homeSize = +k; again(); }, size: k => { dockSize = +k; again(); }, rows: n => { rows = +n; again(); }, cult: k => { cult = k; if (tool === 'culture') again(); else { const s = page?.[0] === 'site' && sim.sites[page[1]]; setTool('culture'); if (s) { page = null; view.focus(s.x, s.z, 16); } } }, town: i => { const s = sim.sites[+i]; if (tool !== 'look') setTool('look'); page = ['site', +i]; view.follow = null; view.focus(s.x, s.z, 14); },
+	field: n => { field = +n; again(); }, strips: n => { strips = +n; again(); }, pole: k => { poleKind = +k; hover = -2; aim(-1); }, street: k => { streetKind = +k; hover = -2; aim(-1); },
 	track: k => { trackKind = +k; hover = -2; aim(-1); }, pave: k => { paveKind = +k; hover = -2; aim(-1); },
 	lift: v => { const [w, k] = v.split(':'), r = w === 's' ? { stops, kind: 'rail' } : sim.route(+w); if (!r) return; run('lift', [r.stops, +k], got => { if (got) { SFX.build(); got.forEach((c, i) => { if (i % 3 === 0) view.burst(c); }); news(`Перебудовано клітинок: ${got.length}`); } }); },
 	siglook: k => { sigLook = k; hover = -2; aim(-1); }, long: n => { platform = +n; again(); }, rotate: () => { axis = 1 - axis; dir = (dir + 1) & 3; again(); },
@@ -753,7 +761,7 @@ function visit5(s, d) { if (tool !== 'look') setTool('look'); view.cab = false; 
 function launched(t, far) { if (!t) return; SFX.horn(); stops = []; setTool('look'); page = [sim.kindOf(t), t.id]; view.follow = t.id; view.distGoal = far; }
 /** Швидкість гри: у спільній грі одна на всіх. */
 const pace = () => (T.room ? sim.team?.speed ?? 0 : speed);
-const SHOW = { rail: a => [a[1]], road: a => [a[1]], soil: a => [a[1]], line: a => [a[0], a[1]], signal: a => [a[0]], shed: a => [a[0]], station: a => [a[0]], halt: a => [a[0]], dock: a => [a[0]], depot: a => [a[0]], port: a => [a[0]], airport: a => [a[0]], light: a => [a[0]], civic: a => [a[0]], raze: a => [a[0]] };
+const SHOW = { rail: a => [a[1]], road: a => [a[1]], soil: a => [a[1]], line: a => [a[0], a[1]], street: a => [a[1]], signal: a => [a[0]], shed: a => [a[0]], station: a => [a[0]], halt: a => [a[0]], dock: a => [a[0]], depot: a => [a[0]], port: a => [a[0]], airport: a => [a[0]], light: a => [a[0]], civic: a => [a[0]], raze: a => [a[0]] };
 const T = makeTogether({
 	btn, head, esc, fmt, signed, prefs, keepPrefs, store, link, saves, version: VERSION, sure: () => sure, confirm: k => { if (sure === k) return true; sure = k; return false; }, tell: t => { if (playing) news(t); else { trouble = t; drawIntro(); trouble = ''; } },
 	open: p => { page = p; if (playing) draw(); }, exit: to => { ACT.exit(); scene = to; drawIntro(); }, did: (e, out) => { if (out && SHOW[e.c]) for (const c of SHOW[e.c](e.a)) if (c >= 0) view.burst(c, 0.7); },
@@ -813,8 +821,8 @@ function aim(c) { // показує, що станеться після нати
 			else { marks = [[anchor, GREEN], [c, RED]]; text = 'Сюди колію не провести: гора, будівля або край станції'; }
 		} else if (c >= 0) marks = [[c, sim.siteAt[c] >= 0 ? RED : GREEN]];
 	} else if (tool === 'line') {
-		text = anchor < 0 ? `${BOLT} Протягніть мишею від електростанції до міста або заводу. Опора за ${cost(POLE.price)}, дроти самі дістають на дві клітинки` : 'Виберіть, куди вести лінію';
-		if (c >= 0 && anchor >= 0 && c !== anchor) { plan = sim.planLine(anchor, c); marks = plan.cells.map(k => shade(k, plan)); text = plan.why || `Лінія за ${cost(plan.cost)}, опор: ${plan.cells.length}. ${plan.sites.length ? 'З\'єднає: ' + plan.sites.map(s => s.name).join(', ') : 'Поки ні до чого не дістає'}`; } else if (c >= 0) marks = [[c, sim.poles.has(c) ? WHITE : GREEN]];
+		text = anchor < 0 ? `${BOLT} Протягніть мишею від електростанції до міста або заводу. ${POLES[poleKind].full} за ${cost(POLES[poleKind].price)}, ставиться через кожні ${POLES[poleKind].span} клітинок. Дроти самі дістають на дві клітинки` : 'Виберіть, куди вести лінію';
+		if (c >= 0 && anchor >= 0 && c !== anchor) { plan = sim.planLine(anchor, c, poleKind); marks = plan.cells.map(k => shade(k, plan)); text = plan.why || `Лінія за ${cost(plan.cost)}, опор: ${plan.cells.length}. ${plan.sites.length ? 'З\'єднає: ' + plan.sites.map(s => s.name).join(', ') : 'Поки ні до чого не дістає'}`; } else if (c >= 0) marks = [[c, sim.poles.has(c) ? WHITE : GREEN]];
 	} else if (tool === 'station') {
 		text = 'Поставте станцію за одну-дві клітинки від виробництва або міста. R повертає';
 		if (c >= 0) {
@@ -829,6 +837,12 @@ function aim(c) { // показує, що станеться після нати
 			plan = sim.planRoad(anchor, c, paveKind);
 			if (plan) { const ok = plan.cost <= sim.money, over = plan.cells.filter(k => sim.rail[k]).length; marks = plan.cells.map(k => [k, sim.hasRoad(k) && !up(k) ? WHITE : ok ? sim.H[k] < 0.1 || sim.rail[k] ? GOLD : GREEN : RED]); text = `${k.full} за ${cost(plan.cost)}${over ? `, переїздів: ${over}` : ''}${dam(plan.cells)}`; }
 			else { marks = [[anchor, GREEN], [c, RED]]; text = 'Сюди дорогу не провести: гора, будівля або колія вздовж'; }
+		} else if (c >= 0) marks = [[c, sim.roadFree(c, 0) || sim.roadFree(c, 1) ? GREEN : RED]];
+	} else if (tool === 'street') {
+		text = anchor < 0 ? `${STREETS[streetKind].full} з тротуарами: протягніть від вулиці міста. Уздовж неї місто ставитиме нові будинки` : 'Виберіть, куди вести вулицю';
+		if (c >= 0 && anchor >= 0 && c !== anchor) {
+			plan = sim.planStreet(anchor, c, streetKind); const own = new Set(plan.fresh); marks = plan.cells.map(k => [k, plan.why || plan.cost > sim.money ? RED : own.has(k) ? GREEN : sim.rail[k] || sim.H[k] < 0.1 ? GOLD : WHITE]);
+			text = plan.why || `${STREETS[streetKind].full} за ${cost(plan.cost)}, місто ${plan.site.name}. Місць для нових будинків: ${plan.room}`;
 		} else if (c >= 0) marks = [[c, sim.roadFree(c, 0) || sim.roadFree(c, 1) ? GREEN : RED]];
 	} else if (tool === 'halt') {
 		text = 'Зупинка для автобусів: поставте її на дорозі біля міста. R повертає';
@@ -864,8 +878,8 @@ function aim(c) { // показує, що станеться після нати
 		text = 'Поставте порт на березі, до чотирьох клітинок від виробництва або міста. R міняє бік причалу';
 		if (c >= 0) { plan = sim.planPort(c, dir); marks = plan.cells.map(k => (plan.why || plan.sites.length ? shade(k, plan) : [k, GOLD])); text = plan.why || `Порт за ${cost(plan.cost)}. ` + (plan.sites.length ? plan.sites.map(s => (s.name + ' ' + sim.offers(s).map(ic).join('')).trim()).join(', ') : 'Поруч нічого немає, підійдіть ближче'); }
 	} else if (tool === 'airport') {
-			text = 'Аеропорт: рівне місце 6 на 3 клітинки, до п\'яти клітинок від міста або заводу. R повертає';
-			if (c >= 0) { plan = sim.planAirport(c, dir); marks = plan.cells.map(k => (plan.why || plan.sites.length ? shade(k, plan) : [k, GOLD])); if (!plan.why && plan.cost <= sim.money) for (let i = 0; i < 6; i++) marks[i] = [plan.cells[i], WHITE]; text = plan.why || `Аеропорт за ${cost(plan.cost)}${plan.soil ? ' разом із вирівнюванням' : ''}. ` + (plan.sites.length ? plan.sites.map(s => (s.name + ' ' + sim.offers(s).map(ic).join('')).trim()).join(', ') : 'Поруч нічого немає, підійдіть ближче'); }
+			text = `Аеропорт: рівне місце ${field} на ${[3, 5, 8][strips - 1]} клітинок, до п\'яти клітинок від міста або заводу. R повертає`;
+			if (c >= 0) { plan = sim.planAirport(c, dir, field, strips); marks = plan.cells.map(k => (plan.why || plan.sites.length ? shade(k, plan) : [k, GOLD])); if (!plan.why && plan.cost <= sim.money) plan.cells.forEach((k, i) => { if (stripRow((i / field | 0) - 1)) marks[i] = [k, WHITE]; }); text = plan.why || `Аеропорт за ${cost(plan.cost)}${plan.soil ? ' разом із вирівнюванням' : ''}. ` + (plan.sites.length ? plan.sites.map(s => (s.name + ' ' + sim.offers(s).map(ic).join('')).trim()).join(', ') : 'Поруч нічого немає, підійдіть ближче'); }
 	} else if (tool === 'plane') {
 			const all = sim.halts.filter(q => q.air); text = all.length < 2 ? 'Потрібні два аеропорти' : stops.length ? 'Виберіть наступний аеропорт або пускайте літак' : 'Виберіть аеропорт, з якого починається маршрут';
 			for (const st of all) for (const k of st.cells) marks.push([k, stops.includes(st.id) ? GOLD : c >= 0 && sim.haltAt[c] === st.id ? WHITE : GREEN]);
@@ -918,7 +932,7 @@ function click(c, x, y) {
 	else if (tool === 'home' || SERVICE.includes(tool)) { aim(c); if (plan.why) { warn(plan.why); return; } run('civic', [c, tool, homeSize], built(c)); }
 	else if (tool === 'decor') { aim(c); if (plan.why) { warn(plan.why); return; } run('civic', [c, deco, 0], built(c)); }
 	else if (tool === 'culture') { aim(c); if (plan.why) { warn(plan.why); return; } run('civic', [c, cult, 0], built(c)); }
-	else if (tool === 'airport') { aim(c); if (plan.why) { warn(plan.why); return; } run('airport', [c, dir], st => { if (st) { SFX.build(); st.cells.forEach((k, i) => { if (i % 2) view.burst(k); }); } }); }
+	else if (tool === 'airport') { aim(c); if (plan.why) { warn(plan.why); return; } run('airport', [c, dir, field, strips], st => { if (st) { SFX.build(); st.cells.forEach((k, i) => { if (i % 2) view.burst(k); }); } }); }
 	else if (tool === 'plane' && sim.stop(sim.haltAt[c])?.air) pickStop(sim.haltAt[c]);
 	else if (tool === 'light' || tool === 'port') { aim(c); if (plan.why) { warn(plan.why); return; } run(tool, tool === 'port' ? [c, dir] : [c], built(c)); }
 	else if (tool === 'ship' && sim.stop(sim.haltAt[c])?.port) pickStop(sim.haltAt[c]);
@@ -934,14 +948,15 @@ function click(c, x, y) {
 }
 const built = c => ok => { if (ok) { SFX.build(); view.burst(c); } };
 function layRail(c) {
-	if (tool === 'line') { const p = sim.planLine(anchor, c); if (p.why) { warn(p.why); return false; } let ok5 = !!T.room; run('line', [anchor, c], ok => { ok5 = !!ok; if (ok) { SFX.build(); p.cells.forEach(k => view.burst(k)); } }); return ok5; }
+	if (tool === 'line') { const p = sim.planLine(anchor, c, poleKind); if (p.why) { warn(p.why); return false; } let ok5 = !!T.room; run('line', [anchor, c, poleKind], ok => { ok5 = !!ok; if (ok) { SFX.build(); p.cells.forEach(k => view.burst(k)); } }); return ok5; }
+	if (tool === 'street') { const p = sim.planStreet(anchor, c, streetKind); if (p.why) { warn(p.why); return false; } let ok5 = !!T.room; run('street', [anchor, c, streetKind], ok => { ok5 = !!ok; if (ok) { SFX.build(); p.cells.forEach((k, i) => { if (i % 2 === 0) view.burst(k); }); } }); return ok5; }
 	const road = tool === 'road', p = road ? sim.planRoad(anchor, c, paveKind) : sim.planRail(anchor, c, trackKind); if (!p) { warn(road ? 'Сюди дорогу не провести' : 'Сюди колію не провести'); return false; }
 	let done = !!T.room; run(tool, [anchor, c, road ? paveKind : trackKind], ok => { done = !!ok; if (ok) { SFX.build(); p.cells.forEach((k, i) => { if (i % 2 === 0) view.burst(k); }); } }); return done;
 }
 
 // --- Миша, дотик, клавіші ------------------------------------------------------------------
 const el = $('view'), fingers = new Map(), keys = new Set(); let mouse = null, drag = null, pinch = null, righted = 0;
-const at = e => view.pick(e.offsetX, e.offsetY), drawing = () => tool === 'rail' || tool === 'road' || tool === 'line', dozing = () => tool === 'clear' || SOIL.includes(tool);
+const at = e => view.pick(e.offsetX, e.offsetY), drawing = () => tool === 'rail' || tool === 'road' || tool === 'line' || tool === 'street', dozing = () => tool === 'clear' || SOIL.includes(tool);
 el.addEventListener('contextmenu', e => e.preventDefault());
 el.addEventListener('pointerdown', e => {
 	el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); el.focus({ preventScroll: true }); if (!playing) return;
@@ -976,7 +991,7 @@ const release = e => {
 	} else if (d.b !== 0 || d.moved) righted = 0;
 	if (d.b !== 0 || e.type === 'pointercancel') return;
 	const c = at(e);
-	if (drawing()) { if (c >= 0 && anchor >= 0 && c !== anchor) { const ok = layRail(c); anchor = ok || tool === 'line' || (d.start && d.moved) ? -1 : (tool === 'road' ? sim.road : sim.rail)[c] ? -1 : c; } else if (!d.start) anchor = -1; }
+	if (drawing()) { if (c >= 0 && anchor >= 0 && c !== anchor) { const ok = layRail(c); anchor = ok || tool === 'line' || (d.start && d.moved) ? -1 : tool === 'street' ? (ok ? -1 : anchor) : (tool === 'road' ? sim.road : sim.rail)[c] ? -1 : c; } else if (!d.start) anchor = -1; }
 	else if (e.pointerType !== 'mouse' && SOLID.has(tool)) { // на телефоні спершу показуємо споруду, другий дотик будує
 		const on = armed >= 0 && !d.moved && (c === armed || (hover === armed && plan?.cells?.includes(c))); if (on) { const k = armed; armed = -1; click(k, e.offsetX, e.offsetY); tint = 1; aim(k); } else { armed = c; warned = 0; tint = 1; aim(c); } tint = ''; draw(); return;
 	} else if (!d.moved) click(c, e.offsetX, e.offsetY);
@@ -992,10 +1007,10 @@ addEventListener('keydown', e => {
 	if (n >= 0) setTool(Object.keys(TOOL)[n]);
 	else if (e.code === 'Space') { e.preventDefault(); if (e.target.tagName === 'BUTTON') e.target.blur(); ACT.speed(pace() ? 0 : 1); draw(); }
 	else if (e.code === 'KeyF') { ACT.open('map'); draw(); }
-	else if (e.code === 'KeyR') { if (tool === 'rail') trackKind = (trackKind + 1) % RAILS.filter(k => sim.opened(k)).length; if (tool === 'road') paveKind = (paveKind + 1) % ROADS.filter(k => sim.opened(k)).length; if (tool === 'home') homeSize = (homeSize + 1) % 3; if (tool === 'signal') sigLook = sigLook === 'mast' ? 'dwarf' : 'mast'; axis = 1 - axis; dir = (dir + 1) & 3; tint = 1; aim(hover); tint = ''; }
+	else if (e.code === 'KeyR') { if (tool === 'rail') trackKind = (trackKind + 1) % RAILS.filter(k => sim.opened(k)).length; if (tool === 'road') paveKind = (paveKind + 1) % ROADS.filter(k => sim.opened(k)).length; if (tool === 'home') homeSize = (homeSize + 1) % 3; if (tool === 'line') poleKind = (poleKind + 1) % POLES.length; if (tool === 'street') streetKind = streetKind === 1 && sim.opened(ROADS[2]) ? 2 : 1; if (tool === 'signal') sigLook = sigLook === 'mast' ? 'dwarf' : 'mast'; axis = 1 - axis; dir = (dir + 1) & 3; tint = 1; aim(hover); tint = ''; }
 	else if (e.code === 'Escape') { if (view.cab) ACT.outside(); else if (anchor >= 0) { anchor = -1; aim(-1); } else if (tool !== 'look') setTool('look'); else page = null; draw(); }
 });
-document.addEventListener('pointerdown', e => { if (e.target.id === 'map') { const [x, z] = spotOn(e.target, e); view.follow = null; view.jump(x, z, Math.max(24, view.distGoal)); } });
+document.addEventListener('pointerdown', e => { if (e.target.id === 'map') { e.preventDefault(); view.follow = null; grabMap(e.target, e, view); } }); document.addEventListener('pointermove', e => { dragMap(e, view); }); for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, dropMap);
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
 function move(dt) {
 	const has = (...k) => k.some(q => keys.has(q)), v = 900 * dt * (prefs.cam || 1), x = (has('KeyD', 'ArrowRight') ? 1 : 0) - (has('KeyA', 'ArrowLeft') ? 1 : 0), y = (has('KeyS', 'ArrowDown') ? 1 : 0) - (has('KeyW', 'ArrowUp') ? 1 : 0);
@@ -1015,6 +1030,7 @@ function loop(now) {
 	const dt = Math.min(0.1, (now - last) / 1000); last = now;
 	if (T.room) T.room.drive(now); if (playing) { move(dt); if (!T.room) for (let left = dt * speed; left > 1e-5; left -= 0.05) sim.step(Math.min(0.05, left)); } else view.yawGoal += dt * 0.045;
 	const back5 = playing && T.room ? glide(T.room.glide) : null; view.frame(dt, playing ? pace() : 1); if (back5) for (const [t, k, v] of back5) t[k] = v;
+	if (playing && page?.[0] === 'map') drawEye($('map'), view);
 	if (T.room && playing && mouse && now - pointed > 90) { pointed = now; T.room.point(view.spot(...mouse)); }
 	if (playing) { drawTags(); ui -= dt; if (ui < 0) { ui = 0.25; draw(); if (performance.now() > warned && $('hint').className) { tint = 1; aim(hover); tint = ''; } } saving -= dt; if (saving < 0) { saving = 10; keep(); push(); } }
 }

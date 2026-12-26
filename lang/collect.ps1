@@ -47,7 +47,7 @@ function Add-Key($list) {
 }
 $h = [IO.File]::ReadAllText("$root\index.html", $u); $h = [regex]::Replace($h, '(?s)<style>.*?</style>|<meta[^>]*>|<script type="importmap">.*?</script>', ''); $i = $h.IndexOf('<script type="module">')
 Add-Key @($h.Substring(0, $i)); Add-Key ([Pull1]::Run([regex]::Replace($h.Substring($i + 22), '</(script|body|html)>', '')))
-foreach ($f in 'main', 'together', 'account', 'store', 'friends', 'net', 'sim', 'rails', 'roads', 'traffic', 'trouble', 'sea', 'air', 'city', 'team', 'ages', 'grid', 'chains', 'economy', 'eras', 'feats', 'create', 'versions', 'update', 'chart') {
+foreach ($f in 'main', 'together', 'account', 'store', 'friends', 'net', 'sim', 'rails', 'roads', 'traffic', 'trouble', 'sea', 'air', 'city', 'team', 'ages', 'grid', 'chains', 'economy', 'eras', 'feats', 'create', 'versions', 'update', 'chart', 'towns') {
 	$x = [IO.File]::ReadAllText("$root\js\$f.js", $u)
 	if ($f -eq 'versions') { $a = $x.IndexOf('const VERSIONS = ['); $a = $x.IndexOf("`n", $x.IndexOf("`n", $a) + 1); $x = $x.Remove($a, $x.IndexOf("`n];", $a) - $a) } # зі списку версій перекладаємо лише останню
 	if ($f -eq 'sim') { $x = [regex]::Replace($x, 'const TOWNS = \[.*?\];', '') }

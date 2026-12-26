@@ -27,7 +27,7 @@ export const ghostMethods = {
 	/** З чого складається зупинка, вантажна станція, порт або аеропорт q. */
 	stopParts(q) {
 		const s = this.sim, u = q.up || ZERO, side = Math.atan2(-DZ[q.side], DX[q.side]);
-		if (q.air) return [{ ...this.part(`air:${u.speed}${u.pack}${u.reach}`, () => airport(u), q.cells[0], Math.atan2(DX[q.side], DZ[q.side])), x: q.mid[0], y: (q.level !== undefined ? q.level + 0.05 : s.fieldY(q)) - 0.012, z: q.mid[1] }];
+		if (q.air) return [{ ...this.part(`air:${u.speed}${u.pack}${u.reach}:${q.len || 6}:${q.strips || 1}`, () => airport(u, q.len || 6, q.strips || 1), q.cells[0], Math.atan2(DX[q.side], DZ[q.side])), x: q.mid[0], y: (q.level !== undefined ? q.level + 0.05 : s.fieldY(q)) - 0.012, z: q.mid[1] }];
 		if (q.port) return [this.part(`port:${u.pack}${u.reach}`, () => port(u), q.cells[0], side), { ...this.part(`pier:${u.speed}`, () => pier(u), q.yard, side), y: 0 }];
 		if (!q.cargo) return [this.part('halt', halt, q.cells[0], q.axis ? HALF : 0, 0.03)];
 		const yard = q.yard >= 0, ry = yard ? side : q.axis ? HALF : 0, out = [this.part(`dock:${yard}:${u.speed}${u.pack}${u.reach}`, () => dock(yard, u), q.cells[0], ry, 0.03)];
@@ -43,7 +43,7 @@ export const ghostMethods = {
 		if (tool === 'halt') return [...road(c), this.part('halt', halt, c, p.axis === 1 ? HALF : 0, 0.03)];
 		if (tool === 'dock') return p.side === undefined ? [...road(c), this.part('dock:false:000', () => dock(false, ZERO), c, p.axis === 1 ? HALF : 0, 0.03)] : [c, ...(p.wing || []).filter((_, i) => i % 2 === 0)].flatMap(road).concat(this.stopParts({ cells: [c], cargo: true, yard: p.yard >= 0 ? p.yard : c, side: p.side, axis: p.axis, wing: p.wing }));
 		if (tool === 'port') return p.side === undefined ? null : this.stopParts({ cells: p.cells, port: true, yard: p.yard, side: p.side });
-		if (tool === 'airport') return this.stopParts({ cells: p.cells, air: true, side: p.side, mid: p.mid, level: p.level });
+		if (tool === 'airport') return this.stopParts({ cells: p.cells, air: true, side: p.side, mid: p.mid, level: p.level, len: p.len, strips: p.strips });
 		if (tool === 'depot') return [this.part('depot0', () => depot(0), c, Math.atan2(DX[p.dir], DZ[p.dir]), 0.02)];
 		if (tool === 'shed') return [this.part('shed0', () => shed(0), c, Math.atan2(DX[p.dir], DZ[p.dir]), 0.02)];
 		if (tool === 'light') return [0, 1, 2, 3].filter(d => s.road[c] >> d & 1).map(d => { const h = (d + 2) & 3, q = this.part('light', lightPole, c, Math.atan2(DX[d], DZ[d]), 0.03); q.x += DX[d] * 0.44 - DZ[h] * 0.37; q.z += DZ[d] * 0.44 + DX[h] * 0.37; return q; });

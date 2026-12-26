@@ -80,7 +80,7 @@ export const peopleMethods = {
 	},
 	/** Тротуари й зебри однієї клітинки. */
 	walkCell(k, c, x, z) {
-		if (this.walkway(c) < 0) return; const s = this.sim, arms = this.arms(c), has = d => arms.includes(d & 3); this.hill = this.tilted(c);
+		if (this.walkway(c) < 0) return; const s = this.sim, arms = this.arms(c), has = d => arms.includes(d & 3); this.hill = this.tilted(c); if (s.addedAt(c) && !s.haltAt[c]) this.alley(k, c, x, z, arms);
 		if (arms.length === 2 && has(arms[0] + 1) !== has(arms[0] + 3)) this.pave(k, x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0.043, 0, PAVE); // поворот: заповнюємо зовнішній ріг
 		for (let d = 0; d < 4; d++) {
 			if (!has(d)) { // суцільна смуга вздовж краю без виїзду
@@ -93,6 +93,13 @@ export const peopleMethods = {
 				for (let i = 0; i < n; i++) for (const [r0, r1, y, col] of [[0, R / 2, TOP, PAVE], [R / 2, R, TOP, PAVE], [R - 0.02, R, TOP + 0.004, CURB]]) { const q = [P(r0, i, y), P(r1, i, y), P(r1, i + 1, y), P(r0, i + 1, y)]; k.quad(...upward(q), col); if (r1 === R && y === TOP) { const w = [P(R, i, y), P(R, i + 1, y), P(R, i + 1, -0.25), P(R, i, -0.25)]; k.quad(...w, CURB).quad(w[3], w[2], w[1], w[0], CURB); } }
 			}
 			if (arms.length > 2 && has(d)) for (let i = -2; i <= 2; i++) { const e = (d + 1) & 3, o = i * 0.095, ux = DX[d], uz = DZ[d], a = [x + ux * 0.31 + DX[e] * (o - 0.027), z + uz * 0.31 + DZ[e] * (o - 0.027)], b = [x + ux * 0.445 + DX[e] * (o + 0.027), z + uz * 0.445 + DZ[e] * (o + 0.027)]; this.pave(k, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), this.hill ? 0.074 : 0.067, 0, '#ffffff'); }
+		}
+	},
+	/** Ліхтарі й деревця на тротуарах вулиць, які додав гравець. */
+	alley(k, c, x, z, arms) {
+		const s = this.sim; for (let d = 0; d < 4; d++) { if (arms.includes(d)) continue; const n = s.next(c, d); if (n >= 0 && s.civicAt(n)?.side === (d + 2 & 3)) continue; const u = x + DX[d] * 0.385, v = z + DZ[d] * 0.385, y = s.deck(u, v) + TOP;
+			if ((x + z + d) & 1) k.cyl(0.05, 0.05, 0.02, '#8a5a34', u, y, v, 8).cyl(0.014, 0.011, 0.12, '#8a5a34', u, y, v, 6).ball(0.075, '#5fae46', u, y + 0.17, v).ball(0.05, '#7cc945', u + 0.02, y + 0.235, v + 0.01);
+			else k.cyl(0.02, 0.012, 0.36, '#2f3a5c', u, y, v, 6).box(0.13 * Math.abs(DX[d]) + 0.02, 0.016, 0.13 * Math.abs(DZ[d]) + 0.02, '#2f3a5c', u - DX[d] * 0.05, y + 0.35, v - DZ[d] * 0.05).box(0.05, 0.02, 0.05, '#ffe9a0', u - DX[d] * 0.1, y + 0.33, v - DZ[d] * 0.1);
 		}
 	},
 	/** Перемальовує вулиці навколо міста, коли воно змінилося. */
@@ -140,7 +147,7 @@ export const peopleMethods = {
 	places(st) {
 		const s = this.sim, out = [];
 		if (st.tracks) { for (const q of this.decks) if (q.st === st.id) for (let i = 0; i < q.l * 4; i++) { const lz = ((i * 0.618 + 0.2) % 1 - 0.5) * q.l * 0.88, lx = 0.285 + (i % 3) * (Math.abs(lz) > 0.7 ? 0.06 : 0.022); out.push([q.x + Math.cos(q.ry) * lx + Math.sin(q.ry) * lz, q.y + 0.152, q.z - Math.sin(q.ry) * lx + Math.cos(q.ry) * lz, q.ry - Math.PI / 2]); } return out; }
-		if (st.air) { const ry = Math.atan2(DX[st.side], DZ[st.side]); for (let i = 0; i < 14; i++) { const lx = -2.3 + ((i * 0.618 + 0.1) % 1) * 3.6, lz = 0.72 - (i % 2) * 0.06; out.push([st.mid[0] + Math.cos(ry) * lx + Math.sin(ry) * lz, s.fieldY(st), st.mid[1] - Math.sin(ry) * lx + Math.cos(ry) * lz, ry + Math.PI]); } return out; }
+		if (st.air) { const ry = Math.atan2(DX[st.side], DZ[st.side]); const L = st.len || 6; for (let i = 0; i < 8 + L; i++) { const lx = 0.7 - L / 2 + ((i * 0.618 + 0.1) % 1) * (L - 2.4), lz = 0.72 - (i % 2) * 0.06; out.push([st.mid[0] + Math.cos(ry) * lx + Math.sin(ry) * lz, s.fieldY(st), st.mid[1] - Math.sin(ry) * lx + Math.cos(ry) * lz, ry + Math.PI]); } return out; }
 		const c = st.cells[0], x = cx(c), z = cz(c), y = s.deck(x, z); if (st.port) { for (let i = 0; i < 8; i++) { const a = x - 0.3 + (i % 4) * 0.2, b = z - 0.3 + (i >> 2) * 0.6; out.push([a, y + 0.04, b, i]); } return out; }
 		for (let i = 0; i < 12; i++) { const e = i % 2 ? 1 : -1, lx = e * (0.325 + (i % 3) * 0.02), lz = -0.32 + (i >> 1) * 0.125, ry = st.axis ? Math.PI / 2 : 0; out.push([x + Math.cos(ry) * lx + Math.sin(ry) * lz, y + 0.105, z - Math.sin(ry) * lx + Math.cos(ry) * lz, ry - e * Math.PI / 2]); } return out;
 	},

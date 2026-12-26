@@ -48,7 +48,7 @@ export const cityMethods = {
 	civic(i) { for (const s of this.sites) { const q = s.civic?.find(k => k.id === i); if (q) return q; } return undefined; },
 	/** Місто, до якого належатиме нова будівля: поруч із його будинками чи вулицями. */
 	townNear(c) {
-		let best = null; for (const s of this.sites) if (s.kind === 'town' && !s.dead) { const far = Math.max(Math.abs(cx(c) - s.x), Math.abs(cz(c) - s.z)); if (far <= 9 && s.cells.some(k => Math.max(Math.abs(cx(k) - cx(c)), Math.abs(cz(k) - cz(c))) <= 2) && (!best || far < best[1])) best = [s, far]; }
+		let best = null; for (const s of this.sites) if (s.kind === 'town' && !s.dead) { const far = Math.max(Math.abs(cx(c) - s.x), Math.abs(cz(c) - s.z)); if (far <= (s.added ? 27 : 9) && s.cells.some(k => Math.max(Math.abs(cx(k) - cx(c)), Math.abs(cz(k) - cz(c))) <= 2) && (!best || far < best[1])) best = [s, far]; }
 		return best && best[0];
 	},
 	planCivic(c, kind, size = 0) {

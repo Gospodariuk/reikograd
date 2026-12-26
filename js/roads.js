@@ -177,7 +177,7 @@ export const roadMethods = {
 			if (this.cars.some(t => t.depot === depot)) { this.listen('note', 'До депо приписано машини. Спершу продайте їх'); return false; }
 			if (!this.pay(DOZER.depot, 'build')) return false;
 			this.depotAt[c] = 0; this.depots = this.depots.filter(q => q.id !== depot); this.listen('station', null);
-		} else if (this.siteAt[c] >= 0) { this.listen('note', 'Вулиці звільняться, коли знесете всі будинки міста'); return false; } else if (!this.pay(DOZER.road, 'build')) return false;
+		} else if (this.siteAt[c] >= 0 && !this.addedAt(c)) { this.listen('note', 'Вулиці звільняться, коли знесете всі будинки міста'); return false; } else if (!this.pay(DOZER.road, 'build')) return false; else if (this.siteAt[c] >= 0) this.freeStreet(c);
 		const cells = [c];
 		for (let d = 0; d < 4; d++) if (this.road[c] >> d & 1) { const e = this.next(c, d); this.road[e] &= ~(1 << opp(d)); cells.push(e); }
 		this.road[c] = this.roadKind[c] = 0; this.touchRoad(cells); return true;

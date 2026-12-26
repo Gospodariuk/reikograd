@@ -441,7 +441,7 @@ export class Sim {
 		for (let a = -2; a <= 2; a++) { this.claim(s, id(s.x + a, s.z)); if (a) this.claim(s, id(s.x, s.z + a)); }
 	}
 	addHouse(s) {
-		const c = s.plan.find(c => this.siteAt[c] < 0 && !this.rail[c] && !this.hasRoad(c) && this.H[c] > 0.25);
+		const c = this.lot(s) ?? s.plan.find(c => this.siteAt[c] < 0 && !this.rail[c] && !this.hasRoad(c) && this.H[c] > 0.25); // спершу вздовж вулиць, які проклав гравець
 		if (c === undefined) return false;
 		this.claim(s, c); s.homes.push(c); s.houses++;
 		return true;
@@ -552,7 +552,7 @@ export class Sim {
 		if (this.haltAt[c]) { const q = this.stop(this.haltAt[c]); return own(q.name, this.landOf(q), q.air ? DOZER.airport : q.port ? DOZER.port : q.cargo ? DOZER.dock * DOCKS[q.size || 0].cells : DOZER.halt); }
 		if (this.depotAt[c]) return own(this.depot(this.depotAt[c]).name, [c], DOZER.depot);
 		const s = this.sites[this.siteAt[c]];
-		if (this.road[c]) return own('Дорога', [c], DOZER.road, s ? 'Вулиці звільняться, коли знесете всі будинки міста' : '');
+		if (this.road[c]) return own(s ? 'Вулиця' : 'Дорога', [c], DOZER.road, s && !this.addedAt(c) ? 'Вулиці звільняться, коли знесете всі будинки міста' : '');
 		if (this.stationAt[c]) { const q = this.station(this.stationAt[c]); return own(q.tracks.length > 1 ? `${q.name}, одна колія` : q.name, q.tracks.find(t => t.includes(c)), DOZER.station); }
 		if (this.rail[c]) return own('Колія', [c], DOZER.rail);
 		if (!s) return null;
@@ -566,7 +566,7 @@ export class Sim {
 		for (const q of s.civic || []) this.dropCivic(s, q.cell);
 		for (const c of s.cells) this.siteAt[c] = -1;
 		delete s.volt; if (this.poles.size) this.current.dirty = true;
-		s.cells = []; s.stock = {}; s.dead = true; s.busy = false; s.level = 1; this.razed = true; if (s.homes) { s.homes = []; s.houses = 0; }
+		s.cells = []; delete s.added; s.stock = {}; s.dead = true; s.busy = false; s.level = 1; this.razed = true; if (s.homes) { s.homes = []; s.houses = 0; }
 	}
 	razeSite(c) {
 		const p = this.planRaze(c), s = p.site; if (p.why) { this.listen('note', p.why); return false; }
@@ -818,7 +818,7 @@ export class Sim {
 			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
-			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, up: s.up })),
+			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
 			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
 			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false })),
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
@@ -828,7 +828,7 @@ export class Sim {
 		const d = JSON.parse(text);
 		if (d.v !== 1) throw new Error('unknown save');
 		const s = new Sim(d.seed, d.opts, false);
-		for (const k of ['money', 'loan', 'time', 'nextId', 'done', 'total', 'goal', 'year', 'lastYear', 'stations']) s[k] = d[k];
+		for (const k of ['money', 'loan', 'time', 'nextId', 'done', 'total', 'goal', 'year', 'lastYear', 'stations']) s[k] = d[k]; if (s.free && !d.team?.own && !(s.money > RICH / 2)) s.money = RICH; // у творчому режимі каса не закінчується
 		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadChron(d); s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
@@ -849,7 +849,7 @@ export class Sim {
 				t.growth = q.growth;
 				for (const c of t.homes) if (!q.homes.includes(c)) { s.siteAt[c] = -1; t.cells = t.cells.filter(k => k !== c); }
 				for (const c of q.homes) if (!t.homes.includes(c)) s.claim(t, c);
-				t.homes = [...q.homes]; t.flats = q.flats || {}; t.civic = q.civic || []; if (q.burnt) t.burnt = q.burnt; if (q.hurt) t.hurt = q.hurt; t.level = townLevel(s.recount(t));
+				t.homes = [...q.homes]; t.flats = q.flats || {}; t.civic = q.civic || []; if (q.burnt) t.burnt = q.burnt; if (q.hurt) t.hurt = q.hurt; if (q.added) t.added = q.added; t.level = townLevel(s.recount(t));
 				if (q.land) { for (const c of q.land) if (s.siteAt[c] < 0) s.claim(t, c); t.cells = q.land; } else s.streets(t);
 			}
 		});

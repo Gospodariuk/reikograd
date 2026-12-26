@@ -155,7 +155,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 .fresh{display:grid;grid-template-columns:1fr 1fr;gap:7px}.fresh div{padding:7px;border-radius:12px;background:#f3f7fd;text-align:center;font-size:13px}.fresh .pic{display:block;margin:0 auto;width:100%}
 .next{opacity:.75}
 button.later{opacity:.5}
-#map{position:static;height:auto;aspect-ratio:1;width:100%;border-radius:12px;cursor:pointer;display:block;touch-action:none}
+#map{position:static;height:auto;aspect-ratio:1;width:100%;border-radius:12px;cursor:grab;display:block;touch-action:none}#map:active{cursor:grabbing}
 .save{display:grid;gap:8px;padding:12px;border-radius:12px;background:#f3f7fd}
 #lang{position:fixed;right:18px;top:18px;display:grid;justify-items:end;gap:10px;z-index:2}#intro #lang>button{min-height:0;padding:7px;line-height:0;background:#fff}
 #lang .card{padding:10px;width:min(330px,calc(100vw - 36px));max-height:calc(100vh - 90px);overflow-y:auto}
@@ -239,7 +239,7 @@ button.later{opacity:.5}
 <div id="update" hidden></div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains economy eras plants rides icons deeds feats scenes create homes ghost versions update chart'.split(' ');
+const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains economy eras plants rides icons deeds feats scenes create homes ghost versions update chart pylons'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз

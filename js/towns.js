@@ -1,6 +1,6 @@
 // Плани міст: різні розкладки вулиць, які ростуть із рівнем. Методи додаються до класу Sim у кінці sim.js.
 // Номери планів збережено в островах: нові плани додавайте лише в кінець FORMS.
-import { N, id, cx, cz, random } from './sim.js';
+import { N, id, cx, cz, opp, random } from './sim.js';
 import { townNames } from './names.js';
 
 /** Вулиці плану: [звідки x, z, куди x, z, з якого рівня]. Центр міста (0, 0) завжди на вулиці. Кожна наступна починається на вже прокладеній. */
@@ -18,6 +18,7 @@ const FORMS = [
 	[[-3, 0, 3, 0, 1], [3, 0, 3, -2, 1], [-3, 0, -3, 2, 1], [0, 0, 0, 3, 3], [-3, 2, -3, 4, 3], [3, -2, 0, -2, 5], [0, 3, 3, 3, 5]], // хвиля
 	[[0, -3, 0, 3, 1], [0, 3, 2, 3, 1], [0, -3, -2, -3, 1], [0, 0, 3, 0, 1], [0, 0, -3, 0, 3], [2, 3, 4, 3, 3], [-3, 0, -3, 2, 5], [3, 0, 3, -3, 5]], // вулиця з гаками
 ];
+export const WALK_PRICE = 6, STREET_FAR = 24; // тротуари за клітинку; як далеко від центра можна тягнути вулицю
 const spin = (k, x, z) => { if (k & 4) x = -x; for (let i = k & 3; i; i--) [x, z] = [-z, x]; return [x + 0, z + 0]; };
 /** Вулиці міста s до рівня level: списки клітинок підряд. */
 function lanes(s, level) {
@@ -57,6 +58,34 @@ export const townMethods = {
 		}
 		return out;
 	},
+	/** Міська вулиця від a до b: дорога з тротуарами, що стає частиною міста. {cells, fresh: клітинки, які отримає місто, cost, why, site, room: скільки місць для будинків додасться}. */
+	planStreet(a, b, kind = 1) {
+		const town = c => { const s = this.sites[this.siteAt[c]]; return s && s.kind === 'town' && !s.dead && this.road[c] ? s : null; }, no = (why, cells = [a, b]) => ({ cells, fresh: [], cost: 0, why, site: null, room: 0 });
+		const snap = c => { let best = null; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const x = cx(c) + u, z = cz(c) + v, d = Math.abs(u) + Math.abs(v); if (x > 0 && z > 0 && x < N - 1 && z < N - 1 && town(id(x, z)) && (!best || d < best[0])) best = [d, id(x, z)]; } return best ? best[1] : c; }; // початок сам чіпляється до вулиці поруч
+		if (!town(a) && !town(b)) { const q = snap(a); if (q !== a) a = q; else b = snap(b); }
+		const s = town(a) || town(b); if (!s) return no('Почніть від вулиці міста: нова має бути з нею з\'єднана'); if (a === b) return no('Протягніть вулицю далі');
+		const p = this.planRoad(a, b, kind); if (!p) return no('Сюди вулицю не провести: гора, будівля або колія вздовж');
+		const mine = c => !this.team || this.team.touch === 'all' || !this.road[c] || this.ownerAt(c) === (this.by >= 0 ? this.by : this.me);
+		const fresh = p.cells.filter(c => this.siteAt[c] < 0 && !this.rail[c] && !this.haltAt[c] && !this.depotAt[c] && this.H[c] > 0.25 && mine(c));
+		if (fresh.some(c => Math.max(Math.abs(cx(c) - s.x), Math.abs(cz(c) - s.z)) > STREET_FAR)) return no(`Задалеко від центра міста: вулиці тягнуться не далі ніж на ${STREET_FAR} клітинок`, p.cells);
+		const set = new Set(p.cells), room = new Set(); for (const c of fresh) for (let d = 0; d < 4; d++) { const e = this.next(c, d); if (e >= 0 && !set.has(e) && this.lotFree(e, c)) room.add(e); }
+		return { cells: p.cells, fresh, cost: p.cost + fresh.length * WALK_PRICE, why: '', site: s, room: room.size };
+	},
+	buildStreet(a, b, kind = 1) {
+		kind = kind === 2 ? 2 : 1; const p = this.planStreet(a, b, kind), s = p.site; if (p.why || (!p.fresh.length && !p.cost) || !this.pay(p.cost, 'build')) return false;
+		this.log('road', p.cells.reduce((n, c) => n + !this.road[c], 0)); this.pave(p.cells, kind); for (let i = 1; i < p.cells.length; i++) this.linkRoad(p.cells[i - 1], p.cells[i]);
+		for (const c of p.fresh) this.claim(s, c); if (p.fresh.length) { (s.added ||= []).push(...p.fresh); s.live = true; } this.touchRoad(p.cells); this.listen('street', s); return p.cells;
+	},
+	/** Чи стане будинок у клітинці e біля вулиці c. */
+	lotFree(e, c) { return this.siteAt[e] < 0 && !this.rail[e] && !this.hasRoad(e) && !this.stationAt[e] && !this.shedAt[e] && this.H[e] > 0.25 && Math.abs(this.H[e] - this.H[c]) <= 0.5; },
+	/** Перше вільне місце вздовж вулиць, які додав гравець, або undefined. Клітинку за кінцем вулиці лишаємо, щоб її можна було продовжити. */
+	lot(s) {
+		if (!s.added) return undefined; for (const c of s.added) for (let d = 0; d < 4; d++) { const e = this.next(c, d); if (e >= 0 && this.lotFree(e, c) && this.road[c] !== 1 << opp(d)) return e; } return undefined;
+	},
+	/** Чи можна прибрати цю вулицю: лише ту, яку додав гравець. */
+	addedAt(c) { return !!this.sites[this.siteAt[c]]?.added?.includes(c); },
+	/** Повертає вулицю c від міста острову. */
+	freeStreet(c) { const s = this.sites[this.siteAt[c]]; s.added = s.added.filter(k => k !== c); s.cells = s.cells.filter(k => k !== c); if (!s.added.length) delete s.added; this.siteAt[c] = -1; },
 	/** Творчий режим: одразу додає місту осель. */
 	boom(s, n = 8) {
 		if (!this.free || !s || s.kind !== 'town' || s.dead) return false; s.live = true; let k = 0;

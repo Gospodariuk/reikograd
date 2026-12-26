@@ -1,6 +1,8 @@
 // Тривимірна сцена: показує стан Sim і нічого в ньому не змінює.
 import * as THREE from 'three';
 import { N, SITES, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
+import { POLES } from './grid.js';
+import { pylon } from './pylons.js';
 import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods } from './people.js';
@@ -353,11 +355,11 @@ export class View {
 	}
 	/** Опора в кутку клітинки та дроти до сусідніх опор і до будівель поруч. */
 	poleCell(k, c, x, z) {
-		const s = this.sim, top = e => { const u = cx(e) + 0.43, v = cz(e) + 0.43; return [u, s.deck(u, v) + 1.12, v]; }, [u, y, v] = top(c), q = s.poles.get(c), tone = this.tone(c), low = Math.min(s.ground(u, v), s.deck(u, v));
-		k.box(0.06, y - low + 0.1, 0.06, '#9a6b45', u, low - 0.05, v).box(0.075, 0.05, 0.075, tone || '#5b6484', u, y - 0.42, v).box(0.3, 0.03, 0.035, '#7d5236', u, y - 0.07, v, 0.785); for (const e of [-0.11, 0.11]) k.box(0.035, 0.06, 0.035, '#dfe9fb', u + e * 0.7, y - 0.04, v - e * 0.7);
-		const wire = (b, o, sag, n) => { for (let i = 0; i < n; i++) { const P = (t, h) => [u + (b[0] - u) * t + o, y + (b[1] - y) * t - Math.sin(t * Math.PI) * sag + h, v + (b[2] - v) * t - o], a = i / n, e = (i + 1) / n; k.quad(P(a, 0), P(e, 0), P(e, 0.026), P(a, 0.026), '#2a2f4f'); } };
-		for (const e of q.to) if (e > c) for (const o of [-0.08, 0.08]) wire(top(e), o, 0.13, 6);
-		for (const i of s.wired5(c)) { const t = s.sites[i], b = t.cells.reduce((p, e) => { const d = Math.hypot(cx(e) - x, cz(e) - z); return s.road[e] || d >= p[0] ? p : [d, e]; }, [9, -1])[1]; if (b >= 0) wire([cx(b), s.ground(cx(b), cz(b)) + 0.45, cz(b)], 0, 0.06, 4); }
+		const s = this.sim, sort = e => POLES[s.poles.get(e)?.kind || 0], top = e => { const u = cx(e) + 0.43, v = cz(e) + 0.43; return [u, s.deck(u, v) + sort(e).high, v]; }, [u, y, v] = top(c), q = s.poles.get(c), low = Math.min(s.ground(u, v), s.deck(u, v));
+		pylon(k, q.kind || 0, u, low, v, y, this.tone(c));
+		const wire = (b, o, sag, n, end = o) => { for (let i = 0; i < n; i++) { const P = (t, h) => { const w = o + (end - o) * t, X = u + (b[0] - u) * t + w, Z = v + (b[2] - v) * t - w; return [X, Math.max(y + (b[1] - y) * t - Math.sin(t * Math.PI) * sag, s.ground(X, Z) + 0.2) + h, Z]; }, a = i / n, e = (i + 1) / n; k.quad(P(a, 0), P(e, 0), P(e, 0.026), P(a, 0.026), '#2a2f4f'); } };
+		for (const e of q.to) if (e > c) { const b = top(e), l = Math.hypot(b[0] - u, b[2] - v); for (const o of [-1, 1]) wire(b, o * sort(c).wide, Math.min(0.5, 0.05 + l * 0.022), Math.max(6, Math.ceil(l * 1.2)), o * sort(e).wide); }
+		for (const i of s.wired5(c)) { const t = s.sites[i], b = t.cells.reduce((p, e) => { const d = Math.hypot(cx(e) - x, cz(e) - z); return s.road[e] || d >= p[0] ? p : [d, e]; }, [9, -1])[1]; if (b >= 0) wire([cx(b), s.ground(cx(b), cz(b)) + 0.45, cz(b)], 0, 0.06, 6); }
 	}
 	/** Лінію струму змінено: перемальовуємо опори разом із сусідніми. */
 	gridChanged(cells) { const s = this.sim, all = new Set(cells); for (const c of cells) { for (const e of s.poles.get(c)?.to || []) all.add(e); for (let b = -5; b <= 5; b += 5) for (let a = -5; a <= 5; a += 5) all.add(id(clamp(cx(c) + a, 0, N - 1), clamp(cz(c) + b, 0, N - 1))); } for (const c of all) this.dirty.add((cz(c) / CH | 0) * this.K + (cx(c) / CH | 0)); this.clearTrees(cells); }

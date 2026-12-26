@@ -166,7 +166,7 @@ export const ageMethods = {
 	/** Номер епохи, без якої команда ще недоступна, або 0. */
 	early(name, a) {
 		if (!this.era) return 0; const rail = k => RAILS[k]?.age || 0, road = k => ROADS[k]?.age || 0;
-		const n = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' ? road(a[2]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : name === 'airport' ? 1 : name === 'line' ? 2 : 0;
+		const n = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' || name === 'street' ? road(a[2]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : name === 'airport' ? 1 : name === 'line' ? 2 : 0;
 		return n > this.era.n ? n : 0;
 	},
 	/** Стан цілі епохи: [зроблено, треба]. Перевезене гравцями з різними касами додається. */
