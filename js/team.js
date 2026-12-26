@@ -81,10 +81,21 @@ export const teamMethods = {
 	/** Далі гроші й статистика стосуються гравця p. */
 	seat(p) { const t = this.team; if (!t) return; this.now = t.players[p ?? 0] ? p ?? 0 : 0; this.purse = this.purseOf(this.now); this.hand = t.players[this.now].stat; },
 	/** Повертає касу того, хто дивиться на екран. */
-	unseat() { this.by = -1; this.hand = null; if (this.team) { this.now = this.team.players[this.me] ? this.me : 0; this.purse = this.purseOf(this.now); } },
+	unseat() { this.by = -1; this.hand = this.team ? null : this.sums; if (this.team) { this.now = this.team.players[this.me] ? this.me : 0; this.purse = this.purseOf(this.now); } },
 	freshPurse() { return { money: this.free ? RICH : this.eco.start, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
 	upkeepBy(p) { let sum = 0; for (const t of this.fleet()) if (this.whose(t) === p) sum += this.upkeepOf(t); return sum + this.civicUpkeep(p); },
 	upkeep() { return this.team?.own ? this.upkeepBy(this.now) : this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); },
+	freshStat: stat,
+	/** Рядок історії гравця p: [час, дохід, прибуток і вантаж від початку, скільки транспорту, гроші]. */
+	chronRow(p) {
+		const s = this.team ? this.team.players[p].stat : this.sums, r = Math.round; let n = 0; for (const t of this.fleet()) if (!this.team || this.whose(t) === p) n++;
+		return [r(this.time * 100) / 100, r(s.income), r(s.income + s.prize - s.build - s.trains - s.fuel - s.upkeep), r(s.cargo), n, r((this.team ? this.purseOf(p) : this.purse).money)];
+	},
+	/** Історія для графіків: запис кожні три місяці. Довга історія рідшає, щоб збереження не росло. */
+	record(dt) {
+		const due = Math.floor(this.time / (MONTH * 3)) !== Math.floor((this.time - dt) / (MONTH * 3)), l = this.team ? this.team.players : [1];
+		for (let p = 0; p < l.length; p++) if (l[p] && (due || !this.chron[p])) { const rows = this.chron[p] ||= []; rows.push(this.chronRow(p)); if (rows.length > 160) this.chron[p] = rows.filter((_, i) => i % 2 === 0 || i > 120); }
+	},
 	/** Кінець кроку: утримання, відсотки, рік і цілі для кожної каси. */
 	settle(dt) {
 		const t = this.team, y = Math.floor(this.time / (MONTH * 12)), fresh = y !== Math.floor((this.time - dt) / (MONTH * 12));
@@ -94,12 +105,12 @@ export const teamMethods = {
 			while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
 			if (fresh) { this.lastYear = this.year; this.year = this.freshYear(); }
 		};
-		if (!t) close(this.upkeep() * dt);
+		if (!t) { const u = this.upkeep() * dt; this.sums.upkeep += u; close(u); }
 		else {
 			let sum = 0; t.players.forEach((q, p) => { if (!q) return; const u = this.upkeepBy(p) * dt; q.stat.upkeep += u; sum += u; if (t.own) { this.seat(p); close(u); } });
 			if (!t.own) { this.seat(0); close(sum); } this.unseat();
 		}
-		if (fresh) this.listen('year', y);
+		this.record(dt); if (fresh) this.listen('year', y);
 		if (this.era) { this.stepEra(dt); return; } // епохи йдуть і тоді, коли цілі сховано
 		const g = this.goalsOff && !t ? null : GOALS[this.goal]; if (!g) return; // цілі вимкнено в меню: стоять на місці
 		const [a, b] = this.goalNow();
@@ -117,7 +128,8 @@ export const teamMethods = {
 	// --- Гравці ---------------------------------------------------------------------------------
 	/** Робить острів спільним; той, хто його відкрив, стає лідером із номером 0. */
 	startTeam(uid, name, rules = {}) {
-		if (this.team) return; this.team = { own: false, touch: 'all', time: 'all', gift: true, free: true, speed: 1, players: [{ id: uid, name, hue: HUES[0], stat: stat(), purse: null }] };
+		if (this.team) return; const base = this.chronRow(0); this.team = { own: false, touch: 'all', time: 'all', gift: true, free: true, speed: 1, players: [{ id: uid, name, hue: HUES[0], stat: stat(), purse: null }] };
+		if (this.chron[0]) { for (const row of this.chron[0]) for (let k = 1; k < 4; k++) row[k] -= base[k]; } // у спільній грі підсумки гравця починаються з нуля
 		this.deed.fill(0); for (const net of [this.rail, this.road]) each(net, c => { if (this.siteAt[c] < 0) this.deed[c] = 1; });
 		for (const o of this.owned()) o.own = 0; this.by = 0; for (const k in rules) if (TEAM_RULES[k]?.includes(rules[k])) this.setTeam(k, rules[k]); this.unseat();
 	},
@@ -126,13 +138,13 @@ export const teamMethods = {
 	roomFor(uid) { return this.seatOf(uid) >= 0 || this.team.players.filter(Boolean).length < MAX_PLAYERS; },
 	joinTeam(uid, name) {
 		const t = this.team, had = this.seatOf(uid); if (had >= 0) { t.players[had].name = name; return had; } if (!this.roomFor(uid)) return -1;
-		let p = 0; while (t.players[p]) p++; t.players[p] = { id: uid, name, hue: HUES[p], stat: stat(), purse: t.own ? this.freshPurse() : null }; this.unseat(); this.listen('joined', t.players[p]); return p;
+		let p = 0; while (t.players[p]) p++; delete this.chron[p]; t.players[p] = { id: uid, name, hue: HUES[p], stat: stat(), purse: t.own ? this.freshPurse() : null }; this.unseat(); this.listen('joined', t.players[p]); return p;
 	},
 	/** Прибирає гравця: його гроші й споруди переходять до лідера. */
 	dropPlayer(p) {
 		const t = this.team, q = t.players[p]; if (!q || p === 0) return false; if (t.own) { const to = t.players[0].purse; to.money += q.purse.money; to.loan += q.purse.loan; }
 		for (const o of this.owned()) if (o.own === p) o.own = 0;
-		each(this.deed, (c, m) => { if (m === p + 1) this.deed[c] = 1; }); t.players[p] = null; this.listen('left', q); return true;
+		each(this.deed, (c, m) => { if (m === p + 1) this.deed[c] = 1; }); t.players[p] = null; delete this.chron[p]; this.listen('left', q); return true;
 	},
 	/** Правило острова. own: 'y' ділить спільну касу порівну, 'n' знову складає все докупи. */
 	setTeam(k, v) {
@@ -144,6 +156,8 @@ export const teamMethods = {
 		t.own = own; this.seat(this.by >= 0 ? this.by : 0); return true;
 	},
 	saveTeam() { if (!this.team) return {}; const deed = []; each(this.deed, (c, m) => deed.push(c, m)); return { team: this.team, deed }; },
+	saveChron() { return { chron: this.chron, sums: this.team ? undefined : this.sums }; },
+	loadChron(d) { this.chron = d.chron || {}; Object.assign(this.sums, d.sums); },
 	loadTeam(d) { this.common = this.purse; if (!d.team) return; this.team = d.team; this.team.players.forEach((q, p) => { if (q) q.hue = HUES[p]; }); for (let i = 0; i < d.deed.length; i += 2) this.deed[d.deed[i]] = d.deed[i + 1]; this.unseat(); },
 };
 /** Гроші й підсумки Sim лежать у касі: this.money означає касу того, чия зараз черга. */

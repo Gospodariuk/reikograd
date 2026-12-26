@@ -2,6 +2,7 @@
 import { Sim, CARGO, SITES, LOCOS, CARS, SHIPS, PLANES, FUEL, SLOTS, SLOT_PRICE, GOALS, PRICE, TOWN_LEVELS, UPGRADES, UPGRADE_PRICE, STOP_UPGRADES, STOP_UPGRADE_PRICE, ROUTE_COLORS, N, WAGON_CAP, MONTH, ECO, LOOKS, LENGTHS, TRACKS, DOCKS, HOMES, CIVIC, CULTURE, civicKind, wagonsAt, CALLS, RAILS, ROADS, cx, cz, id, mid } from './sim.js';
 import { ERAS, TOLL } from './ages.js';
 import { VERSIONS } from './versions.js';
+import { METRICS, plot, range, value, growth } from './chart.js';
 import { VERSION, since, inWords, askSite } from './update.js';
 import { award, collect, makeHall, mergeBooks, readBook } from './feats.js';
 import { makeCreate } from './create.js';
@@ -19,7 +20,7 @@ import { openStore, list as saves, save, rename, drop, push, login, logout, stor
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const $ = i => document.getElementById(i), fmt = n => (Math.round(n) || 0).toLocaleString('uk-UA').replace(/\u00a0/g, ' ');
-const MONTHS = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
+const DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31], MONTHS = ['січень', 'лютий', 'березень', 'квітень', 'травень', 'червень', 'липень', 'серпень', 'вересень', 'жовтень', 'листопад', 'грудень'];
 const GREEN = '#3ddc84', RED = '#ff4d4d', GOLD = '#ffd24a', WHITE = '#ffffff';
 
 // --- Малюнки ---------------------------------------------------------------------
@@ -364,8 +365,25 @@ function ages5(n) {
 		+ (E ? `<div class="next" style="display:grid;gap:10px"><h2>${E.name}</h2><p>${E.text}</p>${n === now ? '<b class="good">Острів зараз у цій епосі</b>' : big('age ' + n, 'Перейти в цю епоху')}<ul>${E.can.map(t => `<li>${t}</li>`).join('')}</ul><h2>${n ? 'Новий транспорт і заводи' : 'Доступний транспорт'}</h2>${novelty(n)}</div>` : '')
 		+ (now < 0 ? '' : big('age -1', 'Відкрити всі епохи разом')) + '<p class="muted">Коли ви переходите в епоху, острів виглядає так, наче дожив до неї: міста мають її стиль, а пізніші заводи й транспорт сховані. Збудоване вами лишається.</p>';
 }
+/** Вкладки сторінки грошей: фінанси, графіки, валюта. */
+let ledge = 'sum', metric = 'income', probe = null; const muted5 = new Set();
+const TABS5 = { sum: 'Фінанси', plot: 'Графіки', coin: 'Валюта' }, tabs5 = () => `<div class="seg">${Object.entries(TABS5).map(([k, t]) => btn('ledge ' + k, t, k === ledge ? 'on' : '')).join('')}</div>`;
+const coins5 = () => `<p>Яку монету показувати?</p><div class="coins">${Object.entries(COINS).map(([k, q]) => `<button data-act="coin ${k}" class="${q === money5() ? 'on' : ''}" aria-pressed="${q === money5()}">${coin(q[0])}<span>${q[1]}</span></button>`).join('')}</div><p class="muted">Змінюється лише знак грошей, ціни лишаються такими самими. У спільній грі кожен вибирає свою.</p>`;
+/** Графіки розвитку за роками; у спільній грі лінія для кожного гравця й різниця з вашою. */
+function charts5() {
+	const t = sim.team, keys = Object.keys(METRICS).filter(k => k !== 'money' || !sim.free); if (!keys.includes(metric)) metric = 'income'; const pool = metric === 'money' && t && !t.own; // спільна каса: лінія одна
+	const all = (t ? t.players : [1]).map((q, p) => q && sim.chron[p] && { p, rows: [...sim.chron[p], sim.chronRow(p)], hue: t ? q.hue : '#2f86f0', name: t ? q.name : '' }).filter(Boolean), list = pool ? all.slice(0, 1).map(q => ({ ...q, name: 'Спільна каса' })) : all.filter(q => all.length < 2 || !muted5.has(q.p));
+	const pick = `<div class="wrap chips5">${keys.map(k => btn('metric ' + k, METRICS[k][0], k === metric ? 'on' : '')).join('')}</div>`, who = t && !pool && all.length > 1 ? `<p class="muted">Натисніть на гравця, щоб сховати чи показати його лінію.</p><div class="wrap chips5">${all.map(q => `<button data-act="rival ${q.p}" class="${muted5.has(q.p) ? 'off' : ''}" aria-pressed="${!muted5.has(q.p)}"><i style="background:${q.hue}"></i>${esc(q.name)}${q.p === sim.me ? ' (ви)' : ''}</button>`).join('')}</div>` : '';
+	if (!list.length) return pick + who + '<p>Виберіть хоча б одного гравця.</p>'; const [a, b] = range(list); if (b - a < MONTH) return pick + who + '<p>Історія щойно почала записуватися: графік з\'явиться за місяць гри.</p>';
+	const at = probe === null ? b : a + (b - a) * probe, sign = metric === 'fleet' || metric === 'cargo' ? fmt : sum5, me = list.find(q => q.p === sim.me), mine = me && value(me.rows, metric, at), rows = list.map(q => [q, value(q.rows, metric, at)]).sort((x, y) => y[1] - x[1]);
+	const past = []; for (let y = Math.floor(b / MONTH / 12); y >= Math.floor(a / MONTH / 12) && past.length < 6; y--) past.push(y); const end = y => Math.min(b, (y + 1) * MONTH * 12 - 0.01);
+	return pick + who + plot(list, metric, probe, esc)
+		+ `<div><p class="muted">${probe === null ? 'Зараз' : month(at)}</p><table>${rows.map(([q, v]) => `<tr><td>${list.length > 1 ? `<i class="dot5" style="background:${q.hue}"></i>${esc(q.name)}` : q.name || METRICS[metric][0]}</td><td><b>${sign(v)}</b></td>${me && list.length > 1 ? `<td class="${q === me || v === mine ? 'muted' : v > mine ? 'poor' : 'good'}">${q === me ? 'ви' : (v > mine ? '+' : '') + fmt(v - mine)}</td>` : ''}</tr>`).join('')}</table>${me && list.length > 1 ? '<p class="muted">Праворуч: на скільки інші попереду чи позаду вас.</p>' : ''}</div>`
+		+ `<div><p><b>За роками</b></p><table><tr><td class="muted">Рік</td>${list.map(q => `<td class="muted">${list.length > 1 ? esc(q.name.slice(0, 9)) : METRICS[metric][0]}</td>`).join('')}</tr>${past.map(y => `<tr><td>${1950 + y}</td>${list.map(q => `<td>${end(y) < q.rows[0][0] ? '–' : fmt(yearly(q.rows, y, end(y)))}</td>`).join('')}</tr>`).join('')}</table></div>`;
+}
+/** Показник за календарний рік y: приріст від його початку або значення наприкінці. */
+const yearly = (rows, y, end) => (METRICS[metric][2] ? growth(rows, metric, Math.max(rows[0][0], y * MONTH * 12), end) : value(rows, metric, end));
 const PAGES = {
-	coin: () => head('Валюта', 'Яку монету показувати') + `<div class="coins">${Object.entries(COINS).map(([k, q]) => `<button data-act="coin ${k}" class="${q === money5() ? 'on' : ''}" aria-pressed="${q === money5()}">${coin(q[0])}<span>${q[1]}</span></button>`).join('')}</div><p class="muted">Змінюється лише знак грошей, ціни лишаються такими самими. У спільній грі кожен вибирає свою.</p>`,
 	era: (_, n) => {
 		const e = sim.era; if (!e) return null; if (sim.free) return ages5(n) + '<p>Будівництво нічого не коштує, і цілей тут немає: пробуйте що завгодно.</p><p class="muted">На картці міста є кнопка, яка одразу додає йому осель.</p>'; const E = ERAS[e.n], next = ERAS[e.n + 1];
 		return head(E.name, `Епоха ${e.n + 1} із ${ERAS.length}`) + ladder(e.n) + `<p>${E.text}</p>${btn('about', 'Що можна робити в цій епосі')}<div><b>Виконано цілей: ${e.done.length} із ${E.goals.length}</b><div class="bar"><i style="width:${Math.min(100, 100 * e.done.length / (sim.opts.next === 'buy' ? E.goals.length : E.need))}%;background:${E.color}"></i></div>${gate(true)}</div>`
@@ -476,7 +494,8 @@ const PAGES = {
 	towns: () => head('Міста', `Успішних викликів: ${sim.helped}`) + someTowns().map(s => { const has = SERVICE.filter(k => sim.helpers(s, k).length), call = sim.calls.find(q => q.site === s.id); return `<button class="item" data-act="town ${s.id}"><div class="grow"><b>${s.name}</b><span>Рівень ${s.level}, осель: ${s.houses}. ${call ? CALLS[call.kind].on[0].toUpperCase() + CALLS[call.kind].on.slice(1) : has.length === 3 ? 'Усі служби є' : 'Бракує: ' + SERVICE.filter(k => !has.includes(k)).map(k => TOOL[k][0].toLowerCase()).join(', ')}</span></div>${has.map(k => svg(TOOL[k][1])).join('')}</button>`; }).join(''),
 	money: () => {
 		const y = sim.year, z = sim.lastYear || {}, r = (n, k, s = 1) => `<tr><td>${n}</td><td>${fmt((y[k] || 0) * s)}</td><td class="muted">${sim.lastYear ? fmt((z[k] || 0) * s) : '–'}</td></tr>`;
-		return head('Фінанси') + `<table><tr><td class="muted"></td><td class="muted">цей рік</td><td class="muted">минулий</td></tr>${r('Перевезення', 'income')}${r('Нагороди', 'prize')}${r('Будівництво', 'build', -1)}${r('Новий транспорт', 'trains', -1)}${r('Утримання', 'upkeep', -1)}${r('Паливо', 'fuel', -1)}<tr><td><b>Прибуток</b></td><td><b>${sum5(profit(y))}</b></td><td class="muted">${sim.lastYear ? fmt(profit(z)) : '–'}</td></tr></table>`
+		const top = head(TABS5[ledge]) + tabs5(); if (ledge === 'coin') return top + coins5(); if (ledge === 'plot') return top + charts5();
+		return top + `<table><tr><td class="muted"></td><td class="muted">цей рік</td><td class="muted">минулий</td></tr>${r('Перевезення', 'income')}${r('Нагороди', 'prize')}${r('Будівництво', 'build', -1)}${r('Новий транспорт', 'trains', -1)}${r('Утримання', 'upkeep', -1)}${r('Паливо', 'fuel', -1)}<tr><td><b>Прибуток</b></td><td><b>${sum5(profit(y))}</b></td><td class="muted">${sim.lastYear ? fmt(profit(z)) : '–'}</td></tr></table>`
 			+ `<div><p><b>Ціни на паливо</b></p><div class="seg" style="margin:7px 0">${Object.entries(CHOICE.fuel[1]).map(([q, t]) => btn('gas ' + q, t, sim.opts.fuel === q ? 'on' : '')).join('')}</div><p class="muted">${GAS[sim.opts.fuel]}${sim.opts.fuel === 'hard' ? ` Цього місяця ціна ${Math.round(sim.fuelPrice() / FUEL.hard * 100)}% від середньої.` : ''}</p></div>`
 			+ market() + `<p>Борг банку: <b>${sum5(sim.loan)}</b> із ${sum5(sim.eco.limit)}, ${Math.round(sim.eco.rate * 100)}% на рік</p><div class="wrap">${(sim.eco.limit > 8000 ? [1000, 5000] : [1000]).map(k => btn('loan ' + k, `Узяти ${fmt(k)}`, '', sim.loan + k > sim.eco.limit) + btn('loan -' + k, `Повернути ${fmt(k)}`, '', !sim.loan || sim.money < k)).join('')}</div>`
 			+ `<div><p class="muted">Перевезено всього: ${fmt(sim.total)}</p><div class="wrap">${Object.entries(sim.done).map(([c, n]) => `<span title="${CARGO[c].name}">${ic(c)} ${fmt(n)}</span>`).join('')}</div></div>`;
@@ -615,8 +634,9 @@ function goals5() { // цілі епохи на панелі ліворуч: д�
 }
 function draw() {
 	const m = Math.floor(sim.time / MONTH), rate = sim.perMinute(), set = (el, h) => { if (el.h !== h) el.innerHTML = el.h = h; };
-	set($('bank'), `<button data-act="open coin" title="Вибрати валюту" aria-label="Вибрати валюту">${coin(money5()[0])}</button><div><div id="money" class="num${sim.money < 0 ? ' poor' : ''}">${sim.free ? `∞&nbsp;${money5()[0]}` : sum5(sim.money)}</div><div id="rate">${rate >= 0 ? '+' : ''}${sum5(rate)} за хвилину</div></div>`);
-	set($('clock'), [['0', 'Пауза'], ['1', '1×'], ['2', '2×'], ['4', '4×']].map(([v, t]) => btn('speed ' + v, t, +v === pace() ? 'on' : '')).join('') + `<span id="date">${MONTHS[m % 12]} ${1950 + (m / 12 | 0)}</span>`);
+	set($('bank'), `<button data-act="open money" title="Фінанси, графіки й валюта" aria-label="Фінанси, графіки й валюта"></button>${coin(money5()[0])}<div><div id="money" class="num${sim.money < 0 ? ' poor' : ''}">${sim.free ? `∞&nbsp;${money5()[0]}` : sum5(sim.money)}</div><div id="rate">${rate >= 0 ? '+' : ''}${sum5(rate)} за хвилину</div></div>`);
+	set($('speeds'), [['0', 'Пауза'], ['1', '1×'], ['2', '2×'], ['4', '4×']].map(([v, t]) => btn('speed ' + v, t, +v === pace() ? 'on' : '')).join('')); $('clock').classList.toggle('still', !pace());
+	set($('day'), String(1 + Math.floor((sim.time / MONTH - m) * DAYS[m % 12]))); set($('mon'), `${MONTHS[m % 12]}<small>${1950 + (m / 12 | 0)}</small>`); set($('flow'), pace() ? pace() + '×' : '<b></b><b></b>');
 	if (performance.now() > creditAt) { creditAt = performance.now() + 1000; credit(); } check(); { const b = $('alarm'), bad = troubles.filter(p => p.bad).length; b.hidden = !troubles.length; b.classList.toggle('bad', bad > 0); set(b, `${SIGN(bad > 0)}<b>${troubles.length}</b>`); }
 	const g = GOALS[sim.goal], link5 = T.status(); $('mates').hidden = !T.room; $('link').hidden = !link5; if (link5) set($('link'), link5);
 	if (sim.free) set($('goal'), `<span class="badge" style="background:#17908d">Творчий режим</span><p class="muted" style="margin-top:6px">${sim.era?.pick ? ERAS[sim.era.n].name : 'Усе відкрито й безкоштовно.'}</p>${sim.era ? btn('open era', 'Епохи') : ''}`); else if (sim.era) set($('goal'), goals5()); else if (g) { const [a, b] = sim.goalNow(); set($('goal'), `<small>Ціль ${sim.goal + 1} із ${GOALS.length}, нагорода ${fmt(g.prize)}</small><p><b>${g.text}</b></p>${g.show ? btn('show ' + g.show, 'Показати') : ''}${b > 1 ? `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div><small>${fmt(a)} із ${b}</small>` : ''}`); }
@@ -684,6 +704,7 @@ const ACT = {
 	full: i => run('full', [+i]), wagon: i => run('wagon', [+i]), unhook: i => run('unhook', [+i]), sell: i => { if (sure !== 'sell' + i) { sure = 'sell' + i; return true; } const k = sim.kindOf(sim.mover(+i)); run('sell', [+i], ok => { if (ok && page?.[1] === +i) page = [k + 's']; }); },
 	gas: k => run('fuel', [k]),
 	loan: v => run('loan', [+v]), sound: () => { sound = prefs.sound = !sound; keepPrefs(); }, quality: () => { view.quality(view.fast); prefs.high = !view.fast; keepPrefs(); },
+	ledge: k => { ledge = k; probe = null; }, metric: k => { metric = k; }, rival: p => { muted5.has(+p) ? muted5.delete(+p) : muted5.add(+p); }, clock: () => { const o = $('clock').classList.toggle('open'); $('date').setAttribute('aria-expanded', o); },
 	coin: k => { prefs.coin = k; keepPrefs(); SFX.coin(); }, eon: n => { page = ['era', +n]; }, age: n => run('age', [+n]),
 	boom: i => run('boom', [+i], ok => { if (ok) SFX.build(); else warn('Місту більше нікуди рости'); }),
 	langs: () => drawFlag(!$('lang').querySelector('.card')), lang: async k => { if (await setLang(k)) { prefs.lang = k; keepPrefs(); } else if (playing) warn('Не вдалося завантажити мову. Перевірте інтернет'); else trouble = 'Не вдалося завантажити мову. Перевірте інтернет'; drawFlag(); if (playing) { $('side').h = ''; draw(); } else drawIntro(); },
@@ -731,6 +752,12 @@ const T = makeTogether({
 	redraw: () => { if (playing) { ui = 0; return; } if (/^(main|team|mates|new)$/.test(scene) && !(document.activeElement?.tagName === 'INPUT' && $('start').contains(document.activeElement))) drawIntro(); },
 });
 T.can = () => store.canLogin; Object.assign(ACT, T.ACT);
+/** Указівник на графіку: показує значення в цьому році. */
+function probing(e) {
+	const g = e.target.closest?.('.plot'); if (!g) { if (probe !== null && e.pointerType === 'mouse') { probe = null; draw(); } return; }
+	const r = g.getBoundingClientRect(), a = +g.dataset.from, b = +g.dataset.to; probe = Math.max(0, Math.min(1, ((e.clientX - r.left) / r.width - a) / (b - a))); draw();
+}
+document.addEventListener('pointermove', probing); document.addEventListener('pointerdown', e => { probing(e); if (!e.target.closest?.('#clock')) $('clock').classList.remove('open'); });
 document.addEventListener('click', e => {
 	if (audio?.state === 'suspended') audio.resume(); const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
 	const [a, v] = b.dataset.act.split(' '); if (document.activeElement?.tagName === 'INPUT') document.activeElement.blur(); const wait = ACT[a](v); if (wait !== true) sure = ''; held = false; if (playing) draw(); else drawIntro();

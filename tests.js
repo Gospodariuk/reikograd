@@ -302,6 +302,15 @@ export function troubles() {
 }
 export const REAL = { rules: 'real', spin: 'n', back: 'y', shed: 'y', sharp: 'n' };
 /** Рівний порожній полігон із двома містами. */
+/** Історія для графіків. */
+export async function charts() {
+	const C = await import('./js/chart.js'), out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), s = new Sim(7, { ...REAL, fuel: 'norm' });
+	s.step(0.05); for (let i = 0; i < 40; i++) { s.earn(100); s.time += MONTH; s.settle(MONTH); } const r = s.chron[0]; ok('chart: a row every three months', r.length === 1 + 13); ok('chart: income of a year', Math.abs(C.value(r, 'income', r[r.length - 1][0]) - 1200) < 101);
+	ok('chart: save opens the same', Sim.load(s.save()).save() === s.save()); const old = JSON.parse(s.save()); delete old.chron; delete old.sums; const q = Sim.load(JSON.stringify(old)); q.step(0.05); ok('chart: an old island starts its history', q.chron[0].length === 1);
+	const year = C.value(r, 'income', s.time); s.startTeam('a', 'Анна'); s.joinTeam('b', 'Богдан'); s.step(0.05); ok('chart: a shared game keeps the past', Math.abs(C.value([...s.chron[0], s.chronRow(0)], 'income', s.time) - year) < 101 && s.chron[1].length === 1);
+	const w = Sim.load(s.save()); ok('chart: a shared save opens the same', w.save() === s.save()); const svg = C.plot([0, 1].map(p => ({ rows: [...s.chron[p], [s.time + 90, 9, 9, 9, 1, 5]], hue: '#ff4238', name: '<b>' })), 'net', 0.5, t => t.replace(/</g, '&lt;')); ok('chart: draws two players', !/NaN|Infinity|<b>/.test(svg) && svg.includes('&lt;b>'));
+	s.dropPlayer(1); ok('chart: a player who left is gone', !s.chron[1]); for (let i = 0; i < 3000; i++) { s.time += MONTH; s.settle(MONTH); } ok('chart: a long history stays small', s.chron[0].length <= 160 && s.chron[0].every((a, i, l) => !i || a[0] > l[i - 1][0])); return out;
+}
 export function field(opts = REAL) {
 	const s = new Sim(7, opts); s.money = 1e7; s.total = 1e5; s.H.fill(0.5); s.siteAt.fill(-1); s.road.fill(0); s.tree.fill(0); s.sites.forEach(q => { q.cells = []; q.dead = true; }); const T = s.sites.filter(q => q.kind === 'town');
 	s.town = (i, x, z) => { const t = T[i]; delete t.dead; t.homes = t.cells = [id(x, z)]; t.houses = t.level = 1; t.x = x; t.z = z; s.siteAt[id(x, z)] = t.id; return t; }; return s;
