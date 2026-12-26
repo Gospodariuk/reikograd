@@ -430,7 +430,9 @@ export class View {
 		if (m.material !== look) m.material = look; if (m.geometry !== geo) m.geometry = geo; return m;
 	}
 	/** Ставить машину на дорогу колесами: нахил уздовж і впоперек схилу. */
-	seat(m, x, z, ax, az, bx, bz) {
+	/** Ставить машину на дорогу з нахилом. flat: рівень двору складу, де земля нерівна, а асфальт рівний. */
+	seat(m, x, z, ax, az, bx, bz, flat) {
+		if (flat !== undefined) { m.position.set(x, flat + 0.057, z); m.rotation.order = 'YXZ'; m.rotation.set(0, Math.atan2(ax - bx, az - bz), 0); return; }
 		const s = this.sim, l = Math.hypot(ax - bx, az - bz) || 1, ay = s.deck(ax, az), by = s.deck(bx, bz), rx = (az - bz) / l * 0.07, rz = -(ax - bx) / l * 0.07, r = s.deck(x + rx, z + rz), q = s.deck(x - rx, z - rz), mid = s.deck(x, z);
 		m.position.set(x, Math.max(mid, (ay + by) / 2, (r + q) / 2) + (Math.abs(ay - by) + Math.abs(r - q) > 0.002 ? 0.064 : 0.057), z); m.rotation.order = 'YXZ'; m.rotation.set(-Math.atan2(ay - by, l), Math.atan2(ax - bx, az - bz), Math.atan2(r - q, 0.14));
 	}
@@ -465,9 +467,9 @@ export class View {
 				if (!m) { m = e.cars[0] = new THREE.Mesh(geo, toon); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(out, ink)); e.g.add(m); } else { m.geometry = geo; m.children[0].geometry = out; }
 				m.userData.key = key;
 			}
-			e.g.visible = t.state !== 'depot' && !!t.path; if (!e.g.visible) continue;
-			const [x, z] = s.at(t.path, t.s), [ax, az] = s.at(t.path, t.s + 0.1), [bx, bz] = s.at(t.path, t.s - 0.1), ay = s.deck(ax, az), by = s.deck(bx, bz);
-			this.seat(m, x, z, ax, az, bx, bz); if (t.v > 0.1) m.position.y += Math.sin(this.time * 18 + t.id) * 0.003;
+			const p = t.path, inn = p?.yard & 2 && t.s > p.in1 - 0.32, off = p?.yard & 1 && t.s < p.out0 + 0.32; e.g.visible = t.state !== 'depot' && !!p && !(inn && t.s > p.dark) && !(off && t.s < 0.08); if (!e.g.visible) continue; // у гаражі машину не видно
+			const yard = inn ? p.states[p.states.length - 1] >> 2 : off ? p.states[0] >> 2 : -1, [x, z] = s.at(t.path, t.s), [ax, az] = s.at(t.path, t.s + 0.1), [bx, bz] = s.at(t.path, t.s - 0.1), ay = s.deck(ax, az), by = s.deck(bx, bz);
+			this.seat(m, x, z, ax, az, bx, bz, yard < 0 ? undefined : s.deck(cx(yard), cz(yard))); if (t.v > 0.1) m.position.y += Math.sin(this.time * 18 + t.id) * 0.003;
 			if (t.v > 0.5 && !this.wet && s.roadKind[id(Math.round(x), Math.round(z))] === 0) { e.puff -= dt; if (e.puff < 0) { e.puff = 0.3; this.emit(bx, by + 0.04, bz, -1, 0.02); } } // курява з ґрунтівки
 		}
 		for (const t of s.ships) {

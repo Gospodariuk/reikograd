@@ -1,5 +1,6 @@
 // Правила гри: світ, колії, потяги, гроші. Без графіки, щоб згодом це міг виконувати сервер.
 import { CARS, ROADS, DOCKS, roadMethods } from './roads.js';
+import { yardMethods, swerve } from './yard.js';
 import { RAILS, RULES, railMethods } from './rails.js';
 import { trafficMethods } from './traffic.js';
 import { troubleMethods } from './trouble.js';
@@ -633,7 +634,8 @@ export class Sim {
 	at(path, s) {
 		if (path.open) { // шлях машини має початок і кінець
 			const f = clamp(s / path.step, 0, path.n - 1.001), i = f | 0, t = f - i;
-			return [path.X[i] + (path.X[i + 1] - path.X[i]) * t, path.Z[i] + (path.Z[i + 1] - path.Z[i]) * t];
+			const dx = path.X[i + 1] - path.X[i], dz = path.Z[i + 1] - path.Z[i], k = path.over ? swerve(path.over, s) : 0; if (!k) return [path.X[i] + dx * t, path.Z[i] + dz * t];
+			const l = Exact.hypot(dx, dz) || 1; return [path.X[i] + dx * t + dz / l * k, path.Z[i] + dz * t - dx / l * k]; // обгін: зсув на зустрічну смугу
 		}
 		s = ((s % path.len) + path.len) % path.len;
 		const f = s / path.step, i = Math.floor(f) % path.n, j = (i + 1) % path.n, t = f - Math.floor(f);
@@ -842,7 +844,7 @@ export class Sim {
 			stations: this.stations, halts: this.halts, depots: this.depots,
 			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, glut: s.glut && Object.keys(s.glut).length ? s.glut : undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
 			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
-			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false })),
+			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false, yard: path?.yard || undefined })),
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
 		});
 	}
@@ -886,7 +888,7 @@ export class Sim {
 		if (!d.sigs) s.adoptSignals();
 		if ((d.opts || {}).sharp !== 'n') { s.opts.sharp = 'y'; const n = s.passable(); s.opts.sharp = 'n'; if (s.passable() < n) s.opts.sharp = 'y'; s.reroute(); } // до версії 1.9.2 на перехресті можна було повернути
 		s.holds();
-		s.cars = (d.cars || []).map(({ states, toHome, ...t }) => ({ ...t, path: states ? s.carPath(states, toHome) : null }));
+		s.cars = (d.cars || []).map(({ states, toHome, yard, ...t }) => ({ ...t, path: states ? s.carPath(states, toHome, yard) : null })); for (const t of s.cars) if (t.over && t.path) t.path.over = t.over;
 		s.loadCity(d.city || {}); s.lights = d.lights || []; s.ships = d.ships || []; // до версії 1.7 їх не було
 		s.planes = (d.planes || []).map(t => ({ ...t, path: t.trip ? s.airPath(t.trip) : null })); // до версії 2.0 не було
 		for (const t of s.ships) if (t.state === 'run') { const at = t.s; s.sail(t); if (t.path) t.s = Math.min(at, t.path.len); }
@@ -902,4 +904,4 @@ export class Sim {
 		return s;
 	}
 }
-Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, treeMethods, detourMethods, gridMethods, economyMethods, deedMethods, undoMethods); purses(Sim.prototype);
+Object.assign(Sim.prototype, railMethods, roadMethods, yardMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, treeMethods, detourMethods, gridMethods, economyMethods, deedMethods, undoMethods); purses(Sim.prototype);

@@ -968,6 +968,43 @@ export function tree() {
 }
 
 /** Редагування зупинок маршруту, поки транспорт у дорозі. */
+/** Рівна ділянка для вантажівок: дорога на 22 клітинки вздовж осі ax, дві вантажні станції, депо й, за бажання, автобуси. */
+export function yardField(size, trucks, bus = 0, dirs = [0, 0], ax = 1) {
+	const s = new Sim(7, { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm' }), x0 = 20, z0 = 30; Object.assign(s, { nextCall: 1e9, money: 1e8, total: 1e6 }); const C = (u, v = 0) => (ax ? id(x0 + u, z0 + v) : id(z0 + v, x0 + u));
+	for (let v = -5; v <= 5; v++) for (let u = -2; u < 24; u++) { const c = C(u, v); s.H[c] = 0.4; s.siteAt[c] = -1; s.road[c] = 0; s.tree[c] = 0; } s.buildRoad(C(0), C(21), 1);
+	const side = d => (ax ? d : 3 - d), a = s.buildDock(C(5), side(dirs[0]), 1, size), b = s.buildDock(C(16), side(dirs[1]), 1, size), dep = s.buildDepot(C(11, 1), ax ? 0 : 3) || s.buildDepot(C(11, 1), ax ? 2 : 1), m = s.sites.find(q => q.kind === 'coalmine'), p = s.sites.find(q => q.kind === 'power');
+	s.fake = q => { const old = Object.getPrototypeOf(q).serves; q.serves = st => (st.id === a.id ? [q.sites[s.sites.indexOf(m)]] : st.id === b.id ? [q.sites[s.sites.indexOf(p)]] : old.call(q, st)); return q; }; if (!a || !b || !dep) return { s, a, b, dep }; s.fake(s); dep.lvl = 3;
+	for (let i = 0; i < trucks; i++) s.buyCar(1, [a.id, b.id]); const h = bus ? [s.buildHalt(C(9), ax, 1), s.buildHalt(C(13), ax, 1)] : null; for (let i = 0; i < bus; i++) s.buyCar(0, h.map(q => q.id)); return { s, a, b, dep, m, p, h, C };
+}
+/** Вантажівки вантажаться в гаражах, дорога вільна, а того, хто стоїть, об'їжджають. */
+export function yards() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'yards: ' + n), twin = q => q.s.fake(Object.assign(Sim.load(q.s.save()), { fake: q.s.fake }));
+	const watch = (q, sec, each) => { const r = { hit: 0, road: 0, over: 0, head: 0, still: 0, jump: 0, full: 0 }, last = new Map(), was = new Set(), s = q.s; for (let i = 0; i < sec * 20; i++) {
+		q.m.stock.coal = 150; s.step(0.05); const on = s.cars.filter(t => t.state !== 'depot' && t.path && !s.indoors(t)).map(t => [t, ...s.at(t.path, t.s)]); each?.(i);
+		for (const [t, x, z] of on) { if (t.type === 1 && t.state === 'load') r.road++; const w = last.get(t.id); if (w && Math.hypot(w[0] - x, w[1] - z) > 0.3) r.jump++; last.set(t.id, [x, z]); r.still = Math.max(r.still, t.still || 0); }
+		for (const t of s.cars) { if (s.indoors(t) || t.state === 'depot') last.delete(t.id); if (t.over && !was.has(t.id)) { was.add(t.id); r.over++; } else if (!t.over) was.delete(t.id); }
+		for (let a = 0; a < on.length; a++) for (let b = 0; b < a; b++) if (Math.hypot(on[a][1] - on[b][1], on[a][2] - on[b][2]) < 0.14 && ![on[a][0], on[b][0]].some(t => t.path.yard < 3 && t.s < 1.2 && t.type)) r.hit++; // щойно з депо можуть виїхати впритул
+		for (const st of [q.a, q.b]) { const [n, m] = s.bays(st); if (n > m) r.full++; } } return r; };
+	for (const [size, n, dirs, ax] of [[0, 8, [0, 0], 1], [0, 8, [0, 2], 0], [1, 12, [2, 0], 1], [2, 16, [2, 2], 0], [2, 16, [0, 2], 1]]) {
+		const q = yardField(size, n, 0, dirs, ax), name = `size ${size}, ${n} trucks, sides ${dirs}, axis ${ax}`; if (!q.m) { ok(name + ': built', false); continue; } ok(`${name}: ${q.s.gatesOf(q.a).length} garages`, q.s.gatesOf(q.a).length === size + 1 && q.s.cars.length === n);
+		const r = watch(q, 240), done = q.s.done.coal || 0; ok(`${name}: nobody loads on the road ${JSON.stringify(r)}`, !r.road && !r.hit && !r.jump && !r.full); ok(`${name}: the road moves, longest wait ${r.still.toFixed(1)} s, delivered ${done}`, r.still < 25 && done > 60 * n && q.s.cars.every(t => t.earned > 0));
+	}
+	{ // збереження посеред заїзду, виїзду й обгону
+		const q = yardField(1, 8, 4, [0, 2]), seen = { in: 0, out: 0, inside: 0, over: 0 }; let same = true; watch(q, 200, i => { const t = q.s.cars.find(t => t.path && t.state !== 'depot' && ((t.path.yard & 2 && t.s > t.path.in) || (t.path.yard & 1 && t.s < t.path.out) || t.over)); if (!t || i % 97) return; seen[t.over ? 'over' : q.s.indoors(t) ? 'inside' : t.path.yard & 1 && t.s < t.path.out ? 'out' : 'in']++; const a = twin(q), b = twin(q); same &&= a.save() === q.s.save(); for (let k = 0; k < 60; k++) { a.step(0.05); b.step(0.05); } same &&= a.save() === b.save(); });
+		ok(`saves in the middle of a turn ${JSON.stringify(seen)}`, same); const a = twin(q); for (let k = 0; k < 600; k++) { a.step(0.05); q.s.step(0.05); } ok('loaded island goes on the same way', a.save() === q.s.save());
+	}
+	{ const q = yardField(0, 5, 3, [0, 2]), r = watch(q, 300); ok(`standing buses are overtaken ${JSON.stringify(r)}`, r.over > 5 && !r.hit && !r.jump && q.s.cars.every(t => t.earned > 0 || !t.type)); }
+	{ // зустрічна зайнята: чекаємо; вільна: об'їжджаємо
+		const q = yardField(0, 1, 1, [0, 2]), s = q.s, [t, bus] = s.cars, pass = s.overtake; let over = null, wait = null; for (let i = 0; i < 6000 && !over; i++) { q.m.stock.coal = 150; if (bus.state === 'load') bus.wait = 0.5;
+			s.overtake = (c, near) => { if (c !== t || wait !== null || t.path.len - t.s < 5) return pass.call(s, c, near); const h = s.keyAt(t.path, t.s) >> 1 & 3, n = s.next(s.keyAt(t.path, t.s) >> 3, h), l = s.spots.get(n) || s.spots.set(n, []).get(n), was = pass.call(s, c, near); if (was !== 2) return was; s.settleOver(t); l.push([{ id: 9999, v: 1.8, type: 1, state: 'run', path: { yard: 0, states: [] } }, cx(n) + DZ[h] * 0.13, cz(n) - DX[h] * 0.13, -DX[h], -DZ[h], 0]); wait = pass.call(s, c, near); l.pop(); return pass.call(s, c, near); };
+			s.step(0.05); if (t.over) over = t.over; } ok(`oncoming lane is taken: waits (${wait}), free: overtakes`, wait === 1 && over?.includes(bus.id));
+	}
+	{ // команди в будь-яку мить: додому, знову на маршрут, зміна зупинок, продаж
+		const q = yardField(1, 8, 0, [2, 0]), s = q.s, r = s.routes.find(r => r.stops.includes(q.a.id)), c = s.buildDock(q.C(1), 0, 1, 0); let k = 1; const w = watch(q, 400, i => { if (i % 31) return; k = (k * 1103515245 + 12345) % 2147483648; const t = s.cars[k % s.cars.length], f = (k >> 8) % 3; if (f === 0) s.act(0, 'home', [t.id]); else if (f === 1) s.act(0, 'restop', [r.id, k >> 12 & 1 ? [q.a.id, q.b.id] : [q.a.id, c.id, q.b.id]]); else t.full = !t.full; });
+		ok(`any command at any moment ${JSON.stringify(w)}`, c && !w.full && !w.road && !w.jump && s.cars.every(t => t.state !== 'lost')); for (const t of s.cars) if (!t.home) s.act(0, 'home', [t.id]); for (let i = 0; i < 6000; i++) s.step(0.05); ok('all of them come home', s.cars.every(t => t.state === 'depot'));
+		for (const t of [...s.cars]) s.act(0, 'sell', [t.id]); s.step(0.05); ok('empty garage can be removed', s.bays(q.a)[0] === 0 && s.act(0, 'raze', [q.a.cells[0]]) !== false && !s.stop(q.a.id)); }
+	return out;
+}
 export function detour() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'detour: ' + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm' }, fresh = () => Object.assign(new Sim(7, easy), { nextCall: 1e9, money: 1e7, total: 1e6 }), run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
 	const towns = s => s.sites.filter(q => q.kind === 'town'), twin = s => Sim.load(s.save()), works = (s, t, st, sec = 900) => { const seen = new Set(); for (let i = 0; i < sec * 5 && seen.size < st.length; i++) { for (let k = 0; k < 4; k++) s.step(0.05); if (t.state === 'load') seen.add(t.stops[t.next]); } return st.every(k => seen.has(k)); };
