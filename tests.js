@@ -1005,6 +1005,33 @@ export function yards() {
 		for (const t of [...s.cars]) s.act(0, 'sell', [t.id]); s.step(0.05); ok('empty garage can be removed', s.bays(q.a)[0] === 0 && s.act(0, 'raze', [q.a.cells[0]]) !== false && !s.stop(q.a.id)); }
 	return out;
 }
+/** Станція між поворотом і світлофором, вантажівки їдуть із трьох боків. */
+export function corner(side, n, light = true, size = 0, full = false) {
+	const s = new Sim(7, { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm' }); Object.assign(s, { nextCall: 1e9, money: 1e8, total: 1e6 });
+	const C = (u, v) => id(20 + u, 30 + v); for (let v = -13; v <= 13; v++) for (let u = -3; u < 26; u++) { const c = C(u, v); s.H[c] = 0.4; s.siteAt[c] = -1; s.road[c] = s.rail[c] = 0; s.tree[c] = 0; s.haltAt[c] = s.stationAt[c] = 0; }
+	const line = l => { for (let i = 1; i < l.length; i++) s.buildRoad(C(...l[i - 1]), C(...l[i]), 1); };
+	line([[8, 0], [9, 0], [10, 0], [22, 0]]); line([[8, 0], [8, side ? 10 : -10]]); line([[10, 0], [10, side ? 10 : -10].map((v, i) => i ? -v : v)]);
+	const b = s.buildDock(C(9, 0), side, 1, size), v1 = side ? 10 : -10, A = [s.buildDock(C(8, v1 * 0.8), 1, 1, 0), s.buildDock(C(10, -v1 * 0.8), 1, 1, 0), s.buildDock(C(20, 0), 0, 1, 0)], D = [s.buildDepot(C(7, v1 * 0.5), 3) || s.buildDepot(C(7, v1 * 0.5), 1), s.buildDepot(C(11, -v1 * 0.5), 1) || s.buildDepot(C(11, -v1 * 0.5), 3), s.buildDepot(C(15, 1), 0) || s.buildDepot(C(15, 1), 2)]; if (light) s.buildLight(C(10, 0));
+	const m = s.sites.find(q => q.kind === 'coalmine'), p = s.sites.find(q => q.kind === 'power'), old = s.serves; s.serves = st => (st.id === b.id ? [p] : A.some(a => a?.id === st.id) ? [m] : old.call(s, st)); D.forEach(d => d && (d.lvl = 3));
+	for (let i = 0; i < n; i++) { const t = s.buyCar(1, [A[i % 3].id, b.id]); if (t) t.full = full; } return { s, b, A, D, m, C };
+}
+/** Затори біля станції на тісному місці й покращення станції там, де вона стоїть. */
+export function grows() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'grows: ' + n);
+	const drive = (q, sec) => { const { s, m } = q, r = { still: 0, hit: 0 }, w = new Map(), was = s.done.coal || 0; for (let i = 0; i < sec * 20; i++) { m.stock.coal = 200; s.step(0.05); const on = s.cars.filter(t => t.path && t.state !== 'depot' && !s.indoors(t)).map(t => [t, ...s.at(t.path, t.s)]); for (const [t] of on) { const v = t.v < 0.02 && t.state === 'run' ? (w.get(t.id) || 0) + 0.05 : 0; w.set(t.id, v); r.still = Math.max(r.still, v); } for (let a = 0; a < on.length; a++) for (let b = 0; b < a; b++) if (Math.hypot(on[a][1] - on[b][1], on[a][2] - on[b][2]) < 0.14 && on[a][0].s > 1.2 && on[b][0].s > 1.2) r.hit++; } r.done = (s.done.coal || 0) - was; return r; };
+	for (const [side, n, light] of [[0, 12, true], [2, 12, true], [0, 18, true], [2, 12, false]]) { const r = drive(corner(side, n, light), 240); ok(`side ${side}, ${n} trucks, ${light ? 'light' : 'no light'}: no jam ${JSON.stringify(r)}`, r.still < 32 && !r.hit && r.done > 600); }
+	{ // тісно: гараж росте вгору
+		const q = corner(0, 12), s = q.s; drive(q, 60); const money = s.money, stops = s.cars.map(t => t.stops.join()).join('|'), inside = s.bays(q.b), p = s.planGrow(q.b, 1); ok(`no room beside: grows up, bays ${inside}`, !p.why && !p.more.length && p.cost === 240);
+		ok('station grows in place', s.act(0, 'dockup', [q.b.id, 1]) === q.b && q.b.size === 1 && s.money === money - 240 && s.bays(q.b)[1] === 8 && s.gatesOf(q.b).length === 1 && s.cars.map(t => t.stops.join()).join('|') === stops); ok('save stays equal', Sim.load(s.save()).save() === s.save());
+		ok('not smaller and not the same', !s.act(0, 'dockup', [q.b.id, 1]) && !s.act(0, 'dockup', [q.b.id, 0]) && !s.act(0, 'dockup', [q.b.id, 7]) && !s.act(0, 'dockup', [99999, 2])); const r = drive(q, 200); ok(`works after it ${JSON.stringify(r)}`, !r.hit && r.still < 32 && r.done > 500);
+	}
+	for (const [ax, dirs] of [[1, [0, 2]], [0, [2, 0]]]) { // просторо: нові гаражі вздовж дороги, вантажівки саме їздять
+		const q = yardField(0, 8, 2, dirs, ax), s = q.s; drive(q, 47); const had = q.b.name, a = s.act(0, 'dockup', [q.a.id, 1]); drive(q, 13); const b = s.act(0, 'dockup', [q.b.id, 2]); ok(`axis ${ax}: two and three garages`, a && b && s.gatesOf(q.a).length === 2 && s.gatesOf(q.b).length === 3 && q.b.name === had && s.landOf(q.b).every(c => s.haltAt[c] === q.b.id));
+		drive(q, 9); const c = s.act(0, 'dockup', [q.a.id, 2]); ok(`axis ${ax}: medium becomes large`, c && s.gatesOf(q.a).length === 3 && s.bays(q.a)[1] === 12); ok(`axis ${ax}: save stays equal`, Sim.load(s.save()).save() === s.save()); const r = drive(q, 240); ok(`axis ${ax}: works after it ${JSON.stringify(r)}`, r.hit < 3 && r.still < 25 && r.done > 500 && s.cars.every(t => t.state !== 'lost')); }
+	{ const q = yardField(0, 0), s = q.s; s.startTeam('a', 'А', { touch: 'own' }); s.joinTeam('b', 'Б'); ok('team: only own station grows', !s.act(1, 'dockup', [q.a.id, 1]) && !q.a.size && s.act(0, 'dockup', [q.a.id, 1]) && q.a.size === 1); s.money = 0; for (const p of s.team.players) if (p) p.purse && (p.purse.money = 0); }
+	{ const q = yardField(0, 0), s = q.s; s.money = 5; ok('no money, no growth', !s.act(0, 'dockup', [q.a.id, 2]) && !q.a.size && s.money === 5); }
+	return out;
+}
 export function detour() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'detour: ' + n), easy = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm' }, fresh = () => Object.assign(new Sim(7, easy), { nextCall: 1e9, money: 1e7, total: 1e6 }), run2 = (s, sec) => { for (let i = 0; i < sec * 20; i++) s.step(0.05); };
 	const towns = s => s.sites.filter(q => q.kind === 'town'), twin = s => Sim.load(s.save()), works = (s, t, st, sec = 900) => { const seen = new Set(); for (let i = 0; i < sec * 5 && seen.size < st.length; i++) { for (let k = 0; k < 4; k++) s.step(0.05); if (t.state === 'load') seen.add(t.stops[t.next]); } return st.every(k => seen.has(k)); };

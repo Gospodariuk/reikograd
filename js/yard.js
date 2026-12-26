@@ -4,7 +4,7 @@ import { CARS, ROAD_LANE } from './roads.js';
 import { DX, DZ, opp, id, cx, cz } from './sim.js';
 import { Exact as Math } from './exact.js';
 
-/** Скільки вантажівок уміщує один гараж; у середньої станції їх два, у великої три. */
+/** Скільки вантажівок уміщує мала станція; середня вдвічі більше, велика втричі. Коли гаражів менше, ніж треба, вони вищі. */
 export const BAYS = 4;
 const R = 0.25, DOOR = -0.22, DEEP = 1.14, OUT = 0.26, RAMP = 0.4; // радіус повороту, ворота виїзду від середини (заїзд навпроти: під правосторонній рух обидва потоки не перетинаються), глибина стоянки, зсув і довжина заїзду під час обгону
 const extra = t => ((CARS[t.type]?.len || 0.48) - 0.48) / 2, ease = v => (v <= 0 ? 0 : v >= 1 ? 1 : v * v * (3 - 2 * v));
@@ -16,6 +16,8 @@ export const yardMethods = {
 	yardOf(c) { const st = this.haltAt[c] > 0 && this.stop(this.haltAt[c]); return st && st.cargo && !st.port && !st.air && st.yard >= 0 && !this.yardAt(st, c) ? st : null; },
 	/** Клітинки дороги перед воротами станції q. */
 	gatesOf(q) { return [q.cells[0], ...(q.wing || []).filter((_, i) => i % 2 === 0)]; },
+	/** Скільки місць за одними воротами станції st. */
+	baysOf(st) { return Math.ceil(BAYS * ((st.size || 0) + 1) / this.gatesOf(st).length); },
 	/** Як ворота в клітинці c видно з курсу h: u вбік до складу, w уздовж дороги, way 1 або -1, lane: де смуга. */
 	yardFrame(st, c, h) {
 		const u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], way = DX[h] * w[0] + DZ[h] * w[1], lane = ROAD_LANE * (-DZ[h] * u[0] + DX[h] * u[1]);
@@ -44,12 +46,13 @@ export const yardMethods = {
 		const low = Math.min(...n.values()); return all.filter(c => n.get(c) === low);
 	},
 	/** Скільки вантажівок у гаражах станції та скільки місць. */
-	bays(st) { const g = this.gatesOf(st); return [this.cars.filter(t => t.state !== 'depot' && this.indoors(t) && g.includes((t.path.yard & 2 && t.s > t.path.in1 ? t.path.states[t.path.states.length - 1] : t.path.states[0]) >> 2)).length, g.length * BAYS]; },
+	bays(st) { const g = this.gatesOf(st); return [this.cars.filter(t => t.state !== 'depot' && this.indoors(t) && g.includes((t.path.yard & 2 && t.s > t.path.in1 ? t.path.states[t.path.states.length - 1] : t.path.states[0]) >> 2)).length, BAYS * ((st.size || 0) + 1)]; },
 	/** Хто зараз у яких гаражах і хто саме проїжджає ворота. */
 	countBays() {
-		const map = this.yards = new Map(), at = c => { let b = map.get(c); if (!b) map.set(c, b = { n: 0, into: null, out: null }); return b; }; this.passing = new Set();
+		const map = this.yards = new Map(), at = c => { let b = map.get(c); if (!b) map.set(c, b = { n: 0, into: null, out: null, first: null }); return b; }; this.passing = new Set();
 		for (const t of this.cars) {
 			if (t.state === 'depot' || !t.path) continue; const p = t.path; if (t.over) for (let i = 2; i < t.over.length; i++) this.passing.add(t.over[i]); if (!p.yard) continue;
+			if (p.yard & 2 && t.s <= p.in && t.hold > 6 && !t.red) { const b = at(p.states[p.states.length - 1] >> 2); if (!b.first || b.first.hold < t.hold) b.first = { id: t.id, hold: t.hold }; }
 			if (p.yard & 2 && t.s > p.in) { const b = at(p.states[p.states.length - 1] >> 2); b.n++; if (t.s < p.in1) b.into = { id: t.id, far: p.farIn }; }
 			if (p.yard & 1 && t.s < p.out) { const b = at(p.states[0] >> 2); if (t.s < p.out0) b.n++; if (t.s > 0.01) b.out = { id: t.id, far: p.farOut }; }
 		}
@@ -67,12 +70,12 @@ export const yardMethods = {
 	},
 	/** Його ворота повні, а сусідні вільні: їдемо до них. */
 	otherBay(t) {
-		const st = this.target(t), free = st?.yard >= 0 ? this.gatesOf(st).filter(c => (this.yards.get(c)?.n || 0) < BAYS) : [], c = t.path.states[t.path.states.length - 1] >> 2; if (!free.length || free.includes(c)) return;
+		const st = this.target(t), free = st?.yard >= 0 ? this.gatesOf(st).filter(c => (this.yards.get(c)?.n || 0) < this.baysOf(st)) : [], c = t.path.states[t.path.states.length - 1] >> 2; if (!free.length || free.includes(c)) return;
 		const wait = t.hold; this.turnCar(t, free); if (t.path.yard & 2) t.s = Math.min(t.s, t.path.in); t.hold = wait;
 	},
 	/** Чи можна з'їхати з дороги у ворота. */
 	mayEnter(t) {
-		const k = t.path.states[t.path.states.length - 1], c = k >> 2, h = k & 3, b = this.yards.get(c), st = this.yardOf(c); const f = st && this.yardFrame(st, c, h); if (!st || (b && (b.n >= BAYS || b.into || (b.out?.far && f.lane < 0)))) return false;
+		const k = t.path.states[t.path.states.length - 1], c = k >> 2, h = k & 3, b = this.yards.get(c), st = this.yardOf(c); const f = st && this.yardFrame(st, c, h); if (!st || (b && (b.n >= this.baysOf(st) || b.into || (b.out?.far && f.lane < 0) || (b.first && b.first.id !== t.id && b.first.hold > (t.hold || 0) + 6)))) return false; // хто чекає найдовше, їде першим
 		return f.lane > 0 || t.hold > 40 || this.laneClear(t, c, opp(h), f.door, !(t.hold > 5), b?.out?.id);
 	},
 	/** Чи можна виїхати на дорогу. */

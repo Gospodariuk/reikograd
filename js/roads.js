@@ -132,16 +132,37 @@ export const roadMethods = {
 	yardAt(st, c) { return st.yard === c || (st.wing ? st.wing.indexOf(c) % 2 === 1 : false); },
 	/** Усі клітинки зупинки: дорога, склад та додаткові секції (st.wing: дорога, склад, дорога, склад…). */
 	landOf(st) { return st.air || !(st.yard >= 0) ? st.cells : [st.cells[0], st.yard, ...(st.wing || [])]; },
+	/** Клітинка за n кроків від c уздовж дороги з віссю ax. */
+	along(c, ax, n) { const e = ax ? 1 : 2, to = n < 0 ? opp(e) : e; for (let i = Math.abs(n); i > 0 && c >= 0; i--) c = this.next(c, to); return c; },
+	/** Чи вільна клітинка k під склад станції, дорога якої в c. */
+	yardFree(c, k) { return k >= 0 && this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && this.H[k] > 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4; },
+	/** Клітинка дороги для секції за n кроків від c зі складом із боку q, або -1: потрібна рівна пряма дорога й вільна земля збоку. */
+	wingAt(c, ax, n, q) {
+		const e = ax ? 1 : 2, k = this.along(c, ax, n), road = k >= 0 && !this.haltAt[k] && !this.depotAt[k] && !this.shedAt[k] && !this.rail[k] && !this.light(k) && !(this.road[k] & (ax ? 5 : 10)) && (this.road[k] || this.siteAt[k] < 0) && this.H[k] >= 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4;
+		return road && this.canRoad(this.along(c, ax, n > 0 ? n - 1 : n + 1), n > 0 ? e : opp(e)) >= 0 && this.yardFree(c, this.next(k, q)) ? k : -1;
+	},
+	/** Більший розмір для станції st на тому самому місці. Нові гаражі стають уздовж дороги, а коли місця немає, вищим стає той, що є. */
+	planGrow(st, size) {
+		const out = { grow: st?.id, cells: st ? this.landOf(st) : [], wing: [], more: [], sites: [], size, cost: 0, side: st?.side, axis: st?.axis, yard: st?.yard, why: '' };
+		if (!st || !st.cargo || st.port || st.air || !(st.yard >= 0) || !DOCKS[size]) return { ...out, why: 'Цю станцію не можна покращити' }; if (size <= (st.size || 0)) return { ...out, why: 'Ця станція вже такого розміру або більша' };
+		const c = st.cells[0], have = this.gatesOf(st).slice(1).map(k => (cx(k) - cx(c)) + (cz(k) - cz(c))); let add = [];
+		for (const l of WINGS[size]) if (have.every(n => l.includes(n))) { const more = []; for (const n of l) if (!have.includes(n)) { const k = this.wingAt(c, st.axis, n, st.side), near = Math.abs(n) < 2 || have.includes(n / 2) || more.includes(n / 2); if (k >= 0 && near) more.push(n); else if (l[0] * l[1] > 0) break; } if (more.length > add.length) add = more; }
+		out.more = add.flatMap(n => { const k = this.along(c, st.axis, n); return [k, this.next(k, st.side)]; }); out.wing = [...(st.wing || []), ...out.more]; out.cells = [...out.cells, ...out.more]; out.sites = this.near(out.cells, 2 + DOCKS[size].reach + (st.up?.reach || 0));
+		out.cost = DOCKS[size].price - DOCKS[st.size || 0].price + out.more.reduce((n, k, i) => n + (i % 2 || this.road[k] ? 0 : ROADS[this.roadKind[c]].price), 0); return out;
+	},
+	/** Робить станцію st більшою. Маршрути, покращення й вантажівки в гаражі лишаються. */
+	growDock(st, size) {
+		const p = this.planGrow(st, size); if (p.why) { this.listen('note', p.why); return null; } if (!this.pay(p.cost, 'build')) return null; const c = st.cells[0];
+		p.more.forEach((k, i) => { if (i % 2 === 0 && !this.road[k]) this.roadKind[k] = this.roadKind[c]; }); st.size = size; st.wing = p.wing; for (const k of p.more) { this.haltAt[k] = st.id; this.tree[k] = 0; }
+		const line = this.gatesOf(st).sort((a, b) => a - b); for (let i = 1; i < line.length; i++) this.linkRoad(line[i - 1], line[i]); this.listen('station', st); this.touchRoad(p.cells); return st;
+	},
 	/** Вантажна станція: клітинка дороги й склад поруч із боку dir. size: 0 мала, 1 середня, 2 велика. */
 	planDock(c, dir, kind = 0, size = 0) {
 		const m = this.road[c], ax = !m ? (dir & 1 ? 0 : 1) : !(m & 5) ? 1 : !(m & 10) ? 0 : -1, p = this.planHalt(c, Math.max(0, ax));
-		const free = k => k >= 0 && this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && this.H[k] > 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4;
-		const d = (dir & 1) === 1 - ax ? dir : (dir + 1) & 3, sides = p.why ? [] : [d, opp(d)].filter(q => free(this.next(c, q))), more = DOCKS[size] || DOCKS[0]; let side = sides[0], wing = [];
+		const d = (dir & 1) === 1 - ax ? dir : (dir + 1) & 3, sides = p.why ? [] : [d, opp(d)].filter(q => this.yardFree(c, this.next(c, q))), more = DOCKS[size] || DOCKS[0]; let side = sides[0], wing = [];
 		if (size > 0 && side !== undefined) { // решта секцій: рівна пряма дорога й вільна земля збоку
-			const e = ax ? 1 : 2, road = k => k >= 0 && !this.haltAt[k] && !this.depotAt[k] && !this.shedAt[k] && !this.rail[k] && !this.light(k) && !(this.road[k] & (ax ? 5 : 10)) && (this.road[k] || this.siteAt[k] < 0) && this.H[k] >= 0.25 && Math.abs(this.H[k] - this.H[c]) <= 0.4;
-			const at = (k, n) => { const to = n < 0 ? opp(e) : e; for (let i = Math.abs(n); i > 0 && k >= 0; i--) k = this.next(k, to); return k; }, tie = (a, n) => this.canRoad(at(c, n > 0 ? n - 1 : n + 1), n > 0 ? e : opp(e)) >= 0; let hit = null;
-			for (const q of sides) for (const l of WINGS[size]) if (!hit && l.every(n => { const k = at(c, n); return road(k) && tie(c, n) && free(this.next(k, q)); })) hit = [q, l];
-			if (hit) { side = hit[0]; wing = hit[1].flatMap(n => { const k = at(c, n); return [k, this.next(k, side)]; }); } else wing = null;
+			let hit = null; for (const q of sides) for (const l of WINGS[size]) if (!hit && l.every(n => this.wingAt(c, ax, n, q) >= 0)) hit = [q, l];
+			if (hit) { side = hit[0]; wing = hit[1].flatMap(n => { const k = this.along(c, ax, n); return [k, this.next(k, side)]; }); } else wing = null;
 		}
 		const why = p.why.replace('Зупинка потребує', 'Станція потребує').replace('Зупинку', 'Станцію') || (side === undefined ? 'Збоку від дороги потрібна вільна клітинка під склад' : !wing ? `Така станція тут не вміститься: потрібна пряма рівна дорога й вільна смуга поруч, клітинок: ${more.cells}` : ''), yard = why ? -1 : this.next(c, side);
 		const cells = why ? [c] : [c, yard, ...wing]; return { cells, yard, side, axis: ax, wing: wing || [], sites: why ? [] : this.near(cells, 2 + more.reach), cost: more.price + cells.reduce((n, k, i) => n + (i % 2 || this.road[k] ? 0 : ROADS[kind].price), 0), why };
@@ -297,7 +318,7 @@ export const roadMethods = {
 		states.forEach((k, i) => {
 			const c = k >> 2, h = k & 3, last = i === states.length - 1, d = last ? h : states[i + 1] & 3, key = (e, half) => c * 8 + e * 2 + half; marks.push(len);
 			if ((yard & 1 && !i) || (yard & 2 && last)) {
-				const into = i > 0 || !(yard & 1), g = into ? h : d, q = this.yardLine(c, g, into, !i); q.pts.forEach(([pt, half], n) => { if (into && n === q.mark) { more.arc = len; more.farIn = q.far; let j = i; const st = this.yardOf(c); while (j > (yard & 1) && this.yardOf(states[j - 1] >> 2) === st) j--; more.in = Math.max((more.out || 0) + 0.02, j === i && !q.far ? len : marks[j] + (q.far ? -0.24 : 0.02)); } add(pt, key(g, half)); if (!into && n === q.mark - 1) more.out = len; });
+				const into = i > 0 || !(yard & 1), g = into ? h : d, q = this.yardLine(c, g, into, !i); q.pts.forEach(([pt, half], n) => { if (into && n === q.mark) { more.arc = len; more.farIn = q.far; let j = i; const st = this.yardOf(c); while (j > (yard & 1) && this.yardOf(states[j - 1] >> 2) === st) j--; const own = j; while (j > (yard & 1) && this.cross(this.road, states[j - 1] >> 2)) j--; more.in = Math.max((more.out || 0) + 0.02, marks[j] - (j < own || q.far ? 0.24 : 0.14)); } /* чекаємо до станції, а коли перед нею перехрестя, то до перехрестя */ add(pt, key(g, half)); if (!into && n === q.mark - 1) more.out = len; });
 				if (into) { more.in1 = len - 0.5; more.dark = len - 0.08; } else { more.out0 = 0.5; more.turn = g; more.farOut = q.far; }
 			} else if (d === opp(h)) {
 				const mx = cx(c) + DX[h] * 0.22, mz = cz(c) + DZ[h] * 0.22;
@@ -350,7 +371,8 @@ export const roadMethods = {
 		if (p.yard & 2 && t.s > p.arc - 0.3 || p.yard & 1 && t.s < p.out) late = 1.3; // двором їдемо поволі
 		const [x, z] = this.at(p, t.s), [bx, bz] = this.at(p, t.s - 0.3), climb = Math.max(-0.05, Math.min(0.5, (this.deck(x, z) - this.deck(bx, bz)) * 2));
 		let top = Math.min(late, CARS[t.type].speed * (1 - climb), ROADS[this.roadKind[here >> 3]].speed, Math.sqrt(2 * 2.5 * left) + 0.08), halt = false;
-		const gate = this.gate(t, 0.16, this.road, this.roadMap, 3, 7, busy);
+		const door = p.yard & 2 && t.s <= p.in && p.in - t.s < 0.2 + t.v * t.v / 12, full = door && !this.mayEnter(t); if (full) delete t.pass; // хто чекає місця на складі, не займає перехрестя попереду
+		const gate = full ? { top: 99, wait: false, red: false } : this.gate(t, 0.16, this.road, this.roadMap, 3, 7, busy);
 		if (ahead !== here && ahead >> 3 !== here >> 3 && this.rail[ahead >> 3] && rails.has(ahead >> 3)) halt = true; // пропускаємо потяг
 		else if (ahead !== here && ahead >> 3 !== here >> 3 && this.rail[ahead >> 3] && t.stuck < 12 && (busy.get(this.keyAt(p, t.s + 1.45)) ?? t.id) !== t.id) { halt = true; t.stuck += dt; } // не стаємо на рейках, коли за ними затор
 		else if (next && t.stuck < (next[0].state === 'lost' ? 12 : 40)) { top = Math.min(top, Math.sqrt(14 * Math.max(0, next[1] - gap - extra(t) - extra(next[0])))); if (t.v < 0.1) t.stuck += dt; else t.stuck = 0; } // черга: тримаємо дистанцію
@@ -361,8 +383,8 @@ export const roadMethods = {
 			if (stop < 9 && (t.polite || 0) < 6) { t.polite = (t.polite || 0) + dt; top = Math.min(top, Math.sqrt(11 * Math.max(0, stop - 0.34))); } else if (stop === 9) delete t.polite;
 		}
 		top = Math.min(top, gate.top); if (halt) top = 0; let stay = false;
-		if (p.yard & 2 && t.s <= p.in && p.in - t.s < 0.2 + t.v * t.v / 12) { // ворота попереду: чекаємо, доки звільняться місце й смуга
-			if (!this.mayEnter(t)) { stay = true; t.hold = (t.hold || 0) + dt; top = Math.min(top, Math.sqrt(12 * (p.in - t.s))); } else if (!(t.hold > 0.5) || t.v > 0.3) delete t.hold;
+		if (door) { // ворота попереду: чекаємо, доки звільняться місце й смуга
+			if (gate.wait && p.arc - p.in > 1.3 || full) { stay = true; t.hold = (t.hold || 0) + dt; top = Math.min(top, Math.sqrt(12 * (p.in - t.s))); } else if (!(t.hold > 0.5) || t.v > 0.3) delete t.hold;
 		}
 		const back = this.turnAt(t), line = back ?? (p.yard ? this.yieldAt(t) : null); if (line !== null) { top = Math.min(top, Math.sqrt(10 * line)); if (t.v < 0.1) { if (back !== null || p.yard & 1 && t.s <= 0.6) t.stuck += dt; else t.hold = (t.hold || 0) + dt; } } else if (p.yard & 2 && t.s > p.in && t.v > 0.3) delete t.hold;
 		t.v = top < t.v ? Math.max(top, t.v - 7 * dt) : Math.min(top, t.v + 1.8 * dt);

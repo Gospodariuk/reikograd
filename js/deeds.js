@@ -7,7 +7,7 @@ import { CULTURE, DECOR } from './city.js';
 /** Які команди гравця рахуємо: назва лічильника й скільки додати. */
 const BUILT = {
 	station: ['stops'], halt: ['stops'], dock: ['stops'], port: ['stops', 'ports'], airport: ['stops', 'airports'], depot: ['yards'], shed: ['yards'], slots: ['yards'], signal: ['signals'], light: ['signals'],
-	up: ['ups'], boost: ['ups'], swap: ['swaps'], gift: ['gifts'], paint: ['names'], name: ['names'],
+	up: ['ups'], boost: ['ups'], dockup: ['ups'], swap: ['swaps'], gift: ['gifts'], paint: ['names'], name: ['names'],
 };
 
 export const deedMethods = {
