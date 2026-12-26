@@ -3,7 +3,7 @@
 import { N, SITES, DOZER, id, cx, cz } from './sim.js';
 import { Exact as Math } from './exact.js';
 
-export const WIRE_REACH = 2, POLE = { water: 40, longest: 120 };
+export const WIRE_REACH = 2, POLE = { water: 40, longest: 120, cross: 5 }; // над водою дроти тягнуться від берега до берега, до cross кроків опори
 /** Види опор. span: відстань між сусідніми, high: висота дроту, wide: на скільки дроти розведені. Номер виду збережено в островах: нові лише в кінець. */
 export const POLES = [
 	{ name: 'Дерев\'яна', full: 'Дерев\'яна опора', price: 30, span: 4, high: 1.12, wide: 0.08 },
@@ -17,15 +17,26 @@ const RING = []; for (let b = -2; b <= 2; b++) for (let a = -2; a <= 2; a++) RIN
 export const gridMethods = {
 	freshGrid() { this.poles = new Map(); this.current = { dirty: true, nets: [], sold: [0, 0, 0, 0] }; },
 	poleFree(c, x, z) { return x > 0 && z > 0 && x < N - 1 && z < N - 1 && this.siteAt[c] < 0 && !this.stationAt[c] && !this.haltAt[c] && !this.depotAt[c] && !this.shedAt[c]; },
-	/** Лінія від a до b: {cells, cost, why, sites}. Кінці самі чіпляються до опор поруч. */
+	/** Чи стоятиме опора в клітинці на суші: дивимося на кут, де вона стоїть. */
+	ashore(c) { return this.ground(cx(c) + 0.43, cz(c) + 0.43) > 0.02; },
+	/** Лінія від a до b: {cells, cost, why, sites}. Кінці самі чіпляються до опор поруч. У воду опор не ставить. */
 	planLine(a, b, kind = 0) {
 		const K = POLES[kind] || POLES[0];
 		const snap = c => { if (this.poles.has(c)) return c; for (const [u, v] of RING.slice(0, 9)) { const x = cx(c) + u, z = cz(c) + v; if (x >= 0 && z >= 0 && x < N && z < N && this.poles.has(id(x, z))) return id(x, z); } return c; };
 		a = snap(a); b = snap(b); const dx = cx(b) - cx(a), dz = cz(b) - cz(a), far = Math.hypot(dx, dz), n = Math.max(1, Math.ceil(far / K.span)), cells = []; let why = far > POLE.longest ? 'Задалеко для однієї лінії. Протягніть її частинами' : '', cost = 0;
-		for (let i = 0; i <= n && !why; i++) {
-			const x0 = Math.round(cx(a) + dx * i / n), z0 = Math.round(cz(a) + dz * i / n); let hit = -1;
-			for (const [u, v] of RING) { const x = x0 + u, z = z0 + v, c = id(x, z); if (x >= 0 && x < N && (this.poles.has(c) || this.poleFree(c, x, z))) { hit = c; break; } }
-			if (hit < 0) { why = 'Тут немає місця для опори'; break; } if (cells.includes(hit)) continue; cells.push(hit); if (!this.poles.has(hit)) cost += K.price + (this.H[hit] < 0 ? POLE.water : 0);
+		const steps = Math.max(1, Math.ceil(far)), spot = t => { // місце опори біля точки t лінії: клітинка, -1 вода, -2 зайнято
+			const x0 = Math.round(cx(a) + dx * t), z0 = Math.round(cz(a) + dz * t); let wet = false;
+			for (const [u, v] of RING) { const x = x0 + u, z = z0 + v, c = id(x, z); if (x < 0 || x >= N) continue; if (this.poles.has(c)) return c; if (this.poleFree(c, x, z)) { if (this.ashore(c)) return c; wet = true; } }
+			return wet ? -1 : -2;
+		};
+		const put = c => { if (cells.includes(c)) return; const last = cells[cells.length - 1]; if (last !== undefined) { const gap = Math.hypot(cx(c) - cx(last), cz(c) - cz(last)); if (gap > K.span * POLE.cross) why = 'Вода тут заширока для цих опор. Візьміть вищі або ведіть лінію суходолом'; else if (gap > K.span + 3) cost += POLE.water * (Math.ceil(gap / K.span) - 1); } cells.push(c); if (!this.poles.has(c)) cost += K.price; };
+		let sea = false; for (let i = 0; i <= n && !why; i++) {
+			const hit = spot(i / n); if (hit === -2) { why = 'Тут немає місця для опори'; break; }
+			if (hit < 0) { // далі вода: остання опора стає на самому березі
+				if (!i || i === n) { why = 'Опори не ставлять у воду. Почніть і закінчіть лінію на березі'; break; }
+				if (!sea) for (let k = Math.floor(i * steps / n); k > (i - 1) * steps / n; k--) { const c = spot(k / steps); if (c >= 0) { put(c); break; } } sea = true; continue;
+			}
+			if (sea) { for (let k = Math.ceil((i - 1) * steps / n); k < i * steps / n; k++) { const c = spot(k / steps); if (c >= 0) { put(c); break; } } sea = false; } if (!why) put(hit);
 		}
 		if (!why && cells.length < 2) why = 'Протягніть лінію далі'; if (!why && cells.every((c, i) => this.poles.has(c) && (!i || this.poles.get(cells[i - 1]).to.includes(c)))) why = 'Тут уже є лінія';
 		const near = new Set(); if (!why) for (const c of cells) for (const s of this.wired5(c)) near.add(s); return { cells: why ? [a, b] : cells, cost, why, sites: [...near].map(i => this.sites[i]) };
@@ -66,6 +77,13 @@ export const gridMethods = {
 	/** Електростанція запасає привезене паливо. */
 	stoke(s, c, n) { s.charge = Math.min(STORE, (s.charge || 0) + n * (HEAT[c] || 1)); },
 	netOf(s) { return this.current.nets.find(n => n.sites.includes(s.id)); },
-	saveGrid() { if (!this.poles.size) return {}; const list = [...this.poles.keys()], at = new Map(list.map((c, i) => [c, i])); return { poles: list.map(c => { const q = this.poles.get(c); return [c, q.own, ...q.to.map(e => at.get(e))]; }), poleKinds: list.some(c => this.poles.get(c).kind) ? list.map(c => this.poles.get(c).kind || 0) : undefined, sold: this.current.sold }; },
-	loadGrid(d) { if (!d.poles) return; for (const [c, own] of d.poles) this.poles.set(c, { own, to: [] }); for (const [c, , ...to] of d.poles) this.poles.get(c).to = to.map(i => d.poles[i][0]); (d.poleKinds || []).forEach((k, i) => { if (POLES[k] && k) this.poles.get(d.poles[i][0]).kind = k; }); if (d.sold) this.current.sold = d.sold; this.stepGrid(0); },
+	saveGrid() { if (!this.poles.size) return {}; const list = [...this.poles.keys()], at = new Map(list.map((c, i) => [c, i])); return { dry: 1, poles: list.map(c => { const q = this.poles.get(c); return [c, q.own, ...q.to.map(e => at.get(e))]; }), poleKinds: list.some(c => this.poles.get(c).kind) ? list.map(c => this.poles.get(c).kind || 0) : undefined, sold: this.current.sold }; },
+	loadGrid(d) { if (!d.poles) return; for (const [c, own] of d.poles) this.poles.set(c, { own, to: [] }); for (const [c, , ...to] of d.poles) this.poles.get(c).to = to.map(i => d.poles[i][0]); (d.poleKinds || []).forEach((k, i) => { if (POLES[k] && k) this.poles.get(d.poles[i][0]).kind = k; }); if (d.sold) this.current.sold = d.sold; if (!d.dry) this.drain(); this.stepGrid(0); },
+	/** До версії 5.9.1 опори ставили й у воду. Прибирає такі, а дроти з'єднує напряму, щоб струм ішов далі. */
+	drain() {
+		for (const [c, q] of [...this.poles]) {
+			if (q.to.length !== 2 || this.ashore(c) || this.wired5(c).length) continue; const [a, b] = q.to, u = this.poles.get(a), v = this.poles.get(b); if (u.to.includes(b) || Math.hypot(cx(a) - cx(b), cz(a) - cz(b)) > POLE.longest) continue;
+			u.to[u.to.indexOf(c)] = b; v.to[v.to.indexOf(c)] = a; this.poles.delete(c);
+		}
+	},
 };

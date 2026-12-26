@@ -248,7 +248,7 @@ export const roadMethods = {
 		if (!r) { this.loseCar(t); return false; }
 		t.path = this.carPath(r.states, t.home); t.s = t.start; t.state = 'run'; return true;
 	},
-	loseCar(t) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; this.listen('note', `${t.name}: немає дороги до «${this.target(t)?.name || ''}»`); } },
+	loseCar(t) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; this.listen('note', `${t.name}: немає дороги до «${this.target(t)?.name || ''}»`, t); } },
 	turnCar(t) { // машина в дорозі: доїжджає клітинку й шукає новий шлях
 		if (!t.path) { this.dispatch(t); return; }
 		const p = t.path; let i = 0; while (i + 1 < p.marks.length && p.marks[i + 1] <= t.s) i++;

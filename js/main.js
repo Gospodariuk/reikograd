@@ -153,17 +153,19 @@ const goneFrom = p => (/^(train|car|ship|plane)$/.test(p[0]) ? !sim.mover(p[1]) 
 function use(s, same = false) {
 	const seen = same && [view.follow, view.cab]; sim = s; townsAre(s.sites.filter(q => q.kind === 'town').map(q => q.name)); if (!same) { streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
 	if (same) [view.follow, view.cab] = seen; else { troubles = []; known = null; page = null; stops = []; anchor = -1; const a = s.sites[0], b = s.sites[1]; view.focus((a.x + b.x) / 2 + 1, (a.z + b.z) / 2 + 1, 30); }
-	s.listen = (e, d) => {
-		if (/^(hint|poor|note)$/.test(e) && s.team && (s.by >= 0 ? s.by !== s.me : s.team.own && s.now !== s.me)) return; // чужі підказки
+	s.listen = (e, d, whose) => {
+		if (whose && s.team) { if (s.holder(whose) !== s.me) return; } // біда з чужим транспортом
+		else if (/^(hint|poor|note)$/.test(e) && s.team && (s.by >= 0 ? s.by !== s.me : s.team.own && s.now !== s.me)) return; // чужі підказки
 		if (e === 'joined') news(`${d.name}: тепер теж тут`); if (e === 'left') news(`${d.name}: більше не на острові`);
 		if (e === 'gift') { const p = s.team.players; if (d.to === s.me) SFX.coin(); if (d.to === s.me || d.from === s.me) news(d.to === s.me ? `${p[d.from].name} надсилає вам ${fmt(d.sum)}` : `Надіслано ${fmt(d.sum)}: ${p[d.to].name}`); }
 		if (e === 'rail') { rev++; view.railsChanged(d); view.stationsDirty = true; }
 		if (e === 'station') view.stationsDirty = true;
 		if (e === 'house') { view.clearTrees(d.cells); view.town(d); if (d.houses % 3 === 0) news(`${d.name} росте: уже ${d.houses} осель`); }
 		if (e === 'civic') { rev++; view.clearTrees([d.c]); view.town(d.s, true); }
-		if (e === 'call') { news(`${s.sites[d.site].name}: ${CALLS[d.kind].on}`); beep([[660, 0, 0.2], [880, 0.2, 0.2]], 'triangle', 0.03); }
-		if (e === 'siren') beep([[740, 0, 0.25], [560, 0.25, 0.25], [740, 0.5, 0.25], [560, 0.75, 0.25]], 'triangle', 0.025);
-		if (e === 'called') news(`${s.sites[d.q.site].name}: ${CALLS[d.q.kind][d.good ? 'done' : 'fail']}${d.good ? '. +60' : ''}`);
+		const ours = q => s.tied(s.sites[q.site], s.me, CALLS[q.kind].who); // виклики в містах, де в гравця нічого немає, його не турбують
+		if (e === 'call' && ours(d)) { news(`${s.sites[d.site].name}: ${CALLS[d.kind].on}`); beep([[660, 0, 0.2], [880, 0.2, 0.2]], 'triangle', 0.03); }
+		if (e === 'siren' && (!s.team || s.holder(s.civic(d.civic)) === s.me)) beep([[740, 0, 0.25], [560, 0.25, 0.25], [740, 0.5, 0.25], [560, 0.75, 0.25]], 'triangle', 0.025);
+		if (e === 'called' && ours(d.q)) news(`${s.sites[d.q.site].name}: ${CALLS[d.q.kind][d.good ? 'done' : 'fail']}${d.good ? '. +60' : ''}`);
 		if (e === 'town') { const t = d.s; view.clearTrees(t.cells); view.town(t); news(`${t.name} тепер ${TOWN_LEVELS[t.level - 1].name}, рівень ${t.level}.${d.fresh ? ` +${fmt(200 * t.level)}` : ''}`); SFX.win(); const l = d.fresh ? Object.values(CULTURE).filter(k => k.level === t.level) : []; if (l.length) news(`${t.name}: тепер можна збудувати: ${l.map(k => k.name.toLowerCase()).join(', ')}`); }
 		if (e === 'grid') view.gridChanged(d); if (e === 'street') { rev++; view.clearTrees(d.cells); view.town(d, true); }
 		if (e === 'rise') { rev++; view.rise(d, true); }
@@ -197,7 +199,7 @@ let troubles = [], known = null, checkAt = 0;
 const SIGN = bad => svg(`<path d="M12 2.500L22.500 21h-21z" fill="${bad ? '#ff5a4e' : '#ffc83d'}" stroke="${I}" stroke-width="1.800" stroke-linejoin="round"/><path d="M12 9v5.500" stroke="${bad ? '#fff' : I}" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="18" r="1.500" fill="${bad ? '#fff' : I}"/>`);
 /** Раз на секунду шукає проблеми; про нові каже вголос. */
 function check() {
-	const now = performance.now(); if (now < checkAt) return; checkAt = now + 1000; troubles = sim.problems();
+	const now = performance.now(); if (now < checkAt) return; checkAt = now + 1000; troubles = sim.problems(sim.team ? sim.me : -1);
 	const keys = new Set(troubles.map(p => p.key));
 	if (known) for (const p of troubles) if (!known.has(p.key) && p.bad) { news(`${p.title}: ${p.brief}`, true); SFX.bad(); }
 	known = keys;

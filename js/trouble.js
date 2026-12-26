@@ -102,14 +102,22 @@ export const troubleMethods = {
 		if (!block) return { brief: 'довго стоїть', why: 'Потяг чекає на сигнал.', fix: 'Перевірте світлофори попереду.', at: pos, act: 'rescue' };
 		return { brief: 'колія довго зайнята', why: block.state === 'load' ? `На платформі стоїть «${block.name}»${block.full ? ' і чекає повних вагонів' : ''}.` : `Дорогу займає «${block.name}».`, fix: 'Додайте станції ще одну колію поруч або поставте світлофори, щоб поділити лінію на ділянки.', at: pos, act: 'rescue' };
 	},
-	/** Усі проблеми острова, найважливіші перші: [{key, bad, title, who, brief, why, fix, at, act}]. */
-	problems() {
+	/** Номер власника; усе, що було до спільної гри, належить лідерові. */
+	holder(o) { return this.team?.players[o?.own] ? o.own : 0; },
+	/** Чи стосується місто s гравця p: він має тут службу, споруду чи зупинку або звідси їздить його машина служби kind. */
+	tied(s, p, kind) {
+		if (!this.team) return true; const mine = o => this.holder(o) === p;
+		return s.civic.some(mine) || this.helpers(s, kind).some(u => mine(this.civic(u.civic))) || [...this.stations, ...this.halts].some(q => mine(q) && this.serves(q).includes(s));
+	},
+	/** Проблеми, найважливіші перші: [{key, bad, title, who, brief, why, fix, at, act}]. me: у спільній грі лише проблеми цього гравця, -1 означає всі. */
+	problems(me = -1) {
+		const his = o => !this.team || me < 0 || this.holder(o) === me;
 		const out = new Map(), add = (t, code, bad, p, act) => {
 			const key = `${code}:${t.route}:${p.brief}`, had = out.get(key); if (had) { had.list.push(t); return; }
 			out.set(key, { key, bad, list: [t], act, ...p, at: p.at || null });
 		};
 		for (const t of this.fleet()) {
-			if (t.state === 'depot' && t.home) continue;
+			if (!his(t) || (t.state === 'depot' && t.home)) continue;
 			let p = null; const sea = t.ship !== undefined;
 			if (this.kindOf(t) === 'train' && t.state === 'depot' && t.stuck > 60) { const q = this.train(t.block), shed = this.shed(t.shed); add(t, 'gate', !!t.shut, t.shut ? { brief: 'з депо немає шляху', why: `«${shed?.name || 'Депо'}» не з'єднане колією зі станцією маршруту.`, fix: 'Підведіть колію до воріт депо або перевірте стрілки напрямку.', at: this.placeTrain(t) } : { brief: 'не може виїхати', why: `Колія зайнята${q ? `: там «${q.name}»` : ''}.`, fix: 'Потягів більше, ніж вільних колій. Додайте станції ще одну колію або зменште кількість потягів.', at: this.placeTrain(t) }); continue; }
 			if (t.state === 'lost' || (sea && t.stops.some((s, i) => { const b = this.berth(this.stop(s)); return !this.seaWay([cx(b), cz(b)], this.stop(t.stops[(i + 1) % t.stops.length])); }))) p = this.severed(t);
@@ -120,9 +128,9 @@ export const troubleMethods = {
 			else if ((p = this.hungry(t))) add(t, 'empty', false, p);
 		}
 		const list = [...out.values()].map(p => ({ ...p, title: names(p.list), who: p.list.map(t => t.id) }));
-		for (const q of this.calls) if (!q.unit && q.age > 2) { const k = CALLS[q.kind], s = this.sites[q.site], near = this.helpers(s, k.who).length > 0, who = CIVIC[k.who].name; list.push({ key: 'call:' + q.id, bad: q.kind === 'fire', title: s.name, who: [], brief: k.name.toLowerCase(), why: near ? `${k.on[0].toUpperCase() + k.on.slice(1)}, а всі машини зайняті.` : `${k.on[0].toUpperCase() + k.on.slice(1)}, а допомогти нікому.`, fix: near ? 'Зачекайте або збудуйте ще одну службу.' : `Збудуйте в місті: ${who.toLowerCase()}. Вона має стояти біля дороги, з'єднаної з вулицями.`, at: [cx(q.cell), cz(q.cell)] }); }
+		for (const q of this.calls) if (!q.unit && q.age > 2 && (me < 0 || this.tied(this.sites[q.site], me, CALLS[q.kind].who))) { const k = CALLS[q.kind], s = this.sites[q.site], near = this.helpers(s, k.who).length > 0, who = CIVIC[k.who].name; list.push({ key: 'call:' + q.id, bad: q.kind === 'fire', title: s.name, who: [], brief: k.name.toLowerCase(), why: near ? `${k.on[0].toUpperCase() + k.on.slice(1)}, а всі машини зайняті.` : `${k.on[0].toUpperCase() + k.on.slice(1)}, а допомогти нікому.`, fix: near ? 'Зачекайте або збудуйте ще одну службу.' : `Збудуйте в місті: ${who.toLowerCase()}. Вона має стояти біля дороги, з'єднаної з вулицями.`, at: [cx(q.cell), cz(q.cell)] }); }
 		if (this.money < 0) list.push({ key: 'money', bad: true, title: 'Гроші закінчилися', who: [], brief: 'борг', why: `На рахунку ${Math.round(this.money)}: будувати й купувати не можна.`, fix: 'Візьміть кредит у «Фінансах» або продайте збитковий транспорт.', at: null, act: 'money' });
-		for (const r of this.routes) if (this.balance(r).bad && this.riders(r).some(t => !t.home) && !list.some(p => p.who.some(i => this.mover(i).route === r.id))) list.push({ key: 'loss:' + r.id, bad: false, title: r.name, who: [], brief: 'збитковий', why: 'Маршрут за рік витратив більше, ніж заробив.', fix: 'Відкрийте його й подивіться, на що йдуть гроші.', at: null, act: 'route', route: r.id });
+		for (const r of this.routes) if (his(r) && this.balance(r).bad && this.riders(r).some(t => !t.home) && !list.some(p => p.who.some(i => this.mover(i).route === r.id))) list.push({ key: 'loss:' + r.id, bad: false, title: r.name, who: [], brief: 'збитковий', why: 'Маршрут за рік витратив більше, ніж заробив.', fix: 'Відкрийте його й подивіться, на що йдуть гроші.', at: null, act: 'route', route: r.id });
 		return list.sort((a, b) => b.bad - a.bad);
 	},
 };

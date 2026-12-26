@@ -450,7 +450,7 @@ export const railMethods = {
 		if (this.real()) { r.g = this.grant(t, r.path, r.i0); if (r.g.block) { t.block = r.g.block; return false; } }
 		if (r.hop || (r.flip && this.opts.spin === 'y')) this.listen('flip', t); delete t.rescue; this.assign(t, r); this.bookAll(t); return true;
 	},
-	loseTrain(t) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; t.due = false; this.listen('note', `${t.name}: ${this.severed(t)?.brief || 'немає шляху'}`); } },
+	loseTrain(t) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; t.due = false; this.listen('note', `${t.name}: ${this.severed(t)?.brief || 'немає шляху'}`, t); } },
 	/** Продовжує бронь за наступний сигнал. Біля станції вибирає колію знову. */
 	extend(t) {
 		const p = t.path, k = t.h1, sig = this.sigMap.get(p.steps[k][0] * 8 + p.steps[k][1]); let path = p, s = t.s, i0 = k;

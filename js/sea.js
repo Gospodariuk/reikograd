@@ -89,7 +89,7 @@ export const seaMethods = {
 	/** Вирушити з місця t.from до наступного порту. */
 	sail(t) {
 		const p = this.seaWay(t.from, this.stop(t.stops[t.next]));
-		if (!p) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; this.listen('note', `${t.name}: ${this.severed(t)?.brief || 'немає шляху водою'}`); } return; }
+		if (!p) { if (t.state !== 'lost') { t.state = 'lost'; t.v = 0; this.listen('note', `${t.name}: ${this.severed(t)?.brief || 'немає шляху водою'}`, t); } return; }
 		t.path = p; t.s = 0; t.state = 'run';
 	},
 

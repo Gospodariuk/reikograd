@@ -306,7 +306,7 @@ export class Sim {
 		this.deeds = {}; this.purse = this.common = {}; this.team = null; this.me = this.now = 0; this.by = -1; this.chron = {}; this.hand = this.sums = this.freshStat(); // спільна гра: team.js
 		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || k === 'mode' || k === 'eco' || k === 'next' || RULES[k] || v === (k === 'era' || k === 'plan' ? 'n' : 'm')); // звичайний острів має лишатися таким, як у версії 1.0
 		this.wake(); this.routes = []; this.deed = new Uint8Array(N * N); // deed: хто проклав колію чи дорогу
-		this.listen = () => {};       // (подія, дані) для графіки та інтерфейсу
+		this.listen = () => {};       // (подія, дані, чий транспорт) для графіки та інтерфейсу
 		this.money = this.free ? RICH : this.eco.start; this.loan = 0; this.time = 0;
 		this.stations = []; this.trains = []; this.nextId = 1;
 		const few = () => (this.vast ? {} : new Int32Array(N * N)); this.freshGrid(); // на великому острові тримаємо лише зайняті клітинки

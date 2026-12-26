@@ -1831,5 +1831,9 @@
 "Крок {} із {}": "Adım {} / {}",
 "Уже зроблено": "Zaten yapıldı",
 "Завершити": "Bitir",
-"Зробити за мене": "Benim için yap"
+"Зробити за мене": "Benim için yap",
+"У спільній грі кожен бачить лише власні проблеми: зі своїм транспортом, маршрутами й містами, де він щось збудував. Чужі більше не заважають": "Ortak oyunda herkes yalnızca kendi sorunlarını görür: kendi araçları, hatları ve bir şey kurduğu şehirler. Başkalarınınki artık rahatsız etmez",
+"Вода тут заширока для цих опор. Візьміть вищі або ведіть лінію суходолом": "Su bu direkler için çok geniş. Daha yükseğini seçin veya hattı karadan geçirin",
+"Опори не ставлять у воду. Почніть і закінчіть лінію на березі": "Direkler suya konmaz. Hattı kıyıda başlatıp kıyıda bitirin",
+"Опори ліній електропередач більше не стоять у воді: дроти тягнуться від берега до берега. На старих островах зайві опори зникнуть самі, а струм лишиться": "Elektrik direkleri artık suda durmuyor: teller kıyıdan kıyıya uzanıyor. Eski adalarda fazla direkler kendiliğinden kalkar, elektrik kesilmez"
 }

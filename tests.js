@@ -866,3 +866,28 @@ export async function lessons() {
 		if (!stuck) { L.back(); if (!L.had) stuck = 'back'; else L.next(); L.next(); if (L.on || saved) stuck = 'finish'; } out.push(`${stuck ? 'FAIL' : 'ok'}  ${name} ${stuck} spent ${Math.round(start - left)}`);
 	} return out;
 }
+
+/** Проблеми у спільній грі: кожному лише його власні. */
+export function owners() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), s = Object.assign(new Sim(7), { nextCall: 1e9 }); s.money = 1e5;
+	const [a, b] = connect(s, s.sites[0], s.sites[1]), t = s.buyTrain(0, 3, [a.id, b.id]); s.startTeam('a', 'Анна', { touch: 'all' }); s.joinTeam('b', 'Богдан'); s.me = 1; s.unseat();
+	const heard = []; s.listen = (e, d, w) => { if (w) heard.push([e, s.holder(w)]); }; t.own = 1; for (let i = 0; i < 200; i++) s.step(0.05); 
+	t.state = 'depot'; delete t.home; t.stuck = 90; ok('owners: train trouble belongs to its owner', s.problems(1).some(p => p.who.includes(t.id)) && !s.problems(0).some(p => p.who.length)); t.own = 0; ok('owners: and moves with the owner', s.problems(0).some(p => p.who.includes(t.id)) && !s.problems(1).some(p => p.who.length));
+	ok('owners: without a player number everything is listed', s.problems().some(p => p.who.includes(t.id))); t.own = 1; t.state = 'run'; s.loseTrain(t); ok('owners: the loss is told to the owner', heard.length === 1 && heard[0][1] === 1);
+	const town = s.sites.find(q => q.kind === 'town' && ![a, b].some(k => s.serves(k).includes(q))); s.calls.push({ id: 9001, kind: 'fire', site: town.id, cell: town.homes[0], age: 5, unit: 0 }); const fire = p => s.problems(p).some(q => q.key === 'call:9001');
+	ok('owners: a strange town bothers nobody', fire(-1) && !fire(0) && !fire(1)); town.civic.push({ id: 9002, kind: 'park', cell: town.homes[0], side: 0, own: 1 }); ok('owners: a fire bothers whoever built in the town', fire(1) && !fire(0)); town.civic.pop();
+	const old = Object.assign(new Sim(7), { nextCall: 1e9 }); old.calls.push({ id: 9001, kind: 'fire', site: old.sites.find(q => q.kind === 'town').id, cell: 0, age: 5, unit: 0 }); ok('owners: alone the player sees every call', old.problems(-1).some(q => q.key === 'call:9001')); return out;
+}
+
+/** Опори лінії електропередач не стоять у воді. */
+export function pylons() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), sea = (from, to) => { const s = Object.assign(new Sim(7), { nextCall: 1e9 }); s.money = 1e6; s.H.fill(0.5); s.H0.fill(0.5); s.siteAt.fill(-1); s.road.fill(0); s.tree.fill(0); s.sites.forEach(q => { q.cells = []; }); for (let z = 0; z < N; z++) for (let x = from; x <= to; x++) s.H[id(x, z)] = s.H0[id(x, z)] = -1; return s; };
+	for (let k = 0; k < POLES.length; k++) {
+		const s = sea(28, 38), l = s.act(0, 'line', [id(8, 30), id(56, 30), k]), far = l ? l.slice(1).map((c, i) => Math.hypot(cx(c) - cx(l[i]), cz(c) - cz(l[i]))) : []; ok(`pylons ${k}: cross water without standing in it`, l && l.every(c => s.ashore(c)) && l.every((c, i) => !i || s.poles.get(c).to.includes(l[i - 1]))); ok(`pylons ${k}: one long wire`, far.filter(d => d > POLES[k].span + 3).length <= 1);
+		ok(`pylons ${k}: not into the sea`, /воду/.test(s.planLine(id(8, 40), id(33, 40), k).why)); const text = s.save(); ok(`pylons ${k}: save opens the same`, Sim.load(text).save() === text); new Sim(7);
+	}
+	ok('pylons: a wide sea needs taller ones', !!sea(12, 45).planLine(id(8, 30), id(56, 30), 0).why && !sea(12, 45).planLine(id(8, 30), id(56, 30), 3).why);
+	{ const s = sea(28, 38), chain = [20, 24, 28, 32, 36, 40, 44].map(x => id(x, 30)); chain.forEach((c, i) => s.poles.set(c, { own: 0, to: [chain[i - 1], chain[i + 1]].filter(e => e !== undefined) })); const d = JSON.parse(s.save()), was = Sim.prototype.drain; let n = 0; Sim.prototype.drain = function () { n++; }; try { Sim.load(JSON.stringify(d)); const a = n; delete d.dry; Sim.load(JSON.stringify(d)); ok('pylons: only islands from older versions are cleaned', a === 0 && n === 1); } finally { Sim.prototype.drain = was; s.wake(); }
+		s.drain(); ok('pylons: old ones leave the water', s.poles.size < 7 && [...s.poles.keys()].every(c => s.ashore(c))); const seen = new Set([chain[0]]); for (const c of seen) for (const e of s.poles.get(c).to) seen.add(e); ok('pylons: and stay connected', seen.has(chain[6]) && seen.size === s.poles.size); }
+	return out;
+}

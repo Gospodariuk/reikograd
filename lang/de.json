@@ -1831,5 +1831,9 @@
 "Крок {} із {}": "Schritt {} von {}",
 "Уже зроблено": "Schon erledigt",
 "Завершити": "Beenden",
-"Зробити за мене": "Für mich erledigen"
+"Зробити за мене": "Für mich erledigen",
+"У спільній грі кожен бачить лише власні проблеми: зі своїм транспортом, маршрутами й містами, де він щось збудував. Чужі більше не заважають": "Im gemeinsamen Spiel sieht jeder nur die eigenen Probleme: mit eigenen Fahrzeugen, Strecken und Städten, in denen er etwas gebaut hat. Fremde Probleme stören nicht mehr",
+"Вода тут заширока для цих опор. Візьміть вищі або ведіть лінію суходолом": "Das Wasser ist zu breit für diese Masten. Nehmen Sie höhere oder führen Sie die Leitung über Land",
+"Опори не ставлять у воду. Почніть і закінчіть лінію на березі": "Masten stehen nicht im Wasser. Beginnen und beenden Sie die Leitung am Ufer",
+"Опори ліній електропередач більше не стоять у воді: дроти тягнуться від берега до берега. На старих островах зайві опори зникнуть самі, а струм лишиться": "Strommasten stehen nicht mehr im Wasser: Die Drähte reichen von Ufer zu Ufer. Auf alten Inseln verschwinden überflüssige Masten von selbst, der Strom bleibt"
 }
