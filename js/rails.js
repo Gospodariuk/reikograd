@@ -169,9 +169,10 @@ export const railMethods = {
 		}
 		const list = [...next].filter(([k, h]) => Math.abs(this.H[k] - h) > 0.004); return { list, ok: cells.every(k => !bitsOf(this.rail[k]).some(d => steep(k, d))), cost: list.reduce((n, [k, h]) => n + Math.ceil(Math.abs(this.H[k] - h) * DOZER.soil), 0) };
 	},
-	/** Станції до версії 5.3.1 могли стояти на схилі: вирівнюємо їх один раз під час відкриття збереження. */
+	/** Станції до версії 5.3.1 могли стояти на схилі: вирівнюємо їх один раз під час відкриття збереження. Аеропортам до версії 6.0.1 бракувало рівної смужки довкола. */
 	levelOld() {
 		for (const st of this.stations) if (!st.flat) { st.flat = 1; const cells = st.tracks.flat(), p = this.levelPad(cells, this.levelOf(cells)); if (p.ok) for (const [k, h] of p.list) this.H[k] = h; }
+		for (const st of this.halts) if (st.air && !st.flat) { st.flat = 1; for (const [k, h] of this.levelPad(st.cells, this.levelOf(st.cells)).list) this.H[k] = h; }
 	},
 	levelOf(cells) { return Math.round(Math.max(DECK, cells.reduce((n, k) => n + this.H[k], 0) / cells.length) * 100) / 100; },
 	/** Кілька паралельних колій одразу з рівним майданчиком. */

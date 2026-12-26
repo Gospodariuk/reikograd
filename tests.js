@@ -893,6 +893,17 @@ export function pylons() {
 }
 
 /** Надлишок на ринку й сувора економіка. */
+/** Аеропорт рівний разом зі смужкою довкола, і старий теж. */
+export function pads() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n); let built = 0, ring = 0, old = 0, same = true;
+	for (let seed = 1; seed <= 12; seed++) {
+		const s = Object.assign(new Sim(seed, { ...REAL, fuel: 'norm' }), { nextCall: 1e9 }); s.money = 1e6; let p = null, at = 0;
+		for (let c = 0; c < N * N; c += 7) { const q = s.planAirport(c, 0); if (!q.why && q.ring.some(([k, h]) => s.H[k] - h > 0.15)) { p = q; at = c; break; } } if (!p) continue;
+		const was = p.ring.map(([k]) => [k, s.H[k]]), st = s.buildAirport(at, 0); built++; ring += p.ring.every(([k, h]) => Math.abs(s.H[k] - h) < 0.001) && st.cells.every(k => Math.abs(s.H[k] - p.level) < 0.001);
+		same &&= Sim.load(s.save()).save() === s.save(); for (const [k, h] of was) s.H[k] = h; delete st.flat; const o = Sim.load(s.save()); old += p.ring.every(([k, h]) => Math.abs(o.H[k] - h) < 0.011);
+	}
+	ok(`pads: airports on slopes: ${built}`, built > 3); ok('pads: level with the strip around', ring === built); ok('pads: old airports are levelled once', old === built); ok('pads: saves stay equal', same); return out;
+}
 const EASY6 = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'hard', plan: 'n' };
 export function glut() {
 	const easy = EASY6, out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), make = eco => { const s = Object.assign(new Sim(21, { ...easy, size: 'm', eco }), { nextCall: 1e9 }); s.money = 1e5; return s; };

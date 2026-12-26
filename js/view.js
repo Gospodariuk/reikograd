@@ -113,7 +113,9 @@ export class View {
 		};
 		const way = c => s.road[c] | s.rail[c], links = (x, z, d) => x >= 0 && z >= 0 && x < N && z < N && way(id(x, z)) >> d & 1;
 		const under = (i, j) => { const x = i >> 1, z = j >> 1; return i & 1 ? (j & 1 ? links(x, z, DIR(1, 1)) || links(x + 1, z, DIR(-1, 1)) : links(x, z, DIR(1, 0))) : j & 1 ? links(x, z, DIR(0, 1)) : way(id(x, z)); };
-		const P = (i, j) => [i * half, s.ground(i * half, j * half) - (under(i, j) && this.tilted(id(Math.min(N - 1, i >> 1), Math.min(N - 1, j >> 1))) ? 0.1 : 0), j * half]; // під дорогою на схилі земля трохи нижча, щоб не пробивалася крізь покриття
+		const pad = new Map(); for (const st of s.halts) if (st.air) for (const c of st.cells) pad.set(c, Math.max(0.25, s.H[c])); // аеропорт рівний до самого краю: земля не накриває смугу
+		const flat = (i, j) => { if (!pad.size) return; for (const z of [j >> 1, j + 1 >> 1]) for (const x of [i >> 1, i + 1 >> 1]) { const h = x < N && z < N ? pad.get(id(x, z)) : undefined; if (h !== undefined) return h; } };
+		const P = (i, j) => [i * half, flat(i, j) ?? s.ground(i * half, j * half) - (under(i, j) && this.tilted(id(Math.min(N - 1, i >> 1), Math.min(N - 1, j >> 1))) ? 0.1 : 0), j * half]; // під дорогою на схилі земля трохи нижча, щоб не пробивалася крізь покриття
 		for (let j = j0; j < Math.min(G, j0 + CH * 2); j += step) for (let i = i0; i < Math.min(G, i0 + CH * 2); i += step) {
 			seed = i % 997 * 3.17 + j % 991 * 211.3; const I = Math.min(G, i + step), J = Math.min(G, j + step), a = P(i, j), b = P(I, j), c = P(I, J), d = P(i, J), T = (i + j) / step & 1 ? [[a, d, b], [b, d, c]] : [[a, d, c], [a, c, b]];
 			for (const [p, q, r] of T) {

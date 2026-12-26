@@ -1863,5 +1863,6 @@
 "Покращити всі показані: {}": "Melhorar todas as mostradas: {}",
 "У вас ще немає маршрутів": "Você ainda não tem rotas",
 "Маршрути звідси й сюди: {}": "Rotas daqui e para cá: {}",
-"{}, до {} км/год: {}": "{}, até {} km/h: {}"
+"{}, до {} км/год: {}": "{}, até {} km/h: {}",
+"Земля більше не накриває злітну смугу: аеропорт рівний до самого краю. Старі аеропорти вирівняються, коли ви відкриєте острів": "O terreno já não cobre a pista: o aeroporto é plano até a borda. Aeroportos antigos são nivelados ao abrir a ilha"
 }

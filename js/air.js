@@ -62,15 +62,15 @@ export const airMethods = {
 		else if (on.some(k => this.busy(k) || this.stationAt[k] || this.shedAt[k])) why = `Тут зайнято: аеропорту потрібне вільне місце ${len} на ${rows} клітинок`;
 		else if (on.some(k => this.H[k] < 0.25)) why = 'Аеропорт не можна ставити на воді';
 		else if (on.some(k => Math.abs(this.H[k] - level) > UNEVEN)) why = 'Занадто нерівно: знайдіть рівніше місце або вирівняйте землю в «Редагуванні»';
-		const soil = why ? 0 : on.reduce((s, k) => s + Math.ceil(Math.abs(this.H[k] - level) * DOZER.soil) + (this.tree[k] ? PRICE.tree : 0), 0);
-		return { cells: on, side, len, strips, level: Math.round(level * 100) / 100, mid: [X - nz / 2, Z + nx / 2], sites: why ? [] : this.near(on, AIR_REACH), soil, cost: PRICE.airport + (len - 6) * EXTRA + (strips - 1) * STRIP + soil, why };
+		let soil = why ? 0 : on.reduce((s, k) => s + Math.ceil(Math.abs(this.H[k] - level) * DOZER.soil) + (this.tree[k] ? PRICE.tree : 0), 0), flat = Math.round(level * 100) / 100, inside = new Set(on), ring = why ? [] : this.levelPad(on, flat).list.filter(([k]) => !inside.has(k)); soil += ring.reduce((n, [k, h]) => n + Math.ceil(Math.abs(this.H[k] - h) * DOZER.soil), 0); // смужка довкола, щоб сусідній схил не накривав смугу
+		return { cells: on, side, len, strips, level: flat, ring, mid: [X - nz / 2, Z + nx / 2], sites: why ? [] : this.near(on, AIR_REACH), soil, cost: PRICE.airport + (len - 6) * EXTRA + (strips - 1) * STRIP + soil, why };
 	},
 	buildAirport(c, dir, len, strips) {
 		const p = this.planAirport(c, dir, len, strips); if (p.why || !this.pay(p.cost, 'build')) return null;
 		const base = p.sites[0] ? p.sites[0].name : 'Поле', same = this.halts.filter(s => s.base === base && s.air).length;
-		const st = { id: this.nextId++, base, name: `${base}, аеропорт${same ? ' ' + (same + 1) : ''}`, cells: p.cells, axis: 9, halt: true, cargo: true, air: true, mid: p.mid, side: p.side, up: { speed: 0, pack: 0, reach: 0 } }; if (p.len > 6) st.len = p.len; if (p.strips > 1) st.strips = p.strips;
-		this.halts.push(st); for (const k of p.cells) { this.haltAt[k] = st.id; this.tree[k] = 0; this.H[k] = p.level; }
-		this.listen('soil', p.cells); this.listen('station', st); this.listen('rail', p.cells); return st;
+		const st = { id: this.nextId++, base, name: `${base}, аеропорт${same ? ' ' + (same + 1) : ''}`, cells: p.cells, axis: 9, halt: true, cargo: true, air: true, flat: 1, mid: p.mid, side: p.side, up: { speed: 0, pack: 0, reach: 0 } }; if (p.len > 6) st.len = p.len; if (p.strips > 1) st.strips = p.strips;
+		this.halts.push(st); for (const k of p.cells) { this.haltAt[k] = st.id; this.tree[k] = 0; this.H[k] = p.level; } for (const [k, h] of p.ring) this.H[k] = h;
+		this.listen('soil', [...p.cells, ...p.ring.map(q => q[0])]); this.listen('station', st); this.listen('rail', p.cells); return st;
 	},
 	/** Точка аеропорту st у світі за місцевими координатами половини line. */
 	spotAt(st, x, z, line = 0) { const [g, o] = FRAME[line]; x *= g; z = z * g + o; const nx = DX[st.side], nz = DZ[st.side]; return [st.mid[0] + nz * x + nx * z, st.mid[1] - nx * x + nz * z]; },
