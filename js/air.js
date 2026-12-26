@@ -1,0 +1,171 @@
+// Аеропорти й літаки. Аеропорт лежить у списку halts з позначкою air: 6 на 3 клітинки, ряди: смуга, стоянки, термінал.
+//
+// Місцеві координати аеропорту: x уздовж смуги (-3..3), z упоперек (-1 смуга, 0 стоянки, 1 термінал).
+// Політ (trip) повністю визначають аеропорти, напрямки смуг і стоянки, тому в збереженні лежить лише він, а шлях будуємо знову.
+import { N, DX, DZ, DECK, PRICE, DOZER, WAGON_CAP, id, cx, cz, resample } from './sim.js';
+
+export const PLANES = [
+	{ name: 'Ластівка', kind: 'пасажирський літак', pax: true, price: 3000, speed: 5.5, max: 2, upkeep: 1.5, need: 500, gas: 'гас', fuel: 0.9 },
+	{ name: 'Пелікан', kind: 'вантажний літак', pax: false, price: 3200, speed: 5, max: 3, upkeep: 1.5, need: 500, gas: 'гас', fuel: 1 },
+	{ name: 'Альбатрос', kind: 'реактивний лайнер', pax: true, price: 9500, speed: 9, max: 6, upkeep: 3, need: 4000, gas: 'гас', fuel: 1.8 },
+	{ name: 'Кондор', kind: 'важкий вантажний літак', pax: false, price: 10500, speed: 8, max: 8, upkeep: 3.2, need: 4000, gas: 'гас', fuel: 2 },
+];
+/** Що беруть вантажні літаки: сировина для неба заважка. */
+export const AIR_CARGO = ['food', 'planks', 'steel', 'toys'];
+export const AIR_REACH = 5, BAYS = [-1.7, 0, 1.7];
+const LINE = -1.08, PARK = 0.15; // вісь смуги й місце стоянки впоперек аеропорту
+const R = 2.4, TAXI = 1.2, LAND = 2.6, SLOPE = 9, FINAL = 3, APART = 10, UNEVEN = 0.8;
+const TAU = Math.PI * 2, clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = t => t * t * (3 - 2 * t);
+const spin = a => { const v = ((a % TAU) + TAU) % TAU; return v > TAU - 1e-6 ? 0 : v; };
+
+/** Найкоротша плавна дуга між двома курсами (дуга, пряма, дуга): [x, z, кут] -> {len, points}. */
+function curve(a, b) {
+	let best = null; const mid = (p, g) => [p[0] - Math.sin(p[2]) * R * g, p[1] + Math.cos(p[2]) * R * g];
+	for (const g of [1, -1]) for (const h of [1, -1]) {
+		const p = mid(a, g), q = mid(b, h), dx = q[0] - p[0], dz = q[1] - p[1], far = Math.hypot(dx, dz); if (g !== h && far < 2 * R) continue;
+		const line = g === h ? far : Math.sqrt(far * far - 4 * R * R), way = Math.atan2(dz, dx) + (g === h ? 0 : g * Math.atan2(2 * R, line)), t1 = spin((way - a[2]) * g), t2 = spin((b[2] - way) * h), len = (t1 + t2) * R + line;
+		if (!best || len < best.len) best = { len, p, q, g, h, way, t1, t2 };
+	}
+	const { p, q, g, h, way, t1, t2, len } = best, on = (c, s, k) => [c[0] + Math.sin(k) * R * s, c[1] - Math.cos(k) * R * s];
+	return { len, points() { const out = []; for (let i = 0, n = Math.ceil(t1 * 12) + 1; i <= n; i++) out.push(on(p, g, a[2] + g * t1 * i / n)); for (let i = 0, n = Math.ceil(t2 * 12) + 1; i <= n; i++) out.push(on(q, h, way + h * t2 * i / n)); return out; } };
+}
+
+export const airMethods = {
+	plane(i) { return this.planes.find(t => t.id === i); },
+
+	// --- Аеропорти ------------------------------------------------------------------------------
+	planAirport(c, dir) {
+		let first = null;
+		for (let k = 0; k < 4; k++) { const p = this.fitAirport(c, (dir + k) & 3); if (!p.why) return p; first ||= p; }
+		return first;
+	},
+	fitAirport(c, side) {
+		const nx = DX[side], nz = DZ[side], cells = []; let why = '';
+		for (const z of [-1, 0, 1]) for (let i = -3; i < 3; i++) { const x = cx(c) + nz * i + nx * z, y = cz(c) - nx * i + nz * z; cells.push(x < 2 || y < 2 || x > N - 3 || y > N - 3 ? -1 : id(x, y)); }
+		const on = cells.filter(k => k >= 0), level = Math.max(DECK, on.reduce((s, k) => s + this.H[k], 0) / on.length);
+		if (on.length < cells.length) why = 'Аеропорт не поміщається біля краю світу';
+		else if (on.some(k => this.busy(k) || this.stationAt[k] || this.shedAt[k])) why = 'Тут зайнято: аеропорту потрібне вільне місце 6 на 3 клітинки';
+		else if (on.some(k => this.H[k] < 0.25)) why = 'Аеропорт не можна ставити на воді';
+		else if (on.some(k => Math.abs(this.H[k] - level) > UNEVEN)) why = 'Занадто нерівно: знайдіть рівніше місце або вирівняйте землю в «Редагуванні»';
+		const soil = why ? 0 : on.reduce((s, k) => s + Math.ceil(Math.abs(this.H[k] - level) * DOZER.soil) + (this.tree[k] ? PRICE.tree : 0), 0);
+		return { cells: on, side, level: Math.round(level * 100) / 100, mid: [cx(c) - nz / 2, cz(c) + nx / 2], sites: why ? [] : this.near(on, AIR_REACH), soil, cost: PRICE.airport + soil, why };
+	},
+	buildAirport(c, dir) {
+		const p = this.planAirport(c, dir); if (p.why || !this.pay(p.cost, 'build')) return null;
+		const base = p.sites[0] ? p.sites[0].name : 'Поле', same = this.halts.filter(s => s.base === base && s.air).length;
+		const st = { id: this.nextId++, base, name: `${base}, аеропорт${same ? ' ' + (same + 1) : ''}`, cells: p.cells, axis: 9, halt: true, cargo: true, air: true, mid: p.mid, side: p.side, up: { speed: 0, pack: 0, reach: 0 } };
+		this.halts.push(st); for (const k of p.cells) { this.haltAt[k] = st.id; this.tree[k] = 0; this.H[k] = p.level; }
+		this.listen('soil', p.cells); this.listen('station', st); this.listen('rail', p.cells); return st;
+	},
+	/** Точка аеропорту st у світі за місцевими координатами. */
+	spotAt(st, x, z) { const nx = DX[st.side], nz = DZ[st.side]; return [st.mid[0] + nz * x + nx * z, st.mid[1] - nx * x + nz * z]; },
+	fieldY(st) { return Math.max(DECK, this.H[st.cells[0]]) + 0.05; },
+	/** Курс на смузі в напрямку d (1 або -1). */
+	strip(st, d) { return Math.atan2(-DX[st.side] * d, DZ[st.side] * d); },
+
+	// --- Політ ------------------------------------------------------------------------------------
+	hop(a, da, b, db) { return curve([...this.spotAt(a, 3.6 * da, LINE), this.strip(a, da)], [...this.spotAt(b, -(3 + FINAL) * db, LINE), this.strip(b, db)]); },
+	/** Найкоротший політ із a до b: з якого кінця смуги злітати й сідати. */
+	bestTrip(a, b, bay) {
+		let best = null; for (const da of [1, -1]) for (const db of [1, -1]) { const { len } = this.hop(a, da, b, db); if (!best || len < best.len - 0.01) best = { len, da, db }; }
+		return { a: a.id, b: b.id, da: best.da, db: best.db, ba: bay, bb: best.db > 0 ? 2 : 0 };
+	},
+	/** Шлях польоту зі стоянки на стоянку з позначками: push, roll, lift, clear, hold, touch, turn. */
+	airPath(trip) {
+		const a = this.stop(trip.a), b = this.stop(trip.b), raw = [], marks = {}; let len = 0;
+		const add = p => { const q = raw[raw.length - 1]; if (q) { const l = Math.hypot(p[0] - q[0], p[1] - q[1]); if (l < 1e-4) return; len += l; } raw.push([p[0], p[1], len, 0]); };
+		const arc = (st, x, z, r, from, to) => { for (let i = 0; i <= 10; i++) { const k = from + (to - from) * i / 10; add(this.spotAt(st, x + Math.cos(k) * r, z + Math.sin(k) * r)); } }, P = Math.PI;
+		{ // відкочується хвостом на смугу, їде до її краю, розвертається й розганяється
+			const d = trip.da, x = BAYS[trip.ba], go = (u, v) => add(this.spotAt(a, u, v)); go(x, PARK); arc(a, x + d * 0.5, LINE + 0.5, 0.5, d > 0 ? P : 0, d > 0 ? 1.5 * P : -0.5 * P); marks.push = len;
+			arc(a, -2.45 * d, LINE, 0.17, 0.5 * P, d > 0 ? 1.5 * P : -0.5 * P); marks.roll = len; go(-1.2 * d, LINE); go(3 * d, LINE); marks.lift = marks.roll + 3.4; marks.clear = marks.roll + 4.6;
+		}
+		for (const p of this.hop(a, trip.da, b, trip.db).points()) add(p);
+		{ // сідає, гальмує й завертає на стоянку; якщо проїхав повз, вертається від краю смуги
+			const d = trip.db, x = BAYS[trip.bb], go = (u, v) => add(this.spotAt(b, u, v)); go(-2.4 * d, LINE); marks.touch = len;
+			if (x * d > 1) { go(x - 0.5 * d, LINE); marks.turn = len; arc(b, x - 0.5 * d, LINE + 0.5, 0.5, -0.5 * P, d > 0 ? 0 : -P); } else {
+				go(1.2 * d, LINE); go(2.45 * d, LINE - 0.17); marks.turn = len; arc(b, 2.45 * d, LINE, 0.17, -0.5 * P, d > 0 ? 0.5 * P : -1.5 * P); go(x + 0.5 * d, LINE); arc(b, x + 0.5 * d, LINE + 0.5, 0.5, -0.5 * P, d > 0 ? -P : 0);
+			}
+			go(x, PARK);
+		}
+		marks.hold = Math.max(marks.clear + 0.1, marks.touch - 5.5);
+		const w = resample(raw, len, true); let top = 0; for (let i = 0; i < w.n; i += 8) { const x = w.X[i], z = w.Z[i]; if (x > 0 && z > 0 && x < N - 1 && z < N - 1) top = Math.max(top, this.ground(x, z)); }
+		const y0 = this.fieldY(a), y1 = this.fieldY(b); return { ...w, open: true, marks, y0, y1, top: Math.max(top + 1.1, y0 + 2.8, y1 + 2.8) };
+	},
+	/** Висота на відстані s. id розводить літаки по різних висотах. */
+	heightAt(p, s, i = 0) {
+		const m = p.marks; if (s <= m.lift) return p.y0; if (s >= m.touch) return p.y1; const air = m.touch - m.lift, run = Math.min(SLOPE, air / 2), base = p.y0 + (p.y1 - p.y0) * smooth((s - m.lift) / air);
+		return base + (p.top + (i % 4) * 0.35 - base) * smooth(clamp(Math.min(s - m.lift, m.touch - s) / run, 0, 1));
+	},
+	/** Де літак і куди дивиться: {x, y, z, yaw, pitch, roll, air}. */
+	pose(t) {
+		if (!t.path) { const st = this.stop(t.park || t.stops[t.next]), [x, z] = this.spotAt(st, BAYS[t.bay || 0], PARK); return { x, z, y: this.fieldY(st), yaw: Math.atan2(DX[st.side], DZ[st.side]), pitch: 0, roll: 0, air: false }; }
+		const p = t.path, m = p.marks, back = t.s < m.push, lo = back ? 0 : m.push, hi = back ? m.push : p.len;
+		const look = s => { const u = this.at(p, clamp(s + 0.12, lo, hi)), v = this.at(p, clamp(s - 0.12, lo, hi)), k = back ? -1 : 1; return Math.atan2((u[0] - v[0]) * k, (u[1] - v[1]) * k); };
+		let [x, z] = this.at(p, t.s), yaw = look(t.s), y = this.heightAt(p, t.s, t.id); const air = t.s > m.lift && t.s < m.touch;
+		if (t.loop !== undefined) { // коло очікування: завжди праворуч
+			const a = Math.atan2(Math.cos(yaw), Math.sin(yaw)), k = a + t.loop / R, mx = x - Math.sin(a) * R, mz = z + Math.cos(a) * R; x = mx + Math.sin(k) * R; z = mz - Math.cos(k) * R; return { x, y, z, yaw: Math.atan2(Math.cos(k), Math.sin(k)), pitch: 0, roll: 0.42, air: true };
+		}
+		if (!air) return { x, y, z, yaw, pitch: 0, roll: 0, air };
+		const pitch = Math.atan2(this.heightAt(p, t.s + 0.3, t.id) - this.heightAt(p, t.s - 0.3, t.id), 0.6), d = look(t.s - 0.45) - look(t.s + 0.45), high = clamp((y - (t.s < p.len / 2 ? p.y0 : p.y1)) * 2, 0, 1);
+		return { x, y, z, yaw, pitch: clamp(pitch, -0.35, 0.5) + (t.s > m.touch - 4 ? 0.12 * clamp((t.s - m.touch + 4) / 3, 0, 1) : 0), roll: clamp(Math.atan2(Math.sin(d), Math.cos(d)) * 1.2, -0.5, 0.5) * high, air };
+	},
+
+	// --- Літаки --------------------------------------------------------------------------------------
+	planeUnlocked(m) { return this.total >= PLANES[m].need; },
+	/** Чому не можна пустити літак, або порожній текст. */
+	planeStart(stops) {
+		const st = stops.map(i => this.stop(i)); if (st.length < 2 || st.some(q => !q?.air)) return 'Виберіть два аеропорти';
+		return st.some((q, i) => { const o = st[(i + 1) % st.length]; return Math.hypot(q.mid[0] - o.mid[0], q.mid[1] - o.mid[1]) < APART; }) ? `Аеропорти надто близько: між ними має бути хоча б ${APART} клітинок` : '';
+	},
+	buyPlane(model, stops) {
+		const why = this.planeStart(stops), k = PLANES[model]; if (why) { this.listen('note', why); return null; }
+		if (!this.planeUnlocked(model) || !this.pay(k.price, 'trains')) return null;
+		const f = this.forecast(stops, { plane: model });
+		const t = { id: this.nextId++, name: this.nextName(k.name), plane: model, stops: [...stops], full: false, cars: this.hold(k.max, f[0]?.cargo || (k.pax ? 'pax' : 'food')), park: 0, bay: 0, strip: 0, trip: null, path: null, s: 0, next: 0, v: 0, state: 'depot', wait: 0, stuck: 0, earned: 0, route: this.routeFor('air', stops).id };
+		this.planes.push(t); this.listen('trains'); return t;
+	},
+	sellPlane(t) { this.money += Math.round(PLANES[t.plane].price * 0.6); this.planes = this.planes.filter(q => q !== t); this.listen('trains'); },
+	/** Вільна стоянка аеропорту i, бажано want, або -1. */
+	freeBay(i, want = 1) { const busy = b => this.planes.some(q => q.park === i && q.bay === b); return [want, 1, 0, 2].find(b => !busy(b)) ?? -1; },
+	stripFree(i, t) { return !this.planes.some(q => q !== t && q.strip === i); },
+	stepPlanes(dt) { for (const t of this.planes) this.drivePlane(t, dt); },
+	/** Дозвіл на посадку: вільні смуга й стоянка. */
+	mayLand(t) {
+		const i = t.trip.b, bay = this.freeBay(i, t.trip.db > 0 ? 2 : 0); if (bay < 0 || !this.stripFree(i, t)) return false;
+		t.strip = t.park = i; t.bay = bay; t.trip = { ...t.trip, bb: bay, ok: true }; t.path = this.airPath(t.trip); t.stuck = 0; delete t.loop; return true;
+	},
+	drivePlane(t, dt) {
+		const k = PLANES[t.plane], here = t.stops[t.next];
+		if (t.state === 'depot') { const b = this.freeBay(here); t.stuck += dt; if (b >= 0) { t.park = here; t.bay = b; t.state = 'load'; t.wait = t.stuck = 0; } return; }
+		if (t.state === 'load') { t.v = 0; this.visit(t, dt); return; }
+		if (!t.trip) { // стоїть готовий і чекає вільної смуги
+			if (!this.stripFree(t.park, t)) { t.stuck += dt; return; }
+			t.trip = this.bestTrip(this.stop(t.park), this.stop(here), t.bay); t.path = this.airPath(t.trip); t.s = 0; t.strip = t.park; t.stuck = 0;
+		}
+		const load = t.cars.reduce((s, w) => s + w.n, 0) / (t.cars.length * WAGON_CAP), m = t.path.marks, left = t.path.len - t.s;
+		let top = TAXI, up = 0.8;
+		if (t.loop !== undefined) top = Math.min(k.speed, 4.5);
+		else if (t.s < m.push) top = Math.min(0.5, Math.sqrt(1.2 * (m.push - t.s)) + 0.06);
+		else if (t.s < m.roll) top = TAXI;
+		else if (t.s < m.touch) { top = Math.min(k.speed * (1 - 0.1 * load), Math.sqrt(LAND * LAND + 2.6 * (m.touch - t.s))); up = t.s < m.lift ? 2.2 : 1.6; }
+		else if (t.s < m.turn) top = Math.min(LAND, Math.sqrt(TAXI * TAXI + 1.9 * (m.turn - t.s)));
+		else top = Math.min(TAXI, Math.sqrt(1.4 * Math.max(0, left)) + 0.05);
+		t.v = top < t.v ? Math.max(top, t.v - 3 * dt) : Math.min(top, t.v + up * dt);
+		const way = Math.min(t.v * dt, left); this.burn(t, k, way, load, 0);
+		if (t.loop !== undefined) { t.stuck += dt; t.loop += way; if (t.loop < TAU * R) return; const over = t.loop - TAU * R; if (this.mayLand(t)) t.s += over; else t.loop = over; return; }
+		if (!t.trip.ok) {
+			if (t.park && t.s > m.push) t.park = 0; if (t.strip && t.s > m.clear) t.strip = 0;
+			if (t.s + way >= m.hold && !this.mayLand(t)) { t.loop = t.s + way - m.hold; t.s = m.hold; return; }
+		}
+		t.s += way; if (t.trip.ok && t.path.len - t.s < 0.6) t.strip = 0; // уже звільнив смугу
+		if (t.path.len - t.s < 0.01) { t.state = 'load'; t.wait = 0; t.v = 0; t.strip = 0; t.s = 0; t.trip = t.path = null; }
+	},
+	/** Лінія польоту для карти: лише повітряна частина. */
+	airLine(a, b) { const p = this.airPath(this.bestTrip(a, b, 1)), i = Math.floor(p.marks.roll / p.step), j = Math.ceil(p.marks.touch / p.step); return { X: p.X.subarray(i, j), Z: p.Z.subarray(i, j), Y: Float32Array.from({ length: j - i }, (_, k) => this.heightAt(p, (i + k) * p.step) + 0.1), n: j - i }; },
+	/** Що зараз робить літак. */
+	flightState(t) {
+		if (t.state === 'depot') return 'чекає вільної стоянки'; if (t.state === 'load') return t.full && t.wait > 3 ? 'чекає повного завантаження' : 'на стоянці біля термінала';
+		if (!t.path) return 'чекає вільної смуги'; if (t.loop !== undefined) return 'кружляє, чекає дозволу на посадку'; const m = t.path.marks, to = this.stop(t.stops[t.next])?.name || '';
+		return t.s < m.lift ? 'виїжджає на зліт' : t.s > m.touch ? 'сів і їде до термінала' : t.s > m.touch - SLOPE ? `заходить на посадку: ${to}` : `летить: ${to}`;
+	},
+};

@@ -1,0 +1,769 @@
+// Правила гри: світ, колії, потяги, гроші. Без графіки, щоб згодом це міг виконувати сервер.
+import { CARS, ROADS, roadMethods } from './roads.js';
+import { RAILS, RULES, railMethods } from './rails.js';
+import { trafficMethods } from './traffic.js';
+import { troubleMethods } from './trouble.js';
+import { SHIPS, PORT_REACH, seaMethods } from './sea.js';
+import { PLANES, AIR_REACH, airMethods } from './air.js';
+import { CIVIC, cityMethods } from './city.js';
+export { SHIPS } from './sea.js';
+export { PLANES, AIR_CARGO } from './air.js';
+export { HOMES, CIVIC, CALLS } from './city.js';
+export { LOOKS, LENGTHS, SHED_SIZE, RAILS, bend, bitsOf, opp8, railPoint } from './rails.js';
+export { CARS, ROADS, DEPOT_SIZE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
+
+/** Розмір світу в клітинках. Залежить від острова, тому в грі одночасно живе лише один Sim. */
+export let N = 64;
+export const SIZES = { s: 48, m: 64, l: 96 };
+/** Рельєф острова. 'm' звичайний: він має лишатися таким, як у версії 1.0. */
+export const LANDS = ['m', 'flat', 'peaks', 'lakes', 'volcano', 'isles'];
+/** Скільки об'єктів ставимо понад обов'язкові дванадцять: [розмір острова][густота]. */
+const EXTRA = { s: { s: 0, m: 2, l: 5 }, m: { s: 0, m: 3, l: 9 }, l: { s: 5, m: 12, l: 24 } };
+const POOL = ['town', 'coalmine', 'town', 'farm', 'lumber', 'ironmine', 'town', 'power', 'sawmill', 'bakery', 'coalmine', 'town', 'steelworks', 'toyfactory', 'lumber', 'town', 'farm', 'ironmine', 'coalmine', 'town', 'bakery', 'sawmill', 'town', 'lumber'];
+export const ROUTE_COLORS = ['#ff5a4e', '#3f8fd9', '#ffb52e', '#2f9d57', '#8a5cf0', '#ff7aa8', '#17b3b0', '#a8683a', '#3b3f52', '#ffffff'];
+export const DECK = 0.34;       // найнижча висота колії (мости над водою)
+export const LANE = 0.2;        // відстань смуги від осі колії; рух правосторонній
+export const DX = [0, 1, 0, -1, 1, 1, -1, -1], DZ = [-1, 0, 1, 0, -1, 1, 1, -1]; // північ, схід, південь, захід; далі навскісні, лише для колій
+export const opp = d => (d + 2) & 3;
+export const id = (x, z) => z * N + x;
+export const cx = c => c % N, cz = c => (c / N) | 0;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export const CARGO = {
+	pax: { name: 'пасажири', color: '#ff7aa8', rate: 0.62 },
+	coal: { name: 'вугілля', color: '#3b3f52', rate: 0.56 },
+	wood: { name: 'деревина', color: '#a8683a', rate: 0.60 },
+	grain: { name: 'зерно', color: '#f2bd2c', rate: 0.60 },
+	iron: { name: 'руда', color: '#c65a3c', rate: 0.64 },
+	planks: { name: 'дошки', color: '#e8a55c', rate: 0.88 },
+	food: { name: 'хліб', color: '#d98a2b', rate: 0.92 },
+	steel: { name: 'сталь', color: '#7f97b2', rate: 1.05 },
+	toys: { name: 'іграшки', color: '#8a5cf0', rate: 1.8 },
+};
+export const SITES = {
+	town: { name: 'Місто', size: 1, make: { pax: 0.35 }, take: ['pax', 'food', 'planks', 'toys'] },
+	coalmine: { name: 'Вугільна шахта', size: 2, make: { coal: 0.75 }, take: [] },
+	lumber: { name: 'Лісозаготівля', size: 2, make: { wood: 0.65 }, take: [] },
+	farm: { name: 'Ферма', size: 3, make: { grain: 0.65 }, take: [] },
+	ironmine: { name: 'Рудник', size: 2, make: { iron: 0.6 }, take: [] },
+	power: { name: 'Електростанція', size: 2, make: {}, take: ['coal'] },
+	sawmill: { name: 'Тартак', size: 2, make: {}, take: ['wood'], turn: 'planks' },
+	bakery: { name: 'Хлібозавод', size: 2, make: {}, take: ['grain'], turn: 'food' },
+	steelworks: { name: 'Сталеварня', size: 2, make: {}, take: ['iron', 'coal'], turn: 'steel' },
+	toyfactory: { name: 'Фабрика іграшок', size: 2, make: {}, take: ['planks', 'steel'], turn: 'toys' },
+};
+export const LOCOS = [
+	{ name: 'Джміль', kind: 'паровоз', price: 500, speed: 1.9, max: 4, upkeep: 0.5, need: 0, gas: 'вугілля', fuel: 0.55 },
+	{ name: 'Лис', kind: 'тепловоз', price: 1200, speed: 2.7, max: 5, upkeep: 0.9, need: 600, gas: 'дизель', fuel: 0.5 },
+	{ name: 'Стриж', kind: 'електровоз', price: 2600, speed: 3.8, max: 6, upkeep: 1.5, need: 2500, gas: 'струм', fuel: 0.42, wire: true },
+];
+/** Ціни на паливо, вибирають для острова: множник до fuel (монет за клітинку шляху). */
+export const FUEL = { free: 0, norm: 1, hard: 2.2 };
+export const PRICE = { rail: 20, bridge: 70, tree: 4, station: 200, wagon: 100, road: 8, roadBridge: 45, halt: 60, dock: 180, depot: 250, light: 120, port: 400, shed: 300, airport: 1800 };
+/** Ціни бульдозера: soil за одиницю висоти на клітинку, wet надбавка за воду, решта за знесення. */
+export const DOZER = { soil: 60, wet: 25, rail: 5, road: 3, station: 60, halt: 20, dock: 60, depot: 80, light: 15, port: 100, airport: 300, house: 250, civic: 200, site: 800, level: 400 };
+const DRY = 0.4, TOP = 5, BOTTOM = -1.2, SOIL_STEP = 0.25;
+/** Покращення вантажних станцій і станцій потягів. */
+export const STOP_UPGRADES = {
+	speed: { name: 'Швидке навантаження', text: 'вантажить на 60% швидше', max: 3 },
+	pack: { name: 'Надійна упаковка', text: 'вантаж звідси на 8% дорожчий', max: 3 },
+	reach: { name: 'Довгі під\'їзди', text: 'бере вантаж на клітинку далі', max: 2 },
+};
+export const STOP_UPGRADE_PRICE = [300, 700, 1500];
+export const TRADE_IN = 0.7; // частка ціни старого транспорту, яку зараховують за нового
+/** Рівні міст: скільки будинків треба для кожного. */
+export const TOWN_LEVELS = [{ name: 'хутір', houses: 0 }, { name: 'селище', houses: 10 }, { name: 'містечко', houses: 16 }, { name: 'місто', houses: 24 }, { name: 'велике місто', houses: 34 }];
+export const townLevel = houses => TOWN_LEVELS.filter(l => houses >= l.houses).length;
+/** Покращення виробництв: три сходинки кожне. */
+export const UPGRADES = {
+	speed: { name: 'Потужніші верстати', text: 'виробляє на 35% швидше' },
+	store: { name: 'Більший склад', text: 'вміщує на 80 одиниць більше' },
+	quality: { name: 'Краща якість', text: 'перевезення звідси й сюди на 10% дорожчі' },
+};
+export const UPGRADE_PRICE = [500, 1200, 2600];
+/** Середня клітинка станції або єдина клітинка зупинки. */
+export const mid = st => { const c = st.tracks ? st.tracks[0] : st.cells; return c[c.length >> 1]; };
+export const WAGON_CAP = 10, MONTH = 15, MAX_LOAN = 6000;
+const LOCO_LEN = 0.74, WAGON_LEN = 0.56;
+export const trainLength = n => LOCO_LEN + n * WAGON_LEN;
+/** Відстань від голови потяга до середини вагона i (0 = локомотив). */
+export const carOffset = i => (i === 0 ? LOCO_LEN / 2 : LOCO_LEN + (i - 0.5) * WAGON_LEN);
+/** Те саме, коли потяг здає задки: локомотив із номером 0 штовхає ззаду, перший вагон біля нього. */
+export const pushOffset = (i, n) => (i === 0 ? n * WAGON_LEN + LOCO_LEN / 2 : (n - i + 0.5) * WAGON_LEN);
+
+const TOWNS = ['Вербівка', 'Сонцеград', 'Липове', 'Яблунівка', 'Мостище', 'Зоряне', 'Калинове', 'Озерне', 'Дубрава', 'Вишневе', 'Кам\'янка', 'Гайок', 'Затишне', 'Медове'];
+export const GOALS = [
+	{ text: 'Збудуйте станцію біля вугільної шахти', show: 'coalmine', prize: 100, at: s => [s.stations.some(t => s.serves(t).some(x => x.kind === 'coalmine')) ? 1 : 0, 1] },
+	{ text: 'Збудуйте станцію біля електростанції', show: 'power', prize: 100, at: s => [s.stations.some(t => s.serves(t).some(x => x.kind === 'power')) ? 1 : 0, 1] },
+	{ text: 'Запустіть перший потяг', prize: 200, at: s => [s.trains.length, 1] },
+	{ text: 'Привезіть 60 вугілля', prize: 300, at: s => [s.done.coal || 0, 60] },
+	{ text: 'Перевезіть 80 пасажирів', prize: 400, at: s => [s.done.pax || 0, 80] },
+	{ text: 'Нехай їздять 4 потяги', prize: 500, at: s => [s.trains.length, 4] },
+	{ text: 'Привезіть 60 хліба до міста', show: 'bakery', prize: 700, at: s => [s.done.food || 0, 60] },
+	{ text: 'Привезіть 600 одиниць вантажу', prize: 600, at: s => [s.total, 600] },
+	{ text: 'Привезіть 80 дощок', show: 'sawmill', prize: 800, at: s => [s.done.planks || 0, 80] },
+	{ text: 'Виплавте й привезіть 80 сталі', show: 'steelworks', prize: 1200, at: s => [s.done.steel || 0, 80] },
+	{ text: 'Привезіть до міст 60 іграшок', show: 'toyfactory', prize: 2000, at: s => [s.done.toys || 0, 60] },
+	{ text: 'Виростіть місто з 24 осель', prize: 2500, at: s => [Math.max(...s.sites.map(t => t.houses || 0)), 24] },
+	{ text: 'Збудуйте депо й пустіть першу машину', prize: 400, at: s => [s.cars.length, 1] },
+	{ text: 'Покращіть будь-яке виробництво тричі', prize: 800, at: s => [Math.max(...s.sites.map(t => t.up ? t.up.speed + t.up.store + t.up.quality : 0)), 3] },
+	{ text: 'Нехай їздять 8 машин', prize: 1500, at: s => [s.cars.length, 8] },
+	{ text: 'Розвиньте велике місто: п\'ятий рівень', prize: 5000, at: s => [Math.max(...s.sites.map(t => t.kind === 'town' ? t.level : 0)), 5] },
+	{ text: 'Збудуйте дві вантажні станції', prize: 500, at: s => [s.halts.filter(q => q.cargo && !q.port && !q.air).length, 2] },
+	{ text: 'Покращіть одну станцію тричі', prize: 800, at: s => [Math.max(0, ...[...s.stations, ...s.halts].map(q => q.up ? q.up.speed + q.up.pack + q.up.reach : 0)), 3] },
+	{ text: 'Поставте світлофор на перехресті', prize: 200, at: s => [s.lights.length, 1] },
+	{ text: 'Збудуйте два порти й пустіть корабель', prize: 1000, at: s => [s.ships.length, 1] },
+	{ text: 'Маршрут із прибутком 2 000 за рік', prize: 1500, at: s => [Math.max(0, ...s.routes.map(r => Math.round(s.balance(r).net))), 2000] },
+	{ text: 'Збудуйте станцію на три колії', prize: 600, at: s => [Math.max(0, ...s.stations.map(q => q.tracks.length)), 3] },
+	{ text: 'Поставте шість залізничних світлофорів', prize: 600, at: s => [s.signals.length, 6] },
+	{ text: 'Збудуйте два аеропорти й пустіть літак', prize: 3000, at: s => [s.planes.length, 1] },
+	{ text: 'Проведіть дроти й пустіть електровоз', prize: 1500, at: s => [s.trains.some(t => s.wires(t)) ? 1 : 0, 1] },
+	{ text: 'Збудуйте пожежну частину, поліцію й лікарню', prize: 1500, at: s => [new Set(s.units.map(u => u.kind)).size, 3] },
+	{ text: 'Допоможіть мешканцям на п\'яти викликах', prize: 1500, at: s => [s.helped, 5] },
+];
+
+/** Без чого ціль недосяжна: після знесення таку ціль пропускаємо. Порядок той самий, що в GOALS. */
+const TOYS = ['lumber', 'sawmill', 'ironmine', 'coalmine', 'steelworks', 'toyfactory'];
+const NEEDS = [['coalmine'], ['power'], [], ['coalmine', 'power'], ['town', 'town'], [], ['farm', 'bakery', 'town'], [], ['lumber', 'sawmill', 'town'], ['ironmine', 'coalmine', 'steelworks', 'toyfactory'], [...TOYS, 'town'], ['town'], [], [], [], ['town'], [], [], [], [], [], [], [], [], [], ['town'], ['town']];
+
+export function random(seed) {
+	let a = seed >>> 0;
+	return () => {
+		a = (a + 0x6D2B79F5) | 0;
+		let t = Math.imul(a ^ (a >>> 15), 1 | a);
+		t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+function noise(seed) {
+	const h = (x, z) => {
+		let n = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(seed, 1274126177);
+		n = Math.imul(n ^ (n >>> 13), 1274126177);
+		return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+	};
+	const one = (x, z) => {
+		const ix = Math.floor(x), iz = Math.floor(z);
+		let u = x - ix, v = z - iz;
+		u = u * u * (3 - 2 * u); v = v * v * (3 - 2 * v);
+		return (h(ix, iz) * (1 - u) + h(ix + 1, iz) * u) * (1 - v) + (h(ix, iz + 1) * (1 - u) + h(ix + 1, iz + 1) * u) * v;
+	};
+	return (x, z) => one(x, z) * 0.62 + one(x * 2.1 + 9, z * 2.1 + 4) * 0.27 + one(x * 4.3 + 2, z * 4.3 + 7) * 0.11;
+}
+
+/** Точка на шматку колії в клітинці c: заїзд курсом h, виїзд курсом d, t 0..1, зсув праворуч off. */
+export function trackPoint(c, h, d, t, off) {
+	const x = cx(c), z = cz(c), hx = DX[h], hz = DZ[h];
+	if (h === d) return [x + hx * (t - 0.5) - hz * off, z + hz * (t - 0.5) + hx * off];
+	const ex = DX[d], ez = DZ[d], right = d === ((h + 1) & 3);
+	const r = right ? 0.5 - off : 0.5 + off, a = t * Math.PI / 2;
+	const kx = x - hx / 2 + ex / 2, kz = z - hz / 2 + ez / 2;
+	return [kx - ex * r * Math.cos(a) + hx * r * Math.sin(a), kz - ez * r * Math.cos(a) + hz * r * Math.sin(a)];
+}
+
+/** Ділить ламану [x, z, довжина, ключ] на однакові кроки. */
+export function resample(raw, len, open = false) {
+	const n = Math.max(2, Math.round(len / 0.05)), step = len / (open ? n - 1 : n), X = new Float32Array(n), Z = new Float32Array(n), key = new Int32Array(n);
+	for (let i = 0, j = 0; i < n; i++) {
+		const s = i * step; while (j + 2 < raw.length && raw[j + 1][2] < s) j++;
+		const a = raw[j], b = raw[j + 1], t = clamp((s - a[2]) / (b[2] - a[2] || 1), 0, 1);
+		X[i] = a[0] + (b[0] - a[0]) * t; Z[i] = a[1] + (b[1] - a[1]) * t; key[i] = b[3];
+	}
+	return { n, step, len, X, Z, key };
+}
+
+export class Heap {
+	constructor() { this.a = []; }
+	get size() { return this.a.length; }
+	push(k, v) {
+		const a = this.a; let i = a.push([k, v]) - 1;
+		while (i > 0) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; }
+	}
+	pop() {
+		const a = this.a, top = a[0], last = a.pop();
+		if (a.length) {
+			a[0] = last;
+			for (let i = 0; ;) {
+				let m = i; const l = 2 * i + 1, r = l + 1;
+				if (l < a.length && a[l][0] < a[m][0]) m = l;
+				if (r < a.length && a[r][0] < a[m][0]) m = r;
+				if (m === i) break;
+				[a[m], a[i]] = [a[i], a[m]]; i = m;
+			}
+		}
+		return top;
+	}
+}
+
+export class Sim {
+	/** opts: size, towns, sites, кожне 's', 'm' або 'l'; land зі списку LANDS. */
+	constructor(seed = 7, opts = {}) {
+		this.seed = seed;
+		this.opts = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'free', ...opts }; // острови до версії 1.6 палива не платили
+		if (!Object.hasOwn(FUEL, this.opts.fuel)) this.opts.fuel = 'free';
+		for (const k in RULES) if (!RULES[k].includes(this.opts[k])) this.opts[k] = RULES[k][0]; // острови до версії 1.9 їздять за старими правилами
+		for (const k in this.opts) if (k !== 'fuel' && !RULES[k] && !(k === 'land' ? LANDS.includes(this.opts.land) : SIZES[this.opts[k]])) this.opts[k] = 'm';
+		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || RULES[k] || v === 'm'); // звичайний острів має лишатися таким, як у версії 1.0
+		this.wake(); this.routes = [];
+		this.listen = () => {};       // (подія, дані) для графіки та інтерфейсу
+		this.money = 4000; this.loan = 0; this.time = 0;
+		this.stations = []; this.trains = []; this.nextId = 1;
+		this.sheds = []; this.shedAt = new Int32Array(N * N); this.signals = []; this.ways = new Map(); this.held = new Map(); this.turnMemo = new Map();
+		this.halts = []; this.depots = []; this.cars = []; this.lights = []; this.ships = []; this.planes = []; this.seaCache = new Map(); this.units = []; this.calls = []; this.callNo = 0; this.helped = 0;
+		this.done = {}; this.total = 0; this.goal = 0;
+		this.year = this.freshYear(); this.lastYear = null; this.recent = [];
+		this.H = new Float32Array(N * N);
+		this.rail = new Uint8Array(N * N);       // біти напрямків, з якими з'єднана клітинка
+		this.stationAt = new Int32Array(N * N);  // номер станції або 0
+		this.railKind = new Uint8Array(N * N); this.roadKind = new Uint8Array(N * N); // вид колії з RAILS і дороги з ROADS
+		this.road = new Uint8Array(N * N); this.haltAt = new Int32Array(N * N); this.depotAt = new Int32Array(N * N);
+		this.siteAt = new Int16Array(N * N).fill(-1);
+		this.tree = new Uint8Array(N * N);
+		this.sites = [];
+		this.indexSignals(); this.generate(); this.H0 = this.H.slice(); this.tree0 = this.tree.slice(); this.razed = false;
+	}
+	/** Повертає світові його розмір, якщо тим часом створювали інший. */
+	wake() { N = SIZES[this.opts.size]; }
+	freshYear() { return { income: 0, build: 0, trains: 0, upkeep: 0, fuel: 0, prize: 0 }; }
+
+	// --- Світ ----------------------------------------------------------------
+	generate() { // незвичайні острови перебираємо, доки не вийде придатний до гри
+		for (let i = 0; i < 40; i++) {
+			this.siteAt.fill(-1); this.road.fill(0); this.roadKind.fill(0); this.tree.fill(0); this.sites = []; this.lay(this.seed + i * 7919);
+			if (this.plain) return;
+			const land = this.H.reduce((n, h) => n + (h > 0.25), 0) / this.H.length, towns = this.sites.filter(s => s.kind === 'town').length;
+			if (land > 0.3 && towns > 2 && Object.keys(SITES).every(k => this.sites.some(s => s.kind === k)) && this.sites.length >= Math.min(12 + EXTRA[this.opts.size][this.opts.sites] * 0.7, 30) && (this.opts.land === 'm' || this.joined())) return;
+		}
+	}
+	/** Чи можна дістатися колією чи мостом від першого об'єкта до всіх інших: гори не мають нікого замкнути. */
+	joined() {
+		const h = c => Math.max(DECK, this.H[c]), seen = new Uint8Array(N * N), todo = [this.sites[0].cells[0]]; seen[todo[0]] = 1;
+		while (todo.length) {
+			const c = todo.pop(), x = cx(c), z = cz(c);
+			for (let d = 0; d < 4; d++) { const u = x + DX[d], v = z + DZ[d], e = id(u, v); if (u > 1 && v > 1 && u < N - 2 && v < N - 2 && !seen[e] && Math.abs(h(c) - h(e)) <= 0.45) { seen[e] = 1; todo.push(e); } }
+		}
+		return this.sites.every(s => seen[s.cells[0]]);
+	}
+	/** Висота клітинки для особливих рельєфів; u, v, r від -1 до 1 від середини. */
+	shape(x, z, r, n1, n2) {
+		const land = this.opts.land, edge = Math.max(0, r - 0.55) * 2.1, base = n1(x / 13, z / 13) - 0.33 - edge * edge * 0.55, inland = clamp((0.85 - r) * 3, 0, 1);
+		const put = (n, hill, more = 0) => (n > 0 ? 0.32 + Math.pow(n, 1.4) * hill + more * clamp(n * 6, 0, 1) : Math.max(-1.9, n * 7 - 0.12));
+		if (land === 'flat') return put(base + 0.1 * inland, 0.5);
+		if (land === 'peaks') { const m = clamp((n2(x / 9, z / 9) - 0.5) * 5, 0, 1); return put(base + 0.06 * inland, 2.4, m * m * 5 * inland); }
+		if (land === 'lakes') return put(base + 0.1 * inland - clamp((n2(x / 6.5, z / 6.5) - 0.57) * 9, 0, 1) * 0.5 * inland, 1);
+		if (land === 'isles') return put(base + 0.09 * inland - clamp((0.05 - Math.abs(n2(x / 17, z / 17) - 0.5)) * 30, 0, 1) * 0.55, 1.2);
+		const q = this.crater, d = Math.hypot(x - q.x, z - q.z) / q.r, cone = d < 1 ? 7 * Math.pow(1 - Math.max(d, 0.16), 1.9) - Math.max(0, 0.16 - d) * 9 : 0, foot = clamp((1.25 - d) * 4, 0, 1), n = base + 0.04 * inland;
+		return put(n + Math.max(0, 0.17 - n) * foot, 1, cone);
+	}
+	lay(seed) {
+		const rnd = random(seed), n1 = noise(seed), n2 = noise(seed + 101), n3 = noise(seed + 202);
+		this.crater = null;
+		if (this.opts.land === 'volcano') { const q = random(seed + 303), a = q() * 6.28, far = N * (0.06 + q() * 0.08); this.crater = { x: Math.round(N / 2 + Math.cos(a) * far), z: Math.round(N / 2 + Math.sin(a) * far), r: N * 0.17 }; }
+		for (let z = 0; z < N; z++) for (let x = 0; x < N; x++) {
+			const u = (x - N / 2 + 0.5) / (N / 2), v = (z - N / 2 + 0.5) / (N / 2), r = Math.hypot(u, v);
+			if (this.opts.land !== 'm') { this.H[id(x, z)] = this.shape(x, z, r, n1, n2); continue; }
+			const edge = Math.max(0, r - 0.55) * 2.1;
+			const n = n1(x / 13, z / 13) - 0.33 - edge * edge * 0.55;
+			const m = clamp((n2(x / 11, z / 11) - 0.6) * 5, 0, 1) * clamp((0.85 - r) * 3, 0, 1);
+			this.H[id(x, z)] = n > 0 ? 0.32 + Math.pow(n, 1.4) * 2.2 + m * m * 3.4 * clamp(n * 6, 0, 1) : Math.max(-1.9, n * 7 - 0.12);
+		}
+		const near = (s, x, z) => Math.hypot(s.x - x, s.z - z);
+		const place = (kind, base, lo, hi, gap) => {
+			const size = SITES[kind].size, R = kind === 'town' ? 3 : 2;
+			for (let i = 0; i < 6000; i++) {
+				const g = gap * (1 - i / 7000), x = 6 + (rnd() * (N - 12)) | 0, z = 6 + (rnd() * (N - 12)) | 0;
+				if (this.sites.some(s => near(s, x, z) < g)) continue;
+				if (base && i < 4500 && (near(base, x, z) < lo || near(base, x, z) > hi)) continue;
+				let min = 9, max = -9, sum = 0, k = 0;
+				for (let b = -R; b <= size - 1 + R; b++) for (let a = -R; a <= size - 1 + R; a++) {
+					const h = this.H[id(x + a, z + b)]; min = Math.min(min, h); max = Math.max(max, h); sum += h; k++;
+				}
+				if (min < 0.3 || max - min > 0.5 + i / 5000) continue;
+				if (!this.plain && this.crowded(x, z, size, kind === 'town' ? 3 : 1)) continue;
+				const avg = sum / k;
+				for (let b = -R - 1; b <= size + R; b++) for (let a = -R - 1; a <= size + R; a++) {
+					const c = id(x + a, z + b), out = Math.max(-a, -b, a - size + 1, b - size + 1);
+					if (this.H[c] > 0) this.H[c] += (avg - this.H[c]) * clamp((R + 2 - out) / 3, 0, 1);
+				}
+				const same = this.sites.filter(q => q.kind === kind).length;
+				const s = { id: this.sites.length, kind, x, z, size, name: SITES[kind].name + (same ? ' ' + (same + 1) : ''), stock: {}, level: 1, taken: 0, cells: [] };
+				if (kind !== 'town') s.up = { speed: 0, store: 0, quality: 0 };
+				this.sites.push(s);
+				if (kind === 'town') this.layTown(s, rnd);
+				else for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) this.claim(s, id(x + a, z + b));
+				return s;
+			}
+			return null;
+		};
+		const coal = place('coalmine', null, 0, 0, 9);
+		const power = place('power', coal, 11, 17, 8);
+		const t1 = place('town', power, 8, 20, 9);
+		const t2 = place('town', t1, 13, 22, 10);
+		const farm = place('farm', t1, 9, 22, 8);
+		place('bakery', farm, 9, 20, 7);
+		const wood = place('lumber', t2, 9, 24, 7);
+		place('sawmill', wood, 9, 20, 7);
+		place('town', null, 0, 0, 12);
+		const iron = place('ironmine', null, 0, 0, 8);
+		place('steelworks', iron, 9, 22, 7);
+		place('toyfactory', null, 0, 0, 7);
+		POOL.slice(0, EXTRA[this.opts.size][this.opts.sites]).forEach((kind, i) => place(kind, null, 0, 0, [10, 7, 8][i] || (kind === 'town' ? 9 : 7)));
+		for (let c = 0; c < N * N; c++) {
+			const h = this.H[c], d = n3(cx(c) / 7, cz(c) / 7);
+			const wild = this.sites.some(s => s.kind === 'lumber' && near(s, cx(c), cz(c)) < 5) ? 0.2 : 0;
+			if (h > 0.3 && h < 2.7 && this.siteAt[c] < 0 && d + wild > 0.55 && rnd() < 0.8) this.tree[c] = 1 + ((d + wild - 0.5) * 9 | 0) % 3;
+			else if (h > 0.3 && h < 2.4 && this.siteAt[c] < 0 && rnd() < 0.04) this.tree[c] = 1;
+		}
+	}
+	crowded(x, z, size, r) {
+		for (let b = -r; b < size + r; b++) for (let a = -r; a < size + r; a++) if (this.siteAt[id(x + a, z + b)] >= 0) return true;
+		return false;
+	}
+	claim(s, c) { this.siteAt[c] = s.id; s.cells.push(c); this.tree[c] = 0; }
+	layTown(s, rnd) {
+		s.name = TOWNS[this.sites.filter(t => t.kind === 'town').length - 1];
+		s.plan = [];
+		for (let b = -3; b <= 3; b++) for (let a = -3; a <= 3; a++) if (a && b) s.plan.push([Math.hypot(a, b) + rnd() * 0.8, id(s.x + a, s.z + b)]);
+		s.plan = s.plan.sort((p, q) => p[0] - q[0]).map(p => p[1]);
+		const far = []; // друге кільце для великих міст
+		for (let b = -4; b <= 4; b++) for (let a = -4; a <= 4; a++) if (a && b && Math.max(Math.abs(a), Math.abs(b)) === 4) far.push([Math.hypot(a, b), id(s.x + a, s.z + b)]);
+		s.plan.push(...far.sort((p, q) => p[0] - q[0] || p[1] - q[1]).map(p => p[1]));
+		s.homes = []; s.houses = 0; s.growth = 0; s.flats = {}; s.civic = [];
+		for (let a = -2; a <= 2; a++) { this.claim(s, id(s.x + a, s.z)); if (a) this.claim(s, id(s.x, s.z + a)); }
+		const [least, more] = { s: [2, 3], m: [6, 5], l: [15, 6] }[this.opts.towns], n = least + (rnd() * more | 0);
+		for (let i = 0; i < n; i++) this.addHouse(s);
+		s.level = townLevel(s.houses); this.streets(s);
+	}
+	addHouse(s) {
+		const c = s.plan.find(c => this.siteAt[c] < 0 && !this.rail[c] && !this.hasRoad(c) && this.H[c] > 0.25);
+		if (c === undefined) return false;
+		this.claim(s, c); s.homes.push(c); s.houses++;
+		return true;
+	}
+	/** Висота землі між центрами клітинок. */
+	ground(x, z) { return this.mix(x, z, -9); }
+	/** Висота колії: така сама, але не нижча за міст. */
+	deck(x, z) { return this.mix(x, z, DECK); }
+	mix(x, z, low) {
+		x = clamp(x, 0, N - 1.001); z = clamp(z, 0, N - 1.001);
+		const a = x | 0, b = z | 0, u = x - a, v = z - b, c = id(a, b), H = this.H, f = h => (h < low ? low : h);
+		return (f(H[c]) * (1 - u) + f(H[c + 1]) * u) * (1 - v) + (f(H[c + N]) * (1 - u) + f(H[c + N + 1]) * u) * v;
+	}
+
+	// --- Будівництво -----------------------------------------------------------
+	axisOf(c) { const s = this.stationAt[c]; return s ? this.station(s).axis : -1; } // 1 схід-захід, 0 північ-південь
+	station(i) { return this.stations.find(s => s.id === i); }
+	train(i) { return this.trains.find(t => t.id === i); }
+	next(c, d) {
+		const x = cx(c) + DX[d], z = cz(c) + DZ[d];
+		return x < 1 || z < 1 || x >= N - 1 || z >= N - 1 ? -1 : id(x, z);
+	}
+	/** Найдешевший шлях для нової дороги: {cells, cost} або null. */
+	planPath(a, b, kind = 0) {
+		const net = this.road, other = this.rail, shut = c => (this.siteAt[c] >= 0 && !net[c]) || (other[c] && !net[c]);
+		if (a === b || shut(a) || shut(b)) return null; // починати й закінчувати на чужій мережі не можна, лише перетинати
+		const best = new Map(), from = new Map(), heap = new Heap();
+		for (let d = 0; d < 4; d++) { best.set(a * 4 + d, 0); heap.push(0, [a * 4 + d, 0]); }
+		const far = c => Math.abs(cx(c) - cx(b)) + Math.abs(cz(c) - cz(b));
+		while (heap.size) {
+			const [, [k, g]] = heap.pop(), c = k >> 2, h = k & 3;
+			if (g > best.get(k)) continue;
+			if (c === b) {
+				const cells = [c]; let q = k;
+				while (from.has(q)) { q = from.get(q); cells.push(q >> 2); }
+				cells.reverse();
+				return { cells, cost: this.roadCost(cells, kind) };
+			}
+			for (let d = 0; d < 4; d++) {
+				if (d === opp(h) && c !== a) continue;
+				const e = this.canRoad(c, d); if (e < 0) continue;
+				const slope = Math.abs(Math.max(DECK, this.H[c]) - Math.max(DECK, this.H[e]));
+				const w = (net[c] >> d & 1 ? 0.3 : 1 + (this.H[e] < 0 ? 3 : 0) + (this.tree[e] ? 0.1 : 0)) + slope * 4 + (d !== h && c !== a ? 0.7 : 0);
+				const q = e * 4 + d;
+				if (g + w < (best.get(q) ?? 1e9)) { best.set(q, g + w); from.set(q, k); heap.push(g + w + far(e) * 0.3, [q, g + w]); }
+			}
+		}
+		return null;
+	}
+	dir(a, b) { return b === a + 1 ? 1 : b === a - 1 ? 3 : b > a ? 2 : 0; }
+	pay(cost, kind) {
+		if (cost > this.money) { this.listen('poor', cost); return false; }
+		this.money -= cost; this.year[kind] += cost; return true;
+	}
+	buildRail(a, b, kind = 0) {
+		const p = this.planRail(a, b, kind);
+		if (!p || !this.pay(p.cost, 'build')) return false;
+		this.gauge(p.cells, kind);
+		for (let i = 1; i < p.cells.length; i++) this.link(p.cells[i - 1], p.cells[i]);
+		this.touch(p.cells); return true;
+	}
+	near(cells, r = 2) {
+		return this.sites.filter(s => s.cells.some(k => cells.some(c => Math.max(Math.abs(cx(k) - cx(c)), Math.abs(cz(k) - cz(c))) <= r)));
+	}
+	serves(st) { return this.near(st.yard >= 0 ? [st.cells[0], st.yard] : st.cells, (st.port ? PORT_REACH : st.air ? AIR_REACH : 2) + (st.up?.reach || 0)); }
+	boost(st, k) {
+		const n = st.up?.[k]; if (n === undefined || n >= STOP_UPGRADES[k].max || !this.pay(STOP_UPGRADE_PRICE[n], 'build')) return false;
+		st.up[k]++; this.listen('station', st); return true;
+	}
+	// --- Бульдозер ---------------------------------------------------------------------
+	/** Чи стоїть щось на клітинці: таку землю не рухаємо. */
+	busy(c) { return this.siteAt[c] >= 0 || this.rail[c] > 0 || this.hasRoad(c); }
+	/** Чи міняв гравець цю клітинку. */
+	touched(c) { return this.H[c] !== this.H0[c] || this.tree[c] !== this.tree0[c]; }
+	/** Робота пензлем size на size навколо c. kind: fell, level, up, down, fill; h висота для level; done уже оброблені клітинки. */
+	planSoil(kind, c, size, h = 0, done = null) {
+		const r = (size - 1) / 2, list = [], bad = []; let cost = 0;
+		for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) {
+			const x = cx(c) + a, z = cz(c) + b, k = id(x, z);
+			if (x < 0 || z < 0 || x >= N || z >= N || done?.has(k)) continue;
+			if (kind === 'fell') { if (this.tree[k]) { list.push([k, this.H[k]]); cost += PRICE.tree; } continue; }
+			const H = this.H[k]; if (kind === 'fill' && H >= 0.3) continue;
+			if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || this.busy(k)) { bad.push(k); continue; }
+			const want = kind === 'level' ? clamp(h, BOTTOM, TOP) : kind === 'fill' ? DRY : clamp(H + (kind === 'up' ? SOIL_STEP : -SOIL_STEP), Math.min(H, BOTTOM), Math.max(H, TOP));
+			let lo = -9, hi = 9; // біля споруд лишаємо пологий схил
+			for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) { const e = id(x + u, z + v); if (!this.busy(e)) continue; const deck = Math.max(DECK, this.H[e]); hi = Math.min(hi, deck + 0.6); if (this.H[e] >= DECK - 0.1) lo = Math.max(lo, deck - 0.6); }
+			const n = Math.round((lo > hi ? H : clamp(want, lo, hi)) * 100) / 100;
+			if (Math.abs(want - H) < 0.01) continue;
+			if (Math.abs(n - H) < 0.01 || (n - H) * (want - H) <= 0) { bad.push(k); continue; }
+			list.push([k, n]); cost += Math.ceil(Math.abs(n - H) * DOZER.soil) + (H < 0.1 && n > H ? DOZER.wet : 0) + (this.tree[k] ? PRICE.tree : 0);
+		}
+		return { list, bad, cost };
+	}
+	buildSoil(p) {
+		if (!p.list.length || !this.pay(p.cost, 'build')) return false;
+		for (const [c, h] of p.list) { this.H[c] = h; this.tree[c] = 0; }
+		this.listen('soil', p.list.map(q => q[0])); this.seaChanged(); return true;
+	}
+	/** Що знесе бульдозер у клітинці: {name, cells, cost, why, site} або null. */
+	planRaze(c) {
+		const own = (name, cells, cost, why = '') => ({ name, cells, cost, why });
+		if (this.light(c) || this.signalOn(c)) return own('Світлофор', [c], DOZER.light);
+		if (this.shedAt[c]) return own(this.shed(this.shedAt[c]).name, [c], DOZER.depot);
+		if (this.haltAt[c]) { const q = this.stop(this.haltAt[c]); return own(q.name, q.yard >= 0 ? [q.cells[0], q.yard] : q.cells, q.air ? DOZER.airport : q.port ? DOZER.port : q.cargo ? DOZER.dock : DOZER.halt); }
+		if (this.depotAt[c]) return own(this.depot(this.depotAt[c]).name, [c], DOZER.depot);
+		const s = this.sites[this.siteAt[c]];
+		if (this.road[c]) return own('Дорога', [c], DOZER.road, s ? 'Вулиці звільняться, коли знесете всі будинки міста' : '');
+		if (this.stationAt[c]) { const q = this.station(this.stationAt[c]); return own(q.tracks.length > 1 ? `${q.name}, одна колія` : q.name, q.tracks.find(t => t.includes(c)), DOZER.station); }
+		if (this.rail[c]) return own('Колія', [c], DOZER.rail);
+		if (!s) return null;
+		if (s.kind !== 'town') return { ...own(s.name, s.cells, DOZER.site + DOZER.level * (s.level - 1)), site: s };
+		if (this.civicAt(c)) return { ...own(`${s.name}: ${CIVIC[this.civicAt(c).kind].name.toLowerCase()}`, [c], DOZER.civic), site: s, home: true };
+		const last = s.homes.length === 1;
+		return { ...own(last ? `${s.name}, останній будинок` : `${s.name}, будинок`, [c], DOZER.house, s.homes[0] === c && !last ? 'Це ратуша: її зносять останньою' : ''), site: s, home: !last };
+	}
+	/** Прибирає об'єкт з острова. Номери решти не змінюються, тому запис лишається порожнім. */
+	vanish(s) {
+		for (const q of s.civic || []) this.dropCivic(s, q.cell);
+		for (const c of s.cells) this.siteAt[c] = -1;
+		s.cells = []; s.stock = {}; s.dead = true; s.busy = false; s.level = 1; this.razed = true; if (s.homes) { s.homes = []; s.houses = 0; }
+	}
+	razeSite(c) {
+		const p = this.planRaze(c), s = p.site; if (p.why) { this.listen('note', p.why); return false; }
+		if (!this.pay(p.cost, 'build')) return false;
+		const cells = [...s.cells];
+		if (this.civicAt(c)) this.dropCivic(s, c);
+		if (p.home) { s.homes = s.homes.filter(q => q !== c); delete s.flats[c]; this.recount(s); if (s.burnt) delete s.burnt[c]; s.cells = s.cells.filter(q => q !== c); this.siteAt[c] = -1; s.best = Math.max(s.best || 0, s.level); s.level = townLevel(s.houses); } else this.vanish(s);
+		this.listen('raze', { s, cells }); return true;
+	}
+	possible(i) { const n = {}; for (const s of this.sites) if (!s.dead) n[s.kind] = (n[s.kind] || 0) + 1; return (NEEDS[i] || []).every(k => n[k]-- > 0); }
+
+	/** Знести в клітинці все, що дозволено: дорогу, колію, станцію, завод або будинок. */
+	remove(c) {
+		if (this.light(c)) return this.removeLight(c); if (this.signalOn(c)) return this.removeSignal(c); if (this.shedAt[c]) return this.removeShed(c);
+		if (this.siteAt[c] >= 0 && !this.hasRoad(c)) return this.razeSite(c);
+		const onRoad = this.removeRoad(c); if (onRoad !== undefined) return onRoad;
+		if (this.stationAt[c]) return this.removeTrack(c);
+		return this.rail[c] ? this.removeRail(c) : false;
+	}
+
+	// --- Маршрути ----------------------------------------------------------------
+	/** Найкоротші шляхи мережею net зі стану (клітинка, курс) до станів goals. Розвернутися можна лише на старті. */
+	leg(c0, h0, goals, net = this.rail) {
+		const best = new Map([[c0 * 4 + h0, 0]]), from = new Map(), heap = new Heap(), out = {};
+		heap.push(0, c0 * 4 + h0);
+		const start = c0 * 4 + h0, slow = c => (net === this.road ? ROADS[this.roadKind[c]].way : 1);
+		while (heap.size) {
+			const [g, k] = heap.pop(), c = k >> 2, h = k & 3;
+			if (g > best.get(k)) continue;
+			if (goals.includes(k) && k !== start && !(h in out)) {
+				const states = [k]; let q = k;
+				while (q !== start) { q = from.get(q); states.push(q); }
+				out[h] = { cost: g, states: states.reverse() };
+				if (Object.keys(out).length === goals.length) break;
+			}
+			for (let d = 0; d < 4; d++) {
+				if (!(net[c] >> d & 1) || (d === opp(h) && k !== start)) continue;
+				const q = this.next(c, d) * 4 + d, w = g + slow(q >> 2) + (d === opp(h) ? 3 : d !== h ? 0.2 : 0);
+				if (w < (best.get(q) ?? 1e9)) { best.set(q, w); from.set(q, k); heap.push(w, q); }
+			}
+		}
+		return out;
+	}
+	at(path, s) {
+		if (path.open) { // шлях машини має початок і кінець
+			const f = clamp(s / path.step, 0, path.n - 1.001), i = f | 0, t = f - i;
+			return [path.X[i] + (path.X[i + 1] - path.X[i]) * t, path.Z[i] + (path.Z[i + 1] - path.Z[i]) * t];
+		}
+		s = ((s % path.len) + path.len) % path.len;
+		const f = s / path.step, i = Math.floor(f) % path.n, j = (i + 1) % path.n, t = f - Math.floor(f);
+		return [path.X[i] + (path.X[j] - path.X[i]) * t, path.Z[i] + (path.Z[j] - path.Z[i]) * t];
+	}
+	keyAt(path, s) {
+		if (path.open) return path.key[clamp(Math.floor(s / path.step), 0, path.n - 1)];
+		s = ((s % path.len) + path.len) % path.len; return path.key[Math.floor(s / path.step) % path.n];
+	}
+	// --- Маршрути з назвою й кольором -------------------------------------------------
+	route(i) { return this.routes.find(r => r.id === i); }
+	fleet() { return [...this.trains, ...this.cars, ...this.ships, ...this.planes]; }
+	/** Вид транспорту: train, car, ship або plane. */
+	kindOf(t) { return t.plane !== undefined ? 'plane' : t.ship !== undefined ? 'ship' : t.type !== undefined ? 'car' : 'train'; }
+	/** Список моделей цього виду й поле, де записано номер моделі. */
+	models(t) { return { plane: [PLANES, 'plane'], ship: [SHIPS, 'ship'], car: [CARS, 'type'], train: [LOCOS, 'model'] }[this.kindOf(t)]; }
+	upkeepOf(t) { const [all, k] = this.models(t); return t.state === 'depot' && t.home ? 0 : all[t[k]].upkeep; }
+	riders(r) { return this.fleet().filter(t => t.route === r.id); }
+	/** Маршрут із тими самими зупинками, хоч би з якої він починався, або новий. */
+	routeFor(kind, stops) {
+		const turn = stops.map((_, i) => [...stops.slice(i), ...stops.slice(0, i)].join());
+		const old = this.routes.find(r => r.kind === kind && turn.includes(r.stops.join())); if (old) return old;
+		const color = ROUTE_COLORS.find(c => !this.routes.some(r => r.color === c)) || ROUTE_COLORS[this.routes.length % ROUTE_COLORS.length];
+		const r = { id: this.nextId++, kind, color, stops: [...stops], name: '' }; r.name = this.routeName(r); this.routes.push(r); return r;
+	}
+	routeName(r) { const n = r.stops.map(i => this.stop(i)?.base || ''); return n.length > 3 ? `${n[0]} – ${n[n.length - 1]}` : n.join(' – '); }
+	dropRoute(r) { if (this.riders(r).length) return false; this.routes = this.routes.filter(q => q !== r); return true; }
+	forgetStop(i) { this.routes = this.routes.filter(r => !r.stops.includes(i)); }
+	/** Лінія маршруту на карті: кілька кривих {X, Z, n}. */
+	routeLines(r) {
+		if (r.kind === 'rail') return this.railLines(r);
+		const out = [], st = r.stops.map(i => this.stop(i)); if (st.some(q => !q)) return out;
+		if (r.kind === 'sea') return st.map((q, i) => { const b = this.berth(q); return this.seaWay([cx(b), cz(b)], st[(i + 1) % st.length]); }).filter(Boolean);
+		if (r.kind === 'air') return st.map((q, i) => this.airLine(q, st[(i + 1) % st.length]));
+		let at = this.goalsOf(st[0])[0];
+		for (let i = 0; i < st.length; i++) { const w = this.roadRoute(at, st[(i + 1) % st.length]); if (!w) return []; out.push(this.carPath(w.states, false)); at = w.states[w.states.length - 1]; }
+		return out;
+	}
+	/** Наступний вільний номер: «Лис 3». */
+	nextName(base) { let n = 0; for (const t of this.fleet()) if (t.name.startsWith(base + ' ')) n = Math.max(n, +t.name.slice(base.length + 1) || 0); return `${base} ${n + 1}`; }
+	/** Кращі моделі того самого виду: [{k, model, open, price}]. */
+	better(t) {
+		const [all, key] = this.models(t), now = t[key];
+		return all.map((model, k) => ({ k, model, open: this.total >= model.need, lack: !!model.wire && !this.wired(t.stops), price: model.price - Math.round(all[now].price * TRADE_IN) })).filter(o => o.k > now && o.model.bus === all[now].bus && o.model.pax === all[now].pax);
+	}
+	/** Замінює транспорт на кращий із доплатою. Вантаж, маршрут і місце лишаються. */
+	swap(t, k) {
+		const o = this.better(t).find(q => q.k === k); if (!o || !o.open || o.lack || !this.pay(o.price, 'trains')) return false;
+		t[this.models(t)[1]] = k; if (t.ship !== undefined || t.plane !== undefined) t.cars.push(...this.hold(o.model.max - t.cars.length, t.cars[0].cargo));
+		t.name = this.nextName(o.model.name); this.listen('trains'); return true;
+	}
+	copyPrice(t) { return t.plane !== undefined ? PLANES[t.plane].price : t.ship !== undefined ? SHIPS[t.ship].price : t.type === undefined ? this.trainPrice(t.model, t.cars.length) : CARS[t.type].price; }
+	/** Такий самий потяг або машина на тому самому маршруті. */
+	duplicate(t) {
+		const q = t.plane !== undefined ? this.buyPlane(t.plane, t.stops) : t.ship !== undefined ? this.buyShip(t.ship, t.stops) : t.type === undefined ? this.buyTrain(t.model, t.cars.length, t.stops) : this.buyCar(t.type, t.stops);
+		if (q) q.full = t.full; return q;
+	}
+
+	// --- Потяги --------------------------------------------------------------------
+	unlocked(m) { return this.total >= LOCOS[m].need; }
+	trainPrice(m, w) { return LOCOS[m].price + PRICE.wagon * w; }
+	/** Що возитиме потяг між цими станціями: [{cargo, from, to}] */
+	forecast(stops, t) {
+		const out = [];
+		for (const a of stops) for (const s of this.serves(this.stop(a))) for (const c of this.offers(s)) if (this.allow(t, c))
+			for (const b of stops) if (b !== a) for (const q of this.serves(this.stop(b)))
+				if (q !== s && SITES[q.kind].take.includes(c) && !out.some(o => o.cargo === c && o.from === s && o.to === q)) out.push({ cargo: c, from: s, to: q });
+		return out;
+	}
+	offers(s) { const k = SITES[s.kind]; return k.turn ? [k.turn] : Object.keys(k.make); }
+	addWagon(t) {
+		if (t.cars.length >= LOCOS[t.model].max || !this.pay(PRICE.wagon, 'trains')) return false;
+		t.cars.push({ cargo: t.cars[0]?.cargo || 'pax', n: 0, from: -1, at: 0, src: 0 }); this.listen('trains'); return true;
+	}
+	sellTrain(t) {
+		this.money += Math.round(this.trainPrice(t.model, t.cars.length) * 0.6);
+		this.trains = this.trains.filter(q => q !== t); this.listen('trains');
+	}
+	earn(sum, kind = 'income') { this.money += sum; this.year[kind] += sum; if (kind === 'income') this.recent.push([this.time, sum]); }
+	perMinute() { return this.recent.reduce((s, r) => s + r[1], 0) - (this.upkeep() + this.fuelRate) * 60; }
+	/** Ціна палива зараз. На складному рівні щомісяця інша: від -25% до +25%. */
+	fuelPrice() { const p = FUEL[this.opts.fuel]; return this.opts.fuel === 'hard' ? p * (0.75 + 0.5 * random(this.seed * 17 + Math.floor(this.time / MONTH) * 131)()) : p; }
+	/** Паливо за way клітинок: load 0 порожній, 1 повний; угору витрата більша. */
+	burn(t, k, way, load, climb) {
+		if (!this.gasNow || way <= 0) return;
+		const c = way * k.fuel * this.gasNow * (0.6 + 0.6 * load) * (1 + 2 * Math.max(0, climb));
+		this.money -= c; this.year.fuel += c; this.spent += c; t.fuel = (t.fuel || 0) + c; this.enter(t, 1, c);
+	}
+	upkeep() { return this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); }
+	/** Надбавка до оплати: якість виробництв і рівень міста. */
+	bonus(from, to) { return 1 + 0.1 * ((from.up?.quality || 0) + (to.up?.quality || 0)) + (to.kind === 'town' ? 0.05 * (to.level - 1) : 0); }
+	capacity(s) { return (SITES[s.kind].turn ? 200 : 60 + 40 * s.level) + 80 * (s.up?.store || 0); }
+	power(s) { return (0.75 + 0.25 * s.level) * (1 + 0.35 * (s.up?.speed || 0)); }
+	upgrades(s) { return s.kind === 'town' ? [] : s.kind === 'power' ? ['quality'] : ['speed', 'store', 'quality']; }
+	upgrade(s, k) {
+		const n = s.up?.[k]; if (n === undefined || n >= UPGRADE_PRICE.length || !this.upgrades(s).includes(k) || !this.pay(UPGRADE_PRICE[n], 'build')) return false;
+		s.up[k]++; this.listen('upgrade', s); return true;
+	}
+
+	visit(t, dt) { // стоянка на станції або зупинці
+		const st = this.stop(t.stops[t.next]), sites = this.serves(st), cap = t.type === undefined ? WAGON_CAP : CARS[t.type].cap;
+		if (t.wait === 0) {
+			const got = {}; let sum = 0;
+			for (const w of t.cars) {
+				if (!w.n) continue;
+				const to = sites.find(q => q.id !== w.from && SITES[q.kind].take.includes(w.cargo));
+				if (!to) continue;
+				const src = this.stop(w.src), b = mid(st), a = src ? mid(src) : b;
+				const dist = Math.hypot(cx(a) - cx(b), cz(a) - cz(b));
+				const cash = w.n * dist * CARGO[w.cargo].rate * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
+				sum += cash; got[w.cargo] = (got[w.cargo] || 0) + w.n; this.deliver(to, w.cargo, w.n); w.n = 0;
+			}
+			if (sum > 0) { sum = Math.round(sum); this.earn(sum); t.earned += sum; this.enter(t, 0, sum); this.listen('sale', { t, st, sum, got }); }
+		}
+		t.wait += dt;
+		const fast = st.up?.speed || 0; let more = false, room = 7 * (1 + 0.6 * fast) * dt;
+		for (const w of t.cars) {
+			if (w.n >= cap) continue;
+			if (w.n === 0) {
+				let best = 0.99, pick = null;
+				for (const s of sites) for (const c of this.offers(s)) if ((s.stock[c] || 0) > best && this.wanted(t, st.id, s, c)) { best = s.stock[c]; pick = [s, c]; }
+				if (!pick) continue;
+				w.cargo = pick[1]; w.from = pick[0].id; w.at = this.time; w.src = st.id;
+			} else if (w.src !== st.id) continue;
+			const s = this.sites[w.from], k = Math.min(room, cap - w.n, s.stock[w.cargo] || 0);
+			if (k > 0.0001) {
+				s.stock[w.cargo] -= k; w.n += k; room -= k;
+				if (s.stock[w.cargo] > 0.3) more = true; // крихти, що капають просто зараз, не чекаємо
+				s.taken += k;
+				if (s.kind !== 'town' && s.level < 5 && s.taken > 160 * s.level) { s.taken = 0; s.level++; this.listen('level', s); }
+			}
+			if (w.n > cap - 0.001) w.n = cap;
+			if (room <= 0) break;
+		}
+		const packed = t.cars.every(w => w.n >= cap);
+		if (t.wait > 2 / (1 + 0.3 * fast) && (packed || (!more && !(t.full && t.wait < 90 && this.loadsHere(t, st, sites))))) {
+			for (const w of t.cars) w.n = Math.floor(w.n + 0.001);
+				if (t.cars.some(w => w.n > 0)) delete t.idle; else t.idle = (t.idle || 0) + 1; // порожні рейси поспіль
+			t.state = 'run'; t.wait = 0; t.next = (t.next + 1) % t.stops.length;
+		}
+	}
+	loadsHere(t, st, sites) { return sites.some(s => this.offers(s).some(c => this.wanted(t, st.id, s, c))); }
+	wanted(t, here, s, c) {
+		return this.allow(t, c) && t.stops.some(b => b !== here && this.serves(this.stop(b)).some(q => q !== s && SITES[q.kind].take.includes(c)));
+	}
+	deliver(s, c, n) {
+		this.done[c] = (this.done[c] || 0) + n;
+		const was = this.total; this.total += n;
+		for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
+		if (s.kind === 'town') {
+			s.growth += n * ({ pax: 0.6, planks: 1.2, food: 1.6, toys: 3 }[c] || 1);
+			while (s.growth > 16 + s.houses * 2.5) { s.growth -= 16 + s.houses * 2.5; if (!this.addHouse(s)) break; this.listen('house', s); this.promote(s); }
+		} else if (SITES[s.kind].turn) s.stock[c] = Math.min(300 + 80 * s.up.store, (s.stock[c] || 0) + n);
+	}
+
+	promote(s) {
+		const n = townLevel(s.houses); if (n <= s.level) return;
+		s.level = n; const cells = this.streets(s); if (cells.length) this.touchRoad(cells);
+		const fresh = n > (s.best || 0); if (fresh) { s.best = n; this.earn(200 * n, 'prize'); } this.listen('town', { s, fresh }); // за відбудоване вдруге не платимо
+	}
+
+	step(dt) {
+		this.time += dt;
+		for (const s of this.sites) {
+			if (s.dead) continue;
+			const k = SITES[s.kind];
+			for (const c in k.make) {
+				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) : k.make[c] * this.power(s);
+				s.stock[c] = Math.min(this.capacity(s), (s.stock[c] || 0) + r * dt);
+			}
+			if (k.turn) {
+				const q = Math.min(1.1 * this.power(s) * dt, ...k.take.map(c => s.stock[c] || 0));
+				if (q > 0 && (s.stock[k.turn] || 0) < this.capacity(s)) { for (const c of k.take) s.stock[c] -= q; s.stock[k.turn] = (s.stock[k.turn] || 0) + q; }
+				s.busy = q > 0;
+			}
+		}
+		this.gasNow = this.fuelPrice(); this.spent = 0; this.ledger(dt);
+		this.holds(); for (const t of this.trains) this.drive(t, dt);
+		this.stepShips(dt); this.stepPlanes(dt); this.stepCity(dt);
+		this.stepCars(dt, this.trains.filter(t => t.state !== 'depot' && t.path).map(t => [t, trainLength(t.cars.length), t.state === 'run' && !t.due ? t.path.ends[t.h1 - 1] - t.s : 0])); // третє: як далеко потяг має дозвіл їхати
+		this.watch(dt); this.fuelRate += (this.spent / dt - this.fuelRate) * Math.min(1, dt / 15);
+		const u = this.upkeep() * dt; this.money -= u; this.year.upkeep += u;
+		if (this.loan) { const i = this.loan * 0.06 * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
+		while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
+		const y = Math.floor(this.time / (MONTH * 12));
+		if (y !== Math.floor((this.time - dt) / (MONTH * 12))) { this.lastYear = this.year; this.year = this.freshYear(); this.listen('year', y); }
+		const g = this.goalsOff ? null : GOALS[this.goal]; // цілі вимкнено в меню: стоять на місці
+		if (g) { const [a, b] = g.at(this); if (a >= b) { this.goal++; this.earn(g.prize, 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); } }
+	}
+	setLoan(k) {
+		if (k > 0) { if (this.loan + k <= MAX_LOAN) { this.loan += k; this.money += k; } }
+		else if (this.loan >= -k && this.money >= -k) { this.loan += k; this.money += k; }
+	}
+
+	// --- Збереження ------------------------------------------------------------------
+	save() {
+		const { seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent } = this;
+		const soil = [], cut = []; for (let c = 0; c < N * N; c++) { if (this.H[c] !== this.H0[c]) soil.push(c, Math.round(this.H[c] * 100)); if (this.tree[c] !== this.tree0[c]) cut.push(c); }
+		return JSON.stringify({
+			v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			rail: Array.from(this.rail).reduce((a, m, c) => (m && a.push(c, m), a), []),
+			road: Array.from(this.road).reduce((a, m, c) => (m && a.push(c, m), a), []),
+			railKind: Array.from(this.railKind).reduce((a, m, c) => (m && this.rail[c] && a.push(c, m), a), []),
+			roadKind: Array.from(this.roadKind).reduce((a, m, c) => (m && this.hasRoad(c) && a.push(c, m), a), []),
+			stations: this.stations, halts: this.halts, depots: this.depots,
+			sites: this.sites.map(s => (s.dead ? { dead: true } : { best: s.best, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, up: s.up })),
+			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
+			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false })),
+			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
+		});
+	}
+	static load(text) {
+		const d = JSON.parse(text);
+		if (d.v !== 1) throw new Error('unknown save');
+		const s = new Sim(d.seed, d.opts);
+		for (const k of ['money', 'loan', 'time', 'nextId', 'done', 'total', 'goal', 'year', 'lastYear', 'stations']) s[k] = d[k];
+		s.recent = d.recent || []; s.year.fuel ??= 0;
+		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
+		for (const c of d.cut || []) s.tree[c] = 0;
+		if (d.road) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
+		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
+		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;
+		const road = d.road || []; s.halts = d.halts || []; s.depots = d.depots || []; // у грі 1.0 доріг ще не було
+		for (const q of s.halts) { s.haltAt[q.cells[0]] = q.id; if (q.yard >= 0) s.haltAt[q.yard] = q.id; if (q.air) for (const c of q.cells) s.haltAt[c] = q.id; }
+		for (const q of s.stations) q.up ||= { speed: 0, pack: 0, reach: 0 };
+		for (const q of s.depots) s.depotAt[q.cell] = q.id;
+		for (const [to, list] of [[s.railKind, d.railKind || []], [s.roadKind, d.roadKind || []]]) for (let i = 0; i < list.length; i += 2) to[list[i]] = list[i + 1];
+		for (let i = 0; i < road.length; i += 2) { s.road[road[i]] = road[i + 1]; s.tree[road[i]] = 0; }
+		d.sites.forEach((q, i) => {
+			const t = s.sites[i]; if (q.dead) { s.vanish(t); return; }
+			if (q.best) t.best = q.best; t.stock = q.stock; t.level = q.level; t.taken = q.taken; if (q.up) t.up = q.up;
+			if (t.kind === 'town') {
+				t.growth = q.growth;
+				for (const c of t.homes) if (!q.homes.includes(c)) { s.siteAt[c] = -1; t.cells = t.cells.filter(k => k !== c); }
+				for (const c of q.homes) if (!t.homes.includes(c)) s.claim(t, c);
+				t.homes = [...q.homes]; t.flats = q.flats || {}; t.civic = q.civic || []; if (q.burnt) t.burnt = q.burnt; if (q.hurt) t.hurt = q.hurt; t.level = townLevel(s.recount(t));
+				if (q.land) { for (const c of q.land) if (s.siteAt[c] < 0) s.claim(t, c); t.cells = q.land; } else s.streets(t);
+			}
+		});
+		for (const q of s.stations) q.tracks ||= [q.cells]; s.sheds = d.sheds || []; for (const q of s.sheds) s.shedAt[q.cell] = q.id;
+		s.signals = (d.signals || []).map(({ kind, ...q }) => q); // до 1.9.3 були вхідні, вихідні й прохідні
+		const ways = d.ways || []; for (let i = 0; i < ways.length; i += 2) s.ways.set(ways[i], ways[i + 1]); s.indexSignals();
+		s.trains = d.trains.map(({ trace, way, ...t }) => {
+			if (t.h1 !== undefined) return { ...t, path: s.unpackWay(way, t) };
+			const q = { ...t, home: false, shed: 0, rev: false, due: false, ask: 0, path: null, stuck: 0 }; s.recall(q); return q; // до версії 1.9 колії були двосмугові: потяг виходить зі своєї станції наново
+		});
+		if (!d.railKind) for (const t of s.trains) for (const c of s.spread(s.rail, t.stops.flatMap(i => s.station(i).cells)).list) s.railKind[c] = Math.max(s.railKind[c], t.model); // до версії 2.1 колія була одна: даємо таку, щоб жоден потяг не став повільнішим
+		if (!d.sigs) s.adoptSignals();
+		if ((d.opts || {}).sharp !== 'n') { s.opts.sharp = 'y'; const n = s.passable(); s.opts.sharp = 'n'; if (s.passable() < n) s.opts.sharp = 'y'; s.reroute(); } // до версії 1.9.2 на перехресті можна було повернути
+		s.holds();
+		s.cars = (d.cars || []).map(({ states, toHome, ...t }) => ({ ...t, path: states ? s.carPath(states, toHome) : null }));
+		s.loadCity(d.city || {}); s.lights = d.lights || []; s.ships = d.ships || []; // до версії 1.7 їх не було
+		s.planes = (d.planes || []).map(t => ({ ...t, path: t.trip ? s.airPath(t.trip) : null })); // до версії 2.0 не було
+		for (const t of s.ships) if (t.state === 'run') { const at = t.s; s.sail(t); if (t.path) t.s = Math.min(at, t.path.len); }
+		for (const q of s.halts) if (q.cargo === undefined) { // до версії 1.3 зупинка приймала все: вантажні стають вантажними станціями без складу
+			q.cargo = s.cars.some(t => !CARS[t.type].bus && t.stops.includes(q.id)) || (s.serves(q).length > 0 && !s.serves(q).some(k => k.kind === 'town'));
+			if (q.cargo) { q.up = { speed: 0, pack: 0, reach: 0 }; q.name = q.name.replace(', зупинка', ', вантажна'); }
+		}
+		s.routes = (d.routes || []).map(r => ({ ...r, color: ROUTE_COLORS.includes(r.color) ? r.color : ROUTE_COLORS[0] }));
+		for (const t of s.trains) if (!s.route(t.route)) t.route = s.routeFor('rail', t.stops).id; // до версії 1.2 маршрутів не було
+		for (const t of s.cars) if (!s.route(t.route)) t.route = s.routeFor('road', t.stops).id;
+		return s;
+	}
+}
+Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods);

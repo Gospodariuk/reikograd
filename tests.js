@@ -1,0 +1,534 @@
+// Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
+import { Sim, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, bend, bitsOf, opp8 } from './js/sim.js';
+
+/** Найближче місце станції біля об'єкта site, якомога ближче до target. */
+export function spot(sim, site, target) {
+	let best = null, score = 1e9;
+	for (let z = site.z - 6; z <= site.z + 8; z++) for (let x = site.x - 6; x <= site.x + 8; x++) for (const axis of [0, 1]) {
+		if (x < 2 || z < 2 || x > N - 3 || z > N - 3) continue;
+		const p = sim.planStation(id(x, z), axis);
+		if (p.why || !p.sites.includes(site)) continue;
+		const d = Math.hypot(x - target.x, z - target.z) + p.sites.length * -0.5;
+		if (d < score) { score = d; best = [id(x, z), axis]; }
+	}
+	return best;
+}
+export function connect(sim, a, b) { // станції й колія між двома об'єктами
+	const get = (s, t) => sim.stations.find(q => sim.serves(q).includes(s)) || (p => p && sim.buildStation(...p))(spot(sim, s, t));
+	const p = get(a, b), q = get(b, a);
+	if (!p || !q) return null;
+	if (sim.circuit([p.id, q.id])) return [p, q];
+	let win = null;
+	for (const e of [p.cells[0], p.cells[2]]) for (const f of [q.cells[0], q.cells[2]]) {
+		const r = sim.planRail(e, f); if (r && (!win || r.cost < win[2])) win = [e, f, r.cost];
+	}
+	return win && sim.buildRail(win[0], win[1]) && sim.circuit([p.id, q.id]) ? [p, q] : null;
+}
+
+export function run() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n);
+	// острови
+	for (let seed = 1; seed <= 12; seed++) {
+		const s = new Sim(seed), kinds = new Set(s.sites.map(q => q.kind));
+		ok(`seed ${seed}: ${s.sites.length} sites, land ${(100 * s.H.filter(h => h > 0.25).length / s.H.length).toFixed(0)}%`, kinds.size === Object.keys(SITES).length && s.sites.length >= 14);
+		s.money = 1e6;
+		const coal = s.sites[0], power = s.sites[1];
+		ok(`seed ${seed}: coal line can be built`, connect(s, coal, power));
+	}
+	// маршрут і рух
+	const s = new Sim(7); s.money = 1e5;
+	const coal = s.sites.find(q => q.kind === 'coalmine'), power = s.sites.find(q => q.kind === 'power');
+	const [a, b] = connect(s, coal, power), p = s.railLines({ stops: [a.id, b.id] });
+	let jump = 0; for (const q of p) for (let i = 0; i + 1 < q.n; i++) jump = Math.max(jump, Math.hypot(q.X[i + 1] - q.X[i], q.Z[i + 1] - q.Z[i]));
+	ok(`two smooth ways (max step ${jump.toFixed(3)})`, p.length === 2 && jump < 0.056);
+	const cash = s.money, t = s.buyTrain(0, 3, [a.id, b.id]), t2 = s.buyTrain(0, 3, [a.id, b.id]);
+	ok('train price is paid', cash - s.money === 1600);
+	let hit = 0, seen = 0;
+	for (let i = 0; i < 6000; i++) {
+		s.step(0.05);
+		if (t.state !== 'depot' && t2.state !== 'depot') seen++;
+	}
+	ok(`coal is delivered (${s.done.coal})`, s.done.coal > 100);
+	ok(`easy rules: both trains run on one track (${seen})`, seen > 3000 && t.earned > 0 && t2.earned > 0);
+	// збереження
+	const text = s.save(), q = Sim.load(text);
+	ok('save and load give the same game', q.save() === text);
+	for (let i = 0; i < 400; i++) { s.step(0.05); q.step(0.05); }
+	ok('loaded game continues the same way', q.save() === s.save());
+	ok('save size ' + text.length, text.length < 60000);
+	// знесення
+	const mid = [...s.rail.keys()].find(c => s.rail[c] && !s.stationAt[c] && !s.trainOn([c]) && Math.hypot(cx(c) - cx(a.cells[1]), cz(c) - cz(a.cells[1])) > 3);
+	const old = s.rail.slice(); s.remove(mid); for (let i = 0; i < 2000; i++) s.step(0.05);
+	ok('broken line stops trains', s.trains.every(k => k.state === 'lost') && !s.remove(a.cells[1]));
+	for (const d of bitsOf(old[mid])) s.buildRail(s.next(mid, d), mid);
+	ok('repaired line restarts trains', s.trains.every(k => k.state !== 'lost'));
+	s.sellTrain(t); s.sellTrain(t2); ok('train can be sold, then the station removed', s.trains.length === 0 && s.remove(a.cells[1]));
+	out.push(...roads(), ...docks(), ...islands(), ...lands(), ...dozer(), ...fuel(), ...traffic(), ...sea(), ...troubles(), ...rails(), ...air(), ...ways()); new Sim(7);
+	// бідність
+	const poor = new Sim(7); poor.money = 10;
+	ok('no building without money', !poor.buildStation(...spot(poor, poor.sites[0], poor.sites[1])) && poor.money === 10);
+	// кілька станцій у маршруті
+	return out.concat(bot());
+}
+/** Найближче вільне місце зупинки біля site, якомога ближче до target. */
+export function haltSpot(sim, site, target, cargo = false) {
+	let best = null, score = 1e9;
+	for (let z = site.z - 3; z <= site.z + 5; z++) for (let x = site.x - 3; x <= site.x + 5; x++) for (const axis of cargo ? [0, 1, 2, 3] : [0, 1]) {
+		const c = id(x, z), p = cargo ? sim.planDock(c, axis) : sim.planHalt(c, axis); if (p.why || !p.sites.includes(site) || p.sites.length > 1 || (site.kind === 'town' && !sim.road[c])) continue;
+		const d = Math.hypot(x - target.x, z - target.z); if (d < score) { score = d; best = [c, axis]; }
+	}
+	return best;
+}
+export function connectRoad(sim, a, b, cargo = false) {
+	const make = (s, t) => (cargo ? sim.buildDock(...haltSpot(sim, s, t, true)) : sim.buildHalt(...haltSpot(sim, s, t))), p = make(a, b), q = make(b, a);
+	return p && q && sim.buildRoad(p.cells[0], q.cells[0]) ? [p, q] : null;
+}
+export function depotBy(sim, c0) { // депо біля дороги неподалік клітинки
+	for (let r = 1; r < 9; r++) for (let z = cz(c0) - r; z <= cz(c0) + r; z++) for (let x = cx(c0) - r; x <= cx(c0) + r; x++) { const p = sim.planDepot(id(x, z), 0); if (!p.why && p.linked) return sim.buildDepot(id(x, z), 0); }
+	return null;
+}
+/** Бульдозер: земля, вода, дерева, знесення. */
+export function dozer() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), notes = [], events = [];
+	const s = new Sim(7); s.money = 1e6; s.listen = (e, d) => { if (e === 'note') notes.push(d); events.push(e); };
+	const same = () => { const t = s.save(), q = Sim.load(t); return q.save() === t && q.H.every((h, c) => h === s.H[c]) && q.tree.every((h, c) => h === s.tree[c]) && q.road.every((h, c) => h === s.road[c]) && q.siteAt.every((h, c) => h === s.siteAt[c]); };
+	const all = [...s.H.keys()], inside = c => cx(c) > 5 && cz(c) > 5 && cx(c) < N - 6 && cz(c) < N - 6, free = c => inside(c) && [-2, -1, 0, 1, 2].every(b => [-2, -1, 0, 1, 2].every(a => !s.busy(c + a + b * N)));
+	const wood = all.find(c => free(c) && s.tree[c] && s.H[c] > 0.3); let m = s.money, p = s.planSoil('fell', wood, 3);
+	ok('trees are felled for money', p.list.length > 0 && s.buildSoil(p) && !s.tree[wood] && m - s.money === p.cost && p.cost === 4 * p.list.length); ok('nothing left to fell', !s.planSoil('fell', wood, 3).list.length);
+	const sea = all.find(c => free(c) && [-1, 0, 1].every(b => [-1, 0, 1].every(a => s.H[c + a + b * N] < -0.3))); m = s.money; p = s.planSoil('fill', sea, 3); s.buildSoil(p);
+	ok(`water becomes land (${p.cost} for nine cells)`, p.list.length === 9 && s.H[sea] > 0.25 && !s.planStation(sea, 1).why && m - s.money === p.cost);
+	const h0 = s.H[wood]; s.buildSoil(s.planSoil('up', wood, 1)); ok('land goes up by one step', Math.abs(s.H[wood] - h0 - 0.25) < 0.011); for (let i = 0; i < 40; i++) s.buildSoil(s.planSoil('up', wood, 1)); ok('there is a top', s.H[wood] === 5);
+	for (let i = 0; i < 60; i++) s.buildSoil(s.planSoil('down', wood, 1)); ok('there is a bottom, now water', s.H[wood] < -1.1 && s.H[wood] > -1.3);
+	p = s.planSoil('level', wood, 5, 0.8); s.buildSoil(p); ok('levelled land is flat', p.list.length >= 24 && p.list.every(q => Math.abs(s.H[q[0]] - 0.8) < 0.01)); ok('terrain survives save', same());
+	const l = connect(s, s.sites[0], s.sites[1]), before = [...s.H], busy = all.filter(c => s.busy(c)), t = s.buyTrain(0, 3, l.map(q => q.id));
+	for (let i = 0; i < 12; i++) for (const c of l.flatMap(q => q.cells)) { s.buildSoil(s.planSoil('up', c, 5)); if (i > 6) s.buildSoil(s.planSoil('down', c, 3)); }
+	ok('land under tracks and buildings stays', busy.every(c => s.H[c] === before[c]));
+	ok('slope beside tracks stays gentle', busy.filter(inside).every(c => [1, -1, N, -N].every(d => s.busy(c + d) || s.H[c + d] === before[c + d] || Math.abs(s.H[c + d] - Math.max(0.34, s.H[c])) < 0.62)));
+	for (let i = 0; i < 4000; i++) s.step(0.05); ok('train still earns', t.earned > 0);
+	ok('used station stays', !s.remove(l[0].cells[1])); s.sellTrain(t); m = s.money; ok('station costs money to remove', s.remove(l[0].cells[1]) && m - s.money === 60);
+	const mine = s.sites[0], cells = [...mine.cells]; p = s.planRaze(cells[0]); m = s.money; ok(`mine is demolished (${p.cost})`, s.remove(cells[0]) && mine.dead && m - s.money === p.cost && cells.every(c => s.siteAt[c] < 0) && !s.serves(l[1]).includes(mine)); ok('demolition survives save', same());
+	const town = s.sites.find(q => q.kind === 'town'), hall = town.homes[0]; ok('town hall goes last', !s.remove(hall)); const n = town.houses; s.remove(town.homes[n - 1]); ok('one house goes', town.houses === n - 1 && same());
+	while (town.homes.length > 1) s.remove(town.homes[1]); const street = town.cells.find(c => s.road[c]); ok('street stays while the town lives', !s.remove(street)); s.remove(hall); ok('town is gone, its street is free', town.dead && same() && s.remove(street) && same());
+	const g = new Sim(7), skipped = []; g.money = 1e6; g.listen = (e, d) => { if (e === 'skip') skipped.push(d.text); }; for (const q of g.sites) if (q.kind === 'coalmine') g.remove(q.cells[0]);
+	for (let i = 0; i < 20; i++) g.step(0.05); ok('impossible goal is skipped, possible stays', skipped.length === 1 && g.goal === 1); ok('game goes on after load', (() => { const q = Sim.load(s.save()); for (let i = 0; i < 400; i++) { q.step(0.05); s.step(0.05); } return q.save() === s.save(); })());
+	s.money = 3; ok('no money, no work', !s.buildSoil(s.planSoil('up', sea, 5)) && s.money === 3);
+	const big = new Sim(3, { size: 'l' }); big.money = 1e9; for (let c = 0; c < N * N; c++) { const q = big.planSoil('level', c, 1, 0.5); if (q.list.length) big.buildSoil(q); } const text = big.save(); ok(`large island fully levelled: save ${text.length}`, text.length < 200000 && Sim.load(text).save() === text);
+	out.push('      notes: ' + [...new Set(notes)].join('; ')); return out;
+}
+/** Рельєфи острова. */
+export function lands() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n);
+	for (const land of LANDS.slice(1)) for (const size of 'sml') {
+		const bad = [], sum = { land: 0, high: 0, steep: 0, sites: 0 }; let slow = 0; const all = 9;
+		for (let i = 0; i < all; i++) {
+			const o = { land, size, towns: 'sml'[i % 3], sites: 'sml'[i / 3 | 0] }, t0 = performance.now(), s = new Sim(i * 97 + 5, o); slow = Math.max(slow, performance.now() - t0); s.money = 1e6;
+			const kinds = new Set(s.sites.map(q => q.kind)), dry = [...s.H].filter(h => h > 0.25), n = `${o.towns}${o.sites}`;
+			sum.land += dry.length / s.H.length / all; sum.high += dry.filter(h => h > 1.5).length / dry.length / all; sum.sites += s.sites.length / all;
+			if (kinds.size !== Object.keys(SITES).length || s.sites.filter(q => q.kind === 'town').length < 3) bad.push(n + ' kinds ' + kinds.size);
+			if (!s.joined()) bad.push(n + ' cut off'); if (!s.sites.every(q => q.cells.every(c => s.siteAt[c] === q.id && s.H[c] > 0.25))) bad.push(n + ' bad site');
+			const l = connect(s, s.sites[0], s.sites[1]); if (!l) bad.push(n + ' no coal line'); else if (1e6 - s.money > 3000) bad.push(n + ' coal line costs ' + (1e6 - s.money));
+			const text = s.save(); if (Sim.load(text).save() !== text) bad.push(n + ' save differs');
+		}
+		ok(`${land} ${size}: land ${(sum.land * 100).toFixed(0)}%, high ${(sum.high * 100).toFixed(0)}%, sites ${sum.sites.toFixed(0)}, slowest ${slow | 0} ms ${bad.join('; ')}`, !bad.length);
+	}
+	return out;
+}
+/** Вантажні станції, їхні покращення й заміна транспорту. */
+export function docks() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), notes = [];
+	for (let seed = 1; seed <= 12; seed++) {
+		const s = new Sim(seed); s.money = 1e6; let r = null; try { r = connectRoad(s, s.sites[0], s.sites[1], true); } catch (e) { notes.push(e.message); }
+		ok(`seed ${seed}: truck road from mine to power plant`, r && s.roadRoute(s.goalsOf(r[0])[0], r[1]) && s.haltAt[r[0].yard] === r[0].id && !s.road[r[0].yard]);
+	}
+	const make = up => {
+		const s = new Sim(7); s.money = 1e5; s.listen = (e, d) => { if (e === 'note') notes.push(d); }; const [a, b] = connectRoad(s, s.sites[0], s.sites[1], true); depotBy(s, a.cells[0]);
+		if (up) for (let i = 0; i < 3; i++) for (const k of ['speed', 'pack', 'reach']) for (const q of [a, b]) s.boost(q, k);
+		const t = s.buyCar(1, [a.id, b.id]); s.sites[0].stock.coal = 100; for (let i = 0; i < 8000; i++) s.step(0.05); return { s, a, b, t };
+	};
+	const p = make(false), q = make(true); ok(`upgraded stations earn more (${p.t.earned} and ${q.t.earned})`, p.t.earned > 0 && q.t.earned > p.t.earned * 1.2);
+	ok('upgrades stop at the top', q.a.up.speed === 3 && q.a.up.reach === 2 && !q.s.boost(q.a, 'reach')); ok('reach takes farther sites', q.s.serves(q.a).length >= p.s.serves(p.a).length);
+	const s = q.s, a = q.a, t = q.t; ok('save and load with docks', Sim.load(s.save()).save() === s.save());
+	const town = s.sites.filter(k => k.kind === 'town'), [h] = connectRoad(s, town[0], town[1]); ok('truck refuses a bus stop', typeof s.carStart([a.id, h.id], 1) === 'string' && s.buyCar(1, [a.id, h.id]) === null);
+	ok('locked model is not sold', s.better(t).length === 2 && (s.total = 0, !s.swap(t, 3))); s.total = 900; const m = s.money, stops = t.stops.join(); t.cars[0].n = 5;
+	ok('truck becomes better for a part payment', s.swap(t, 3) && t.type === 3 && m - s.money === 1000 - 245 && t.stops.join() === stops && t.cars[0].n === 5 && t.name === 'Тур 1'); ok('no downgrade or other kind', !s.swap(t, 1) && !s.swap(t, 2) && s.better(t).every(o => !o.model.bus));
+	for (let i = 0; i < 3000; i++) s.step(0.05); ok('new truck keeps working', t.earned > 0 && t.state !== 'lost');
+	ok('used dock stays, free one is removed by its yard', s.remove(a.yard) === false && (s.sellCar(t), s.remove(a.yard) === true) && !s.haltAt[a.cells[0]] && !s.haltAt[a.yard]);
+	const l = connect(s, s.sites[0], s.sites[1]), tr = s.buyTrain(0, 3, l.map(k => k.id)); s.total = 700; ok('train swap', s.swap(tr, 1) && tr.model === 1 && tr.cars.length === 3 && !s.swap(tr, 2)); for (let i = 0; i < 3000; i++) s.step(0.05); ok('swapped train earns', tr.earned > 0);
+	const x = new Sim(7); x.money = 1e5; const h2 = connectRoad(x, x.sites[0], x.sites[1]); for (const k of h2) k.cargo = true; depotBy(x, h2[0].cells[0]); x.buyCar(1, h2.map(k => k.id)); const old = JSON.parse(x.save()); for (const k of old.halts) delete k.cargo; const r = Sim.load(JSON.stringify(old)), was = r.cars[0].earned; for (let i = 0; i < 6000; i++) r.step(0.05);
+	ok('trucks from 1.2 keep working', r.halts.every(k => k.cargo) && r.cars[0].earned > was && Sim.load(r.save()).save() === r.save());
+	out.push('      notes: ' + [...new Set(notes)].join('; ')); return out;
+}
+/** Маршрути, дублювання, різні острови. */
+export function islands() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), notes = [];
+	for (const size of 'sml') for (const towns of 'sml') for (const sites of 'sml') {
+		const bad = [], t0 = performance.now(), seen = [];
+		for (let seed = 1; seed <= 4; seed++) {
+			const s = new Sim(seed * 31, { size, towns, sites }), kinds = new Set(s.sites.map(q => q.kind)), t = s.sites.filter(q => q.kind === 'town'); s.money = 1e6; seen.push(s.sites.length);
+			if (kinds.size !== Object.keys(SITES).length || t.length < 3) bad.push(`${seed}: kinds ${kinds.size}, towns ${t.length}`);
+			if (!s.sites.every(q => q.cells.every(c => s.siteAt[c] === q.id))) bad.push(seed + ': sites overlap');
+			if (!connect(s, s.sites[0], s.sites[1])) bad.push(seed + ': no coal line');
+			const text = s.save(); if (Sim.load(text).save() !== text) bad.push(seed + ': save differs');
+		}
+		ok(`island ${size}${towns}${sites}: sites ${seen.join(' ')}, ${Math.round((performance.now() - t0) / 4)} ms ${bad.join('; ')}`, !bad.length);
+	}
+	const big = new Sim(3, { size: 'l', sites: 'l' }); big.money = 1e6; const pair = connect(big, big.sites[0], big.sites[1]); big.buyTrain(0, 3, pair.map(q => q.id)); for (let i = 0; i < 6000; i++) big.step(0.05);
+	ok('train earns on a big island', big.trains[0].earned > 0);
+	const s = new Sim(7); s.money = 1e5; s.listen = (e, d) => { if (e === 'note') notes.push(d); };
+	const [a, b] = connect(s, s.sites[0], s.sites[1]), t = s.buyTrain(0, 3, [a.id, b.id]); t.full = true;
+	const m0 = s.money, u = s.duplicate(t); ok('copy has the same train, stops and route', u && u.cars.length === 3 && u.full && u.route === t.route && u.stops.join() === t.stops.join() && m0 - s.money === s.copyPrice(t));
+	s.buyTrain(0, 2, [b.id, a.id]); ok('same stops from the other end share a route', s.routes.length === 1);
+	const town = s.sites.filter(q => q.kind === 'town'), [p, q] = connectRoad(s, town[0], town[1]); depotBy(s, p.cells[0]); const c = s.buyCar(0, [p.id, q.id]), d = s.duplicate(c); ok('car can be copied', d && d.route === c.route && s.routes.length === 2 && s.routes[0].color !== s.routes[1].color);
+	s.routes[0].name = 'Моя "лінія" <b>'; s.routes[0].color = '#8a5cf0'; const n = Sim.load(s.save()); ok('name and colour survive save', n.routes[0].name === s.routes[0].name && n.routes[0].color === '#8a5cf0' && n.save() === s.save());
+	ok('routes have lines on the map', s.routes.every(r => s.routeLines(r).length > 0));
+	ok('route in use stays', !s.dropRoute(s.routes[1])); s.sellCar(c); s.sellCar(d); ok('empty route goes with its stop', s.remove(p.cells[0]) && s.routes.length === 1);
+	const old = JSON.parse(s.save()); delete old.routes; delete old.opts; for (const k of [...old.trains, ...old.cars]) delete k.route; const r = Sim.load(JSON.stringify(old)); ok('save from 1.1 gets routes', r.routes.length === 1 && r.trains.every(k => r.route(k.route)) && r.opts.size === 'm');
+	out.push('      notes: ' + notes.join('; ')); return out;
+}
+/** Дороги, машини, рівні міст, покращення, старі збереження. */
+export function roads() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), notes = [];
+	for (let seed = 1; seed <= 12; seed++) {
+		const s = new Sim(seed); s.money = 1e6; const t = s.sites.filter(q => q.kind === 'town'); let r = null; try { r = connectRoad(s, t[0], t[1]); } catch (e) { notes.push(e.message); }
+		ok(`seed ${seed}: road between two towns`, r && s.roadRoute(s.goalsOf(r[0])[0], r[1]));
+	}
+	const s = new Sim(7); s.money = 1e5; s.listen = (e, d) => { if (e === 'note') notes.push(d); };
+	const t = s.sites.filter(q => q.kind === 'town'), coal = s.sites[0], power = s.sites[1];
+	const [tp, tq] = connect(s, coal, power); s.buyTrain(0, 3, [tp.id, tq.id]);
+	const [a, b] = connectRoad(s, t[0], t[1]);
+	ok('no car without a depot', s.buyCar(0, [a.id, b.id]) === null);
+	const q = depotBy(s, a.cells[0]); ok('depot joins the road', q && s.road[q.cell]);
+	ok('truck finds nothing between towns, bus does', s.forecast([a.id, b.id], { type: 1 }).length === 0 && s.forecast([a.id, b.id], { type: 0 }).length === 2);
+	const cars = Array.from({ length: 9 }, () => s.buyCar(0, [a.id, b.id])); ok('depot holds 8 cars', cars.slice(0, 8).every(Boolean) && cars[8] === null);
+	const h = connectRoad(s, coal, power, true), d2 = h && depotBy(s, h[0].cells[0]), truck = h && s.buyCar(1, [h[0].id, h[1].id]); ok('coal truck starts', d2 && truck);
+	const far = new Map(); let hit = 0, seen = 0, crash = 0, off = 0;
+	for (let i = 0; i < 16000; i++) {
+		s.step(0.05); const on = s.cars.filter(c => c.state !== 'depot' && c.path).map(c => [c, ...s.at(c.path, c.s)]);
+		for (const [c, x, z] of on) { far.set(c.id, (far.get(c.id) || 0) + c.v); if (!s.hasRoad(id(Math.round(x), Math.round(z)))) off++; for (const k of s.trains) if (k.state !== 'depot') { const [u, v] = s.at(k.path, k.s); if (Math.hypot(u - x, v - z) < 0.2) crash++; } }
+		for (let i = 0; i < on.length; i++) for (let j = 0; j < i; j++) { seen++; if (Math.hypot(on[i][1] - on[j][1], on[i][2] - on[j][2]) < 0.14) hit++; }
+	}
+	ok(`cars stay on roads (off ${off})`, off === 0); ok(`cars keep apart (${hit}/${seen}), trains hit ${crash}`, hit / seen < 0.002 && crash === 0);
+	ok(`every car earns (${s.cars.map(c => c.earned).join(' ')})`, s.cars.every(c => c.earned > 0 && far.get(c.id) > 0));
+	const text = s.save(), copy = Sim.load(text); ok('save and load with cars', copy.save() === text);
+	for (let i = 0; i < 600; i++) { s.step(0.05); copy.step(0.05); } ok('loaded cars continue the same way', copy.save() === s.save());
+	cars.slice(0, 8).forEach(c => s.sendHome(c, true)); for (let i = 0; i < 4000; i++) s.step(0.05); ok('cars return to the depot', cars.slice(0, 8).every(c => c.state === 'depot'));
+	cars.slice(0, 8).forEach(c => s.sendHome(c, false)); for (let i = 0; i < 2000; i++) s.step(0.05); ok('cars leave again', cars.slice(0, 8).every(c => c.state !== 'depot'));
+	const free = [...s.road.keys()].find(c => s.road[c] && s.siteAt[c] < 0 && !s.haltAt[c] && !s.depotAt[c] && s.roadRoute(s.goalsOf(a)[0], b).states.some(k => k >> 2 === c) && !s.cars.some(k => k.path && s.keyAt(k.path, k.s) >> 3 === c)), bits = s.road[free];
+	let cut = false; for (let i = 0; i < 400 && !cut; i++) { cut = s.remove(free); s.step(0.05); } for (let i = 0; i < 200; i++) s.step(0.05);
+	ok('cut road stops buses', cut && cars.slice(0, 8).some(c => c.state === 'lost'));
+	const ends = [0, 1, 2, 3].filter(d => bits >> d & 1).map(d => s.next(free, d)); ends.forEach(e => s.buildRoad(e, free)); ok('mended road frees them', cars.slice(0, 8).every(c => c.state !== 'lost'));
+	ok('used halt and depot cannot be removed', s.remove(a.cells[0]) === false && s.remove(q.cell) === false && s.remove(id(t[0].x, t[0].z)) === false);
+	cars.slice(0, 8).forEach(c => s.sellCar(c)); ok('after selling they can', s.remove(a.cells[0]) === true && s.remove(q.cell) === true);
+	// рівні міст і покращення
+	const g = new Sim(7), town = g.sites.find(k => k.kind === 'town'), lv = town.level; g.deliver(town, 'toys', 900); const mark = [town.level, town.houses];
+	ok(`town grows from level ${lv} to ${mark}`, town.level === 5 && g.sites.every(k => k.cells.every(c => g.siteAt[c] === k.id)));
+	const again = Sim.load(g.save()); ok('big town survives save', again.save() === g.save() && [...again.siteAt].join() === [...g.siteAt].join());
+	g.money = 1e5; const saw = g.sites.find(k => k.kind === 'sawmill'), p0 = g.power(saw), c0 = g.capacity(saw), m0 = g.money; for (const u of ['speed', 'store', 'quality']) g.upgrade(saw, u);
+	ok('upgrades cost and work', m0 - g.money === 1500 && g.power(saw) > p0 && g.capacity(saw) === c0 + 80 && g.bonus(saw, town) > 1.25); g.upgrade(saw, 'speed'); g.upgrade(saw, 'speed'); ok('three steps at most', !g.upgrade(saw, 'speed') && saw.up.speed === 3);
+	// збереження з версії 1.0
+	const o = new Sim(7); o.money = 1e5; const l = connect(o, o.sites[0], o.sites[1]); o.buyTrain(0, 3, l.map(k => k.id)); for (let i = 0; i < 3000; i++) o.step(0.05);
+	const old = JSON.parse(o.save()); for (const k of ['road', 'halts', 'depots', 'cars', 'recent']) delete old[k]; for (const k of old.sites) { delete k.up; delete k.land; } old.goal = 12;
+	let r = null; try { r = Sim.load(JSON.stringify(old)); for (let i = 0; i < 2000; i++) r.step(0.05); } catch (e) { notes.push(e.stack); }
+	ok('save from 1.0 opens and runs', r && r.trains.length === 1 && r.trains[0].earned > 0 && r.road.some(Boolean) && Number.isFinite(r.money) && r.sites.every(k => k.kind === 'town' || k.up));
+	out.push('      road notes: ' + [...new Set(notes)].join('; ')); return out;
+}
+/** Перехрестя: чотири зупинки навколо одного хрестовища, лічимо машини, що торкнулися одна одної на ньому. */
+export function crossing(lights, n = 16, seconds = 500, many = false) {
+	const s = new Sim(7); s.money = 1e7; s.total = 1e5; s.H.fill(0.5); s.siteAt.fill(-1); s.road.fill(0); s.tree.fill(0); s.sites.forEach(q => { q.cells = []; }); // рівний полігон
+	const m = id(30, 30), ends = [id(30, 20), id(40, 30), id(30, 40), id(20, 30)]; s.buildRoad(ends[0], ends[2]); s.buildRoad(ends[1], ends[3]);
+	const st = [s.buildHalt(id(30, 22), 0), s.buildHalt(id(38, 30), 1), s.buildHalt(id(30, 38), 0), s.buildHalt(id(22, 30), 1)], ways = [[0, 2], [1, 3], [0, 1], [2, 3], [0, 3], [1, 2]];
+	s.buildDepot(id(31, 24), 3); s.buildDepot(id(36, 31), 0); s.buildDepot(id(29, 36), 1); if (lights) s.buildLight(m);
+	if (many) { // багато зупинок: затримує саме перехрестя
+		const more = [0, 1, 2, 3].map(k => [22, 23, 25].map(v => [id(30, v), id(60 - v, 30), id(30, 60 - v), id(v, 30)][k]).map((c, i) => (i ? s.buildHalt(c, k & 1) : st[k]))); s.buildDepot(id(31, 21), 3); s.buildDepot(id(39, 31), 0); s.buildDepot(id(29, 39), 1);
+		for (let i = 0; i < n; i++) s.buyCar([0, 2, 4][i % 3], [more[i & 1][(i >> 1) % 3].id, more[(i & 1) + 2][(i >> 2) % 3].id]);
+	} else for (let i = 0; i < n; i++) s.buyCar([0, 2, 4][i % 3], ways[i % 6].map(k => st[k].id));
+	let hit = 0, seen = 0, trips = 0;
+	for (let i = 0; i < seconds * 20; i++) {
+		const was = s.cars.map(t => t.next); s.step(0.05); s.cars.forEach((t, k) => { if (t.next !== was[k]) trips++; });
+		const inside = s.cars.filter(t => t.path && t.state !== 'depot').map(t => s.at(t.path, t.s)).filter(p => Math.abs(p[0] - 30) < 0.5 && Math.abs(p[1] - 30) < 0.5); if (inside.length) seen++;
+		inside.forEach((a, k) => inside.slice(k + 1).forEach(b => { if (Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.17) hit++; }));
+	}
+	return { hit, seen, trips, cars: s.cars.length, s };
+}
+export function traffic() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n);
+	const a = crossing(false), b = crossing(true); for (const [n, r] of [['no light', a], ['light', b]]) ok(`crossroads, ${n}: ${r.cars} cars, ${r.trips} trips, touching ${r.hit}/${r.seen}`, r.cars > 11 && r.trips > 80 && r.hit <= r.seen * 0.004);
+	const c = crossing(false, 32, 400, true), d = crossing(true, 32, 400, true); ok(`light helps a busy crossroads: ${c.trips} -> ${d.trips} trips`, d.trips > c.trips * 1.2 && c.hit + d.hit < 120);
+	const s = b.s, m = id(30, 30), text = s.save(), q = Sim.load(text); ok('light survives save', q.lights.length === 1 && q.lights[0].cell === m); ok('light only at crossroads', !!s.planLight(id(30, 26)).why && !!s.planLight(m).why);
+	const was = s.money; ok('light can be removed alone', s.remove(m) && s.lights.length === 0 && s.road[m] === 15 && was - s.money === 15); s.buildLight(m); s.trimLights(); s.road[m] = 5; s.trimLights(); ok('light goes with the crossroads', s.lights.length === 0);
+	// потяги: дві лінії навхрест
+	const r = new Sim(7); r.money = 1e7; r.H.fill(0.5); r.siteAt.fill(-1); r.road.fill(0); r.tree.fill(0); r.sites.forEach(k => { k.cells = []; }); r.buildRail(id(30, 18), id(30, 42)); r.buildRail(id(18, 30), id(42, 30));
+	const st = [r.buildStation(id(30, 20), 0), r.buildStation(id(30, 40), 0), r.buildStation(id(20, 30), 1), r.buildStation(id(40, 30), 1)]; for (let i = 0; i < 6; i++) r.buyTrain(i % 3, 3, i % 2 ? [st[0].id, st[1].id] : [st[2].id, st[3].id]);
+	let hit = 0, stops = 0; for (let i = 0; i < 20000; i++) { const w = r.trains.map(t => t.next); r.step(0.05); r.trains.forEach((t, k) => { if (t.next !== w[k]) stops++; }); const pts = r.trains.filter(t => t.state !== 'depot').map(t => { const o = []; for (let k = 0; k < trainLength(3); k += 0.15) { const p = r.at(t.path, t.s - k); if (Math.abs(p[0] - 30) < 0.5 && Math.abs(p[1] - 30) < 0.5) o.push(p); } return o; }).filter(o => o.length); if (pts.some((x, k) => pts.slice(k + 1).some(y => x.some(e => y.some(f => Math.hypot(e[0] - f[0], e[1] - f[1]) < 0.18))))) hit++; }
+	ok(`rail crossing: ${stops} stops`, stops > 80); return out;
+}
+/** Кожна причина зупинки має назву, пояснення, пораду й місце. */
+export function troubles() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), run = (s, n) => { for (let i = 0; i < n * 20; i++) s.step(0.05); };
+	const flat = () => { const s = Object.assign(new Sim(7), { nextCall: 1e9 }); s.money = 1e6; s.H.fill(0.5); s.H0.fill(0.5); s.siteAt.fill(-1); s.road.fill(0); s.tree.fill(0); s.sites.forEach(q => { q.cells = []; }); return s; };
+	const only = (s, code, near) => { const l = s.problems(), p = l[0]; return l.length === 1 && p.key.startsWith(code) && !!p.why && !!p.fix && p.who.length > 0 && (!near || (p.at && Math.hypot(p.at[0] - near[0], p.at[1] - near[1]) < 2)); };
+	const say = s => s.problems().map(p => `${p.title}: ${p.brief}`).join(' | ') || 'none';
+	// потяг: розрив, збереження, ремонт
+	const s = Object.assign(new Sim(7), { nextCall: 1e9 }); s.money = 1e5; const [a, b] = connect(s, s.sites[0], s.sites[1]); const t = s.buyTrain(0, 3, [a.id, b.id]), t2 = s.buyTrain(0, 3, [a.id, b.id]); run(s, 60); ok('nothing to report while all is well: ' + say(s), s.problems().length === 0);
+	const c = [...s.rail.keys()].find(k => s.rail[k] && !s.stationAt[k] && !s.trainOn([k]) && Math.hypot(cx(k) - cx(a.cells[1]), cz(k) - cz(a.cells[1])) > 3), old = s.rail.slice(); s.remove(c); run(s, 60); ok('broken rail is named and shown: ' + say(s), only(s, 'path', [cx(c), cz(c)]) && s.problems()[0].who.length === 2);
+	const where = s.place(t), q = Sim.load(s.save()); ok('lost trains survive save', q.trains.length === 2 && q.trains.every(k => k.state === 'lost') && Math.hypot(q.place(q.train(t.id))[0] - where[0], q.place(q.train(t.id))[1] - where[1]) < 0.15 && only(q, 'path', [cx(c), cz(c)]));
+	const n = Sim.load(q.save()); ok('and a second save', n.trains.length === 2 && Math.hypot(n.place(n.train(t.id))[0] - where[0], n.place(n.train(t.id))[1] - where[1]) < 0.15); run(q, 5);
+	const ends = bitsOf(old[c]).map(d => q.next(c, d)); ends.forEach(e => q.buildRail(e, c)); run(q, 60); ok('repair after load moves them: ' + say(q), q.trains.every(k => k.state !== 'lost') && q.problems().length === 0);
+	// непотрібний вантаж
+	const z = Object.assign(new Sim(7), { nextCall: 1e9 }); z.money = 1e5; const [d, e] = connect(z, z.sites[0], z.sites[1]), k = z.buyTrain(0, 3, [d.id, e.id]); for (let i = 0; i < 9000 && !(k.state === 'run' && k.cars[0].n); i++) z.step(0.05);
+	z.vanish(z.sites[1]); ok('useless cargo: ' + say(z), only(z, 'stale') && z.problems()[0].act === 'dump'); z.dump(k); ok('then nothing to carry: ' + say(z), only(z, 'empty'));
+	// завод без сировини
+	const m = Object.assign(new Sim(7), { nextCall: 1e9 }); m.money = 1e5; const bake = m.sites.find(x => x.kind === 'bakery'), town = m.sites.find(x => x.kind === 'town' && Math.hypot(x.x - bake.x, x.z - bake.z) > 12), pair = connect(m, bake, town); const bt = m.buyTrain(0, 2, pair.map(x => x.id)); m.serves(pair[0]).concat(m.serves(pair[1])).forEach(x => { if (x !== bake && x !== town) m.vanish(x); }); run(m, 400); ok(`factory without input after ${bt.idle} empty stops: ` + say(m), only(m, 'empty') && /сировини/.test(m.problems()[0].why));
+	// дорога
+	const r = flat(); r.buildRoad(id(20, 20), id(40, 20)); const h1 = r.buildHalt(id(22, 20), 1), h2 = r.buildHalt(id(38, 20), 1); const T = r.sites.filter(x => x.kind === 'town'); T[0].cells = [id(22, 21)]; T[1].cells = [id(38, 21)]; r.siteAt[id(22, 21)] = T[0].id; r.siteAt[id(38, 21)] = T[1].id; r.buildDepot(id(25, 19), 2);
+	const bus = r.buyCar(0, [h1.id, h2.id]); run(r, 40); ok('bus runs: ' + say(r), !!bus && r.problems().length === 0); let cut = -1; for (let i = 0; i < 2000 && cut < 0; i++) { r.step(0.05); if (r.remove(id(30, 20))) cut = id(30, 20); } run(r, 60); ok('broken road is shown: ' + say(r), only(r, 'path', [30, 20]));
+	r.sendHome(bus, true); run(r, 60); ok('car called home is not a problem: ' + say(r), bus.state === 'depot' ? r.problems().length === 0 : only(r, 'path')); r.money = -5; ok('debt is reported', r.problems().some(p => p.key === 'money'));
+	// кораблі: міст, засипана вода, попередження
+	const w = flat(); w.money = 1e6; for (let x = 10; x <= 50; x++) for (let y = 28; y <= 32; y++) w.H[id(x, y)] = w.H0[id(x, y)] = -0.6; T.length = 0; T.push(...w.sites.filter(x => x.kind === 'town')); T[0].cells = [id(14, 25)]; T[1].cells = [id(46, 25)]; w.siteAt[id(14, 25)] = T[0].id; w.siteAt[id(46, 25)] = T[1].id;
+	const p1 = w.buildPort(id(14, 27), 2), p2 = w.buildPort(id(46, 27), 2), ship = w.buyShip(0, [p1.id, p2.id]); run(w, 12); ok('ship sails: ' + say(w), ship.state === 'run' && w.problems().length === 0);
+	const plan = w.planRoad(id(30, 26), id(30, 34)); ok('bridge warns beforehand', w.dams(plan.cells).includes(ship) && w.dams([id(12, 29)]).length === 0 && w.problems().length === 0);
+	w.buildRoad(id(30, 26), id(30, 34)); ok('bridge is named and shown: ' + say(w), only(w, 'path', [30, 30]) && /міст/.test(w.problems()[0].brief) && ship.state === 'lost'); const g = Sim.load.length && w.place(ship); run(w, 5); ok('ship waits where it stopped', Math.hypot(w.place(ship)[0] - g[0], w.place(ship)[1] - g[1]) < 0.01);
+	for (let y = 28; y <= 32; y++) w.remove(id(30, y)); ok('without the bridge it goes on: ' + say(w), ship.state === 'run' && w.problems().length === 0);
+	for (let y = 28; y <= 32; y++) w.H[id(33, y)] = 0.4; w.seaChanged(); ok('filled water is named: ' + say(w), only(w, 'path', [33, 30]) && /засипана/.test(w.problems()[0].brief));
+	// довге стояння
+	const j = flat(); j.buildRoad(id(20, 20), id(40, 20)); const j1 = j.buildHalt(id(22, 20), 1), j2 = j.buildHalt(id(38, 20), 1); j.buildDepot(id(25, 19), 2); const jc = j.buyCar(0, [j1.id, j2.id]); run(j, 6); const v = j.driveCar; j.driveCar = x => { x.v = 0; }; jc.state = 'run'; run(j, 35); ok('long stop is reported: ' + say(j), j.problems().some(p => p.key.startsWith('jam'))); j.driveCar = v;
+	const big = Array.from({ length: 5 }, () => { const t0 = performance.now(); s.problems(); return performance.now() - t0; }); ok(`check takes ${Math.min(...big).toFixed(1)} ms`, Math.min(...big) < 20); return out;
+}
+export const REAL = { rules: 'real', spin: 'n', back: 'y', shed: 'y', sharp: 'n' };
+/** Рівний порожній полігон із двома містами. */
+export function field(opts = REAL) {
+	const s = new Sim(7, opts); s.money = 1e7; s.total = 1e5; s.H.fill(0.5); s.siteAt.fill(-1); s.road.fill(0); s.tree.fill(0); s.sites.forEach(q => { q.cells = []; q.dead = true; }); const T = s.sites.filter(q => q.kind === 'town');
+	s.town = (i, x, z) => { const t = T[i]; delete t.dead; t.homes = t.cells = [id(x, z)]; t.houses = t.level = 1; t.x = x; t.z = z; s.siteAt[id(x, z)] = t.id; return t; }; return s;
+}
+/** Види колії й доріг. */
+export function ways() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'ways: ' + n), go = (s, n) => { for (let i = 0; i < n * 20; i++) s.step(0.05); };
+	{ // колії
+		const s = field(), t1 = s.town(0, 12, 28), t2 = s.town(1, 44, 28); t1.level = t2.level = 5; t1.houses = t2.houses = 34; const notes = []; s.listen = (e, d) => { if (e === 'note') notes.push(d); };
+		const a = s.buildStation(id(13, 30), 1), b = s.buildStation(id(43, 30), 1), m = s.money; s.buildRail(id(14, 30), id(42, 30)); const plain = m - s.money, st = [a.id, b.id]; s.opts.shed = 'n';
+		const top = model => { const t = s.buyTrain(model, 1, st); if (!t) return null; let v = 0; for (let i = 0; i < 4000; i++) { s.step(0.05); v = Math.max(v, t.v); } s.sellTrain(t); return v; };
+		const v1 = top(1), e1 = s.buyTrain(2, 1, st); ok(`ordinary track holds a diesel at ${v1.toFixed(2)}`, v1 > 2 && v1 <= 2.2); ok('electric loco needs wires: ' + notes[notes.length - 1], !e1 && /дротами/.test(notes[notes.length - 1]));
+		const half = s.planRail(id(14, 30), id(28, 30), 1); ok('faster track over the old one costs the difference', half.cost === 15 * 25 && s.buildRail(id(14, 30), id(28, 30), 1) && s.railKind[id(20, 30)] === 1 && !s.railKind[id(35, 30)]);
+		s.buildRail(id(14, 30), id(28, 30), 0); ok('cheap track never spoils a better one', s.railKind[id(20, 30)] === 1);
+		const p = s.planLift(st, 1), w = s.money; s.buildLift(st, 1); ok(`whole route rebuilt at once (${p.cells.length})`, w - s.money === p.cost && s.planLift(st, 1).cells.length === 0); const v2 = top(1); ok(`diesel runs free on fast track: ${v2.toFixed(2)}`, v2 > 2.5);
+		s.buildLift(st, 2); const v3 = top(2); ok(`electric runs under wires: ${v3?.toFixed(2)}`, v3 > 3.3); ok('new track price', plain === 27 * 20 + 5);
+		const t = s.buyTrain(2, 1, st); go(s, 12); const q = s.save(), r = Sim.load(q); ok('track kinds are saved', r.railKind.join() === s.railKind.join());
+		s.remove(id(33, 30)); s.buildRail(id(32, 30), id(34, 30)); go(s, 90); const bug = s.problems().find(x => x.who.includes(t.id)); ok('gap in wires is explained: ' + bug?.brief, bug?.brief === 'бракує дротів' && bug.act === 'route'); s.buildLift(st, 2); const had = t.earned; go(s, 120); ok('and the train goes on after wiring', t.state !== 'lost' && t.earned > had);
+		const old = JSON.parse(q); delete old.railKind; const o = Sim.load(JSON.stringify(old)); go(o, 60); ok('old save: electric line gets wires', o.trains.every(k => k.state !== 'lost') && o.wired(st));
+		const d = s.buyTrain(1, 1, st); ok('swap to electric only under wires', s.better(d).some(k => k.model.wire && !k.lack)); s.remove(id(33, 30)); s.buildRail(id(32, 30), id(34, 30)); ok('no wires, no swap', s.better(d).find(k => k.model.wire).lack && !s.swap(d, 2));
+	}
+	for (const [wires, lost] of [[true, false], [false, true]]) { // об'їзд: одна гілка з дротами, друга коротша без них
+		const s = field(REAL), t1 = s.town(0, 12, 28), t2 = s.town(1, 44, 28); t1.level = t2.level = 3; const a = s.buildStation(id(13, 30), 1), b = s.buildStation(id(43, 30), 1); s.buildRail(id(14, 30), id(42, 30), 0); s.buildRail(id(18, 30), id(20, 34), 2); s.buildRail(id(20, 34), id(36, 34), 2); s.buildRail(id(36, 34), id(38, 30), 2);
+		for (const c of [...a.cells, ...b.cells]) s.railKind[c] = 2; for (let x = 12; x < 45; x++) if (x < 19 || x > 37) s.railKind[id(x, 30)] = 2; const low = [32, 33, 34, 35, 36].map(z => id(28, z)).find(c => s.rail[c]); if (!wires) s.railKind[low] = 1; s.reroute(); s.opts.shed = 'n';
+		const t = s.buyTrain(2, 1, [a.id, b.id]); let via = false; if (t) for (let i = 0; i < 2400; i++) { s.step(0.05); if (t.path?.steps.some(q => q[0] === low)) via = true; } ok(lost ? 'one bare cell stops the sale' : 'electric takes the longer wired way', lost ? !t : via && t.earned > 0);
+	}
+	{ // дороги
+		const s = field(), t1 = s.town(0, 12, 28), t2 = s.town(1, 44, 28); t1.level = t2.level = 5; t1.houses = t2.houses = 34; const a = s.buildHalt(id(12, 30), 1), b = s.buildHalt(id(44, 30), 1), m = s.money; s.buildRoad(id(12, 30), id(44, 30)); ok('dirt road is cheap', m - s.money === 31 * 4 + 2); s.buildDepot(id(20, 31), 0); const st = [a.id, b.id];
+		const top = type => { const t = s.buyCar(type, st); let v = 0; for (let i = 0; i < 3000; i++) { s.step(0.05); v = Math.max(v, t.v); } s.sellCar(t); return v; }, v0 = top(4); s.buildPave(st, 1); const v1 = top(4); s.buildPave(st, 2); const v2 = top(4);
+		ok(`each road has its own speed: ${[v0, v1, v2].map(v => v.toFixed(2))}`, v0 <= 1.3 && v1 > 1.8 && v1 <= 2 && v2 > 2.8); s.buildRoad(id(16, 30), id(20, 30), 0); ok('asphalt stays asphalt', s.roadKind[id(18, 30)] === 2); const q = s.save(); ok('road kinds are saved', Sim.load(q).roadKind[id(18, 30)] === 2);
+		s.buildRoad(id(14, 30), id(14, 26), 0); s.remove(id(14, 28)); ok('removed road forgets its kind', s.roadKind[id(14, 28)] === 0); const old = JSON.parse(q); delete old.roadKind; const o = Sim.load(JSON.stringify(old)); ok('roads of old saves are asphalt', o.roadKind[id(30, 30)] === 2);
+	}
+	{ // машини воліють асфальт, коли він ненабагато довший
+		const s = field(), a = s.buildHalt(id(12, 30), 1), b = s.buildHalt(id(30, 30), 1); s.buildRoad(id(12, 30), id(30, 30), 0); const by = [id(14, 30), id(14, 31), ...Array.from({ length: 15 }, (_, i) => id(14 + i, 32)), id(28, 31), id(28, 30)]; s.pave(by, 2); by.forEach((c, i) => i && s.linkRoad(by[i - 1], c)); const w = s.roadRoute(id(12, 30) * 4 + 1, b); ok('cars prefer the better road', w.states.some(k => k >> 2 === id(20, 32)));
+		const t = new Sim(7), town = t.sites.find(q => q.kind === 'town'); ok('town streets are cobbled', t.roadKind[id(town.x + 1, town.z)] === 1); t.deliver(town, 'toys', 900); ok('big towns get asphalt', town.level < 4 || t.roadKind[id(town.x, town.z)] === 2);
+	}
+	return out;
+}
+/** Аеропорти й літаки. */
+export function air() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'air: ' + n), near = (p, q) => Math.hypot(p.x - q.x, p.z - q.z);
+	const make = () => { const s = field(), t1 = s.town(0, 12, 30), t2 = s.town(1, 46, 42); t1.level = t2.level = 3; const a = s.buildAirport(id(14, 34), 2), b = s.buildAirport(id(46, 38), 1); return { s, a, b, t1, t2 }; };
+	/** Їде seconds секунд; лічить стрибки, зіткнення на землі й рейси. */
+	const fly = (s, seconds) => {
+		let jump = 0, twist = 0, clash = 0, trips = 0, circles = 0, low = 0; const prev = new Map(), last = new Map(), seen = new Set();
+		for (let i = 0; i < seconds * 20; i++) {
+			s.step(0.05); const down = [];
+			for (const t of s.planes) {
+				if (t.state === 'depot') continue; const p = s.pose(t), q = prev.get(t.id); prev.set(t.id, p); seen.add(s.flightState(t).split(':')[0]);
+				if (q) { jump = Math.max(jump, near(p, q), Math.abs(p.y - q.y)); twist = Math.max(twist, Math.abs(Math.atan2(Math.sin(p.yaw - q.yaw), Math.cos(p.yaw - q.yaw)))); }
+				if (last.has(t.id) && last.get(t.id) !== t.next) trips++; last.set(t.id, t.next); if (t.loop !== undefined) circles++;
+				if (p.x > 0 && p.z > 0 && p.x < N - 1 && p.z < N - 1 && p.y < s.ground(p.x, p.z) - 0.02) low++; if (!p.air) down.push(p);
+			}
+			for (let x = 0; x < down.length; x++) for (let y = 0; y < x; y++) if (near(down[x], down[y]) < 0.6) clash++;
+		}
+		return { jump, twist, clash, trips, circles, low, seen };
+	};
+	{ const { s, a, b } = make(); ok('two airports are built', a && b && a.cells.length === 18 && a.cells.every(c => s.haltAt[c] === a.id));
+		ok('no road or rail through an airport', s.roadFree(a.cells[8], 0) === false && s.busy(a.cells[8]) && !!s.planAirport(a.cells[8], 0).why); ok('airport is not a truck stop', typeof s.carStart([a.id, b.id], 0) === 'string' && s.planeStart([a.id]) !== '');
+		const near2 = s.buildAirport(id(22, 34), 2); ok('airports too close are refused', near2 && s.planeStart([a.id, near2.id]).includes('близько'));
+		const t = s.buyPlane(0, [a.id, b.id]), r = fly(s, 300), g = s.planes.length; ok(`one plane flies: trips ${r.trips}, earned ${Math.round(t.earned)}, jump ${r.jump.toFixed(2)}, turn ${r.twist.toFixed(2)}`, g === 1 && r.trips >= 6 && t.earned > 500 && r.jump < 0.5 && r.twist < 0.45 && !r.low);
+		ok('only people on a passenger plane', t.cars.every(w => w.cargo === 'pax') && s.done.pax > 0); ok('airport in use is not removed', s.remove(a.cells[9]) === false); s.sellPlane(t); ok('airport is removed after the plane is sold', s.remove(a.cells[9]) && s.haltAt[b.cells[0]] === b.id && a.cells.every(c => !s.haltAt[c])); }
+	{ const { s, a, b } = make(); for (const m of [0, 2, 0, 2, 0, 2]) s.buyPlane(m, [a.id, b.id]); const r = fly(s, 600); ok(`six planes share two airports: trips ${r.trips}, touching ${r.clash}, circling ${(r.circles / 720).toFixed(0)}%`, r.trips > 50 && !r.clash && !r.low); ok('states: ' + [...r.seen].join(', '), r.seen.size >= 6);
+	}
+	{ const s = new Sim(3); s.money = 1e6; s.total = 1e4; const put = t => { for (let z = t.z - 6; z <= t.z + 6; z++) for (let x = t.x - 6; x <= t.x + 6; x++) if (x > 1 && z > 1 && x < N - 2 && z < N - 2 && !s.planAirport(id(x, z), 0).why && s.planAirport(id(x, z), 0).sites.includes(t)) return s.buildAirport(id(x, z), 0); }, tw = s.sites.filter(q => q.kind === 'town'), a = put(tw[0]), b = put(tw[tw.length - 1]); for (const m of [0, 2, 0, 2, 0, 2]) s.buyPlane(m, [a.id, b.id]); fly(s, 60);
+		let same = s.planes.length === 6; for (let i = 0; i < 40; i++) { for (let j = 0; j < 23; j++) s.step(0.05); const text = s.save(), q = Sim.load(text); if (q.save() !== text) same = false; if (i % 10 === 0) { for (let j = 0; j < 300; j++) { s.step(0.05); q.step(0.05); } if (q.save() !== s.save()) same = false; } } ok('saved in any part of a flight, goes on the same', same); }
+	{ const { s, a, b } = make(); for (let i = 0; i < 14; i++) { const t = s.buyPlane(0, [a.id, b.id]); t.full = true; } const r = fly(s, 400); ok(`too many planes: nobody touches (${r.clash}), a problem is shown (${s.problems().filter(p => p.who?.length).map(p => p.brief).join('; ')})`, !r.clash && s.problems().length > 0 && r.trips > 5); }
+	{ const s = field(), f = s.sites.find(q => q.kind === 'toyfactory'), t = s.town(1, 46, 42); delete f.dead; f.x = 12; f.z = 30; f.cells = [id(12, 30)]; s.siteAt[id(12, 30)] = f.id; const a = s.buildAirport(id(14, 34), 2), b = s.buildAirport(id(46, 38), 1);
+		ok('forecast: toys for the cargo plane, nothing for the passenger one', s.forecast([a.id, b.id], { plane: 1 }).length === 1 && !s.forecast([a.id, b.id], { plane: 0 }).length); f.stock.toys = 60; const k = s.buyPlane(3, [a.id, b.id]), r = fly(s, 120); ok(`cargo plane brings toys (${s.done.toys}), earned ${Math.round(k.earned)}`, s.done.toys > 0 && k.earned > 0);
+		ok('raw cargo does not fly', AIR_CARGO.every(c => s.allow({ plane: 1 }, c)) && !s.allow({ plane: 1 }, 'coal') && !s.allow({ plane: 1 }, 'pax') && s.allow({ plane: 2 }, 'pax')); }
+	{ const { s, a, b } = make(), t = s.buyPlane(0, [a.id, b.id]), m = s.better(t); ok('better model of the same kind', m.length && m.every(o => PLANES[o.k].pax)); const u = s.duplicate(t); ok('copy of a plane', !!u && s.planes.length === 2); fly(s, 40); ok('replaced in flight', s.swap(t, 2) && t.plane === 2 && t.cars.length === PLANES[2].max); const r = fly(s, 100); ok('still flies', r.trips > 1 && r.jump < 0.7); ok('route line in the air', s.routeLines(s.route(t.route)).every(l => l.n > 100 && Math.max(...l.Y) > 2)); }
+	{ const { s, a, b } = make(); s.goal = GOALS.findIndex(g => /аеропорти/.test(g.text)); s.goalsOff = true; s.buyPlane(0, [a.id, b.id]); const m = s.goal; for (let i = 0; i < 100; i++) s.step(0.05); const off = s.goal === m; s.goalsOff = false; for (let i = 0; i < 100; i++) s.step(0.05); ok('goals wait while switched off', off && s.goal === m + 1); }
+	for (let seed = 1; seed <= 12; seed++) { // справжні острови: чи є де поставити аеропорти біля міст
+		const s = new Sim(seed); s.money = 1e6; const at = s.sites.filter(q => q.kind === 'town').map(t => { let best = null; for (let z = t.z - 7; z <= t.z + 7; z++) for (let x = t.x - 7; x <= t.x + 7; x++) if (x > 1 && z > 1 && x < N - 2 && z < N - 2) for (const d of [0, 1]) { const p = s.fitAirport(id(x, z), d); if (!p.why && p.sites.includes(t) && (!best || p.cost < best[0])) best = [p.cost, id(x, z), d]; } return best; }).filter(Boolean);
+		if (at.length > 1) { const a = s.buildAirport(at[0][1], at[0][2]), b = s.buildAirport(at[at.length - 1][1], at[at.length - 1][2]); s.total = 5000; const free = a && b && !s.planeStart([a.id, b.id]), t = free && s.buyPlane(0, [a.id, b.id]), r = t && fly(s, 200), q = Sim.load(s.save()); ok(`seed ${seed}: towns with a place ${at.length}, price ${at.map(o => o[0])}, trips ${r?.trips}, earned ${Math.round(t?.earned || 0)}, fuel ${Math.round(t?.fuel || 0)}`, (!free || (r.trips > 1 && !r.low && r.jump < 0.5)) && q.H.every((h, i) => Math.abs(h - s.H[i]) < 0.006)); } else ok(`seed ${seed}: place for airports`, false);
+	}
+	return out;
+}
+/** Лінія між двома станціями з кількома колій, стрілками з обох боків і, за бажанням, сигналами. */
+export function line(tracks = 2, signals = true, opts = REAL, far = 24) {
+	const s = field(opts), z = 30, x1 = 12, x2 = x1 + far; s.town(0, x1, z - 2); s.town(1, x2, z - 2); let a, b;
+	for (let i = 0; i < tracks; i++) { a = s.buildStation(id(x1, z + i), 1, 4); b = s.buildStation(id(x2, z + i), 1, 4); }
+	s.buildRail(id(x1 + 2, z), id(x2 - 1, z)); // головна колія
+	for (let i = 1; i < tracks; i++) { s.buildRail(id(x1 + 2, z + i), id(x1 + 4 + i, z)); s.buildRail(id(x2 - 1, z + i), id(x2 - 3 - i, z)); }
+	const shed = s.buildShed(id(x1 + 6 + tracks, z - 1), 2); if (signals) { s.buildYard(a); s.buildYard(b); } return { s, a, b, shed };
+}
+/** Їде seconds секунд і лічить зіткнення потягів та рейси. */
+export function ride(s, seconds) {
+	let hit = 0, stops = 0, jump = 0; const last = new Map();
+	for (let i = 0; i < seconds * 20; i++) {
+		const was = s.trains.map(t => t.next); s.step(0.05); s.trains.forEach((t, k) => { if (t.next !== was[k]) stops++; }); if (i % 4) continue; const cells = new Map();
+		for (const t of s.trains) {
+			if (t.state === 'depot' || !t.path) { last.delete(t); continue; } const L = trainLength(t.cars.length), pts = []; for (let k = 0.05; k < L; k += 0.2) if (t.s - k > 0 && t.s - k < t.path.len) pts.push(s.at(t.path, t.s - k));
+			const p = s.at(t.path, t.s - L / 2), q = last.get(t); if (q && t.s > L && !t.path.b) jump = Math.max(jump, Math.hypot(p[0] - q[0], p[1] - q[1])); last.set(t, p); cells.set(t, pts);
+		}
+		const all = [...cells]; all.forEach(([t, p], k) => all.slice(k + 1).forEach(([o, q]) => { if (p.some(e => q.some(f => Math.hypot(e[0] - f[0], e[1] - f[1]) < 0.3))) hit++; }));
+	}
+	return { hit, stops, jump };
+}
+/** Одноколійка, стрілки, багатоколійні станції, сигнали, депо, правила розвороту. */
+export function rails() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), say = s => s.problems().map(p => `${p.title}: ${p.brief}`).join(' | ') || 'none', notes = [];
+	// колія
+	const g = field(), p = g.planRail(id(10, 10), id(20, 14)); let sharp = 0; for (let i = 2; i < p.cells.length; i++) sharp = Math.max(sharp, bend(g.dir8(p.cells[i - 2], p.cells[i - 1]), g.dir8(p.cells[i - 1], p.cells[i]))); ok(`new track turns gently (${p.cells.length} cells)`, sharp === 1 && p.cells.length === 11);
+	g.buildRail(id(10, 20), id(30, 20)); g.buildRail(id(20, 20), id(26, 24)); const sw = [...g.rail.keys()].find(k => bitsOf(g.rail[k]).length > 2), m = bitsOf(g.rail[sw] || 0); ok(`branch makes a switch ${m}`, m.length === 3 && m.includes(1) && m.includes(3) && m.some(d => d > 3));
+	g.buildRail(id(15, 15), id(15, 26)); ok('straight crossing lets nobody turn', g.rail[id(15, 20)] === 15 && !g.joins(id(15, 20), 1, 0) && g.joins(id(15, 20), 1, 1)); g.buildRoad(id(24, 14), id(24, 19)); ok('road crosses only straight track', !!g.planRoad(id(28, 16), id(28, 26)) && !g.planRoad(id(22, 18), id(22, 21))?.cells.includes(id(22, 22)));
+	const sn = field(); sn.buildStation(id(10, 10), 1, 4); sn.buildRail(id(13, 10), id(20, 10)); sn.buildStation(id(22, 10), 1, 4); ok('track laid next to a platform joins it, and the other way round', !sn.gap(sn.rail, sn.stations[0].cells, sn.stations[1].cells) && sn.stations.every(q => q.tracks[0].length === 4 && q.cells.length === 4) && sn.buildRail(id(24, 11), id(24, 15)) && !(sn.rail[id(24, 11)] & 1));
+	// станції
+	const st = g.buildStation(id(30, 40), 1, 4), same = g.buildStation(id(30, 41), 1, 4), third = g.buildStation(id(30, 39), 1, 3); ok(`tracks side by side make one station (${st.tracks.length})`, same === st && third === st && g.stations.length === 1 && st.cells.length === 11 && cz(st.tracks[0][0]) === 39); ok('across or apart is another station', !g.planStation(id(30, 44), 1, 4).join && !g.planStation(id(34, 40), 0, 3).join);
+	const money = g.money; ok('one track can go', g.remove(id(30, 41)) && st.tracks.length === 2 && !g.stationAt[id(30, 41)] && money - g.money === 60); ok('multi-track station survives save', (() => { const t = g.save(), q = Sim.load(t); return q.save() === t && q.stations[0].tracks.length === 2 && q.rail.every((v, c) => v === g.rail[c]); })());
+	// правила: депо, розворот, задки
+	const l = line(2); l.s.listen = (e, d) => { if (e === 'note') notes.push(d); }; const jobs = [...l.s.roles.values()]; ok(`yard signals: ${jobs}`, l.s.signals.length === 6 && jobs.filter(q => q === 'exit').length === 4 && jobs.filter(q => q === 'entry').length >= 2);
+	const olds = JSON.parse(l.s.save()); olds.signals.forEach((q, i) => { q.kind = ['block', 'entry', 'exit'][i % 3]; }); const newer = Sim.load(JSON.stringify(olds)); ok('older signals become plain ones with the same jobs', newer.signals.every(q => !('kind' in q)) && [...newer.roles.values()].join() === jobs.join());
+	ok('train sheds stay on the map after loading', newer.sheds.length > 0 && newer.sheds.every(q => newer.shedAt[q.cell] === q.id));
+	ok('yard is not signalled twice', !l.s.planYard(l.a).list.length && !l.s.planYard(l.b).list.length);
+	ok('depot joins the line: ' + l.shed?.dir, l.shed && l.s.trainStart([l.a.id, l.b.id]) === l.shed); const none = line(2); none.s.remove(none.shed.cell); ok('no train without a depot, when rules say so', /депо/.test(none.s.trainStart([none.a.id, none.b.id]))); none.s.setRule('shed', 'n'); ok('and allowed otherwise', none.s.trainStart([none.a.id, none.b.id]) === null);
+	const t = l.s.buyTrain(1, 3, [l.a.id, l.b.id]); let back = 0, push = 0; for (let i = 0; i < 6000; i++) { l.s.step(0.05); if (t.rev && t.v > 0.1) { back++; push = Math.max(push, t.v); } } ok(`one train backs up for one way of two (${back}/6000, top ${push.toFixed(2)}), earned ${t.earned}`, back > 1000 && push < LOCOS[1].speed * 0.72 && t.earned > 0 && !t.due);
+	l.s.setRule('back', 'n'); ok('nowhere to turn is explained: ' + l.s.trainStart([l.a.id, l.b.id]), /розвернутися/.test(l.s.trainStart([l.a.id, l.b.id]))); ride(l.s, 60); ok('and shown: ' + say(l.s), t.state === 'lost' && /розвернутися/.test(say(l.s))); l.s.setRule('spin', 'y'); const r0 = ride(l.s, 120); ok('turning on the spot frees it', t.state !== 'lost' && !t.rev && r0.stops > 3);
+	// петля: без жодного розвороту
+	const c = field({ ...REAL, back: 'n' }); c.town(0, 20, 18); c.town(1, 20, 42); const c1 = c.buildStation(id(20, 20), 1, 4), c2 = c.buildStation(id(20, 40), 1, 4); c.buildRail(id(22, 20), id(30, 30)); c.buildRail(id(30, 30), id(22, 40)); c.buildRail(id(19, 40), id(10, 30)); c.buildRail(id(10, 30), id(19, 20)); c.buildShed(id(26, 19), 2) || notes.push('no shed'); if (!c.sheds[0]?.id) notes.push('shed missing');
+	ok('loop needs no turning: ' + (c.circuit([c1.id, c2.id]) ? 'way' : 'none'), !!c.circuit([c1.id, c2.id])); c.setRule('shed', 'n'); const ct = [0, 1].map(() => c.buyTrain(0, 3, [c1.id, c2.id])); ride(c, 80); ok('loop without signals jams and says so: ' + say(c), /чекають/.test(say(c))); c.buildYard(c1); c.buildYard(c2); const rc = ride(c, 300); ok(`two trains on a loop: ${rc.stops} stops, hits ${rc.hit}, ` + say(c), rc.stops > 12 && !rc.hit && ct.every(q => q && !q.rev));
+	const arrow = [...c.rail.keys()].find(k => cx(k) === 20 && c.rail[k] && c.stationAt[k] === c1.id); c.buildWay(arrow); const dirNow = c.ways.get(arrow), w1 = c.circuit([c1.id, c2.id]); c.buildWay(arrow); const w2 = c.circuit([c1.id, c2.id]); ok(`arrow sets the way round (${dirNow})`, w1 && w2 && dirNow !== undefined && w1.legs[0][0][1] !== w2.legs[0][0][1]);
+	// кільце, як у гравця: здавати задки дозволено, але вперед є дорога, хай і довга
+	const ring = () => { const q = field(); q.town(0, 14, 28); q.town(1, 46, 32); const a = q.buildStation(id(14, 30), 1, 5), b = q.buildStation(id(46, 34), 1, 5); q.buildRail(id(16, 30), id(40, 30)); q.buildRail(id(40, 30), id(44, 34)); q.buildRail(id(12, 30), id(8, 25)); q.buildRail(id(8, 25), id(14, 20)); q.buildRail(id(14, 20), id(42, 20)); q.buildRail(id(42, 20), id(52, 28)); q.buildRail(id(52, 28), id(48, 34)); q.buildShed(id(34, 29), 2); return { s: q, a, b }; };
+	const g1 = ring(), g1t = g1.s.buyTrain(0, 3, [g1.a.id, g1.b.id]); let backed = 0, seenSides = new Set(); for (let i = 0; i < 8000; i++) { g1.s.step(0.05); if (g1t.rev) backed++; if (g1t.state === 'run' && !g1t.due) seenSides.add(g1t.next); } ok(`on a ring the train never backs up (${backed}), earned ${g1t.earned}`, !backed && g1t.earned > 0 && seenSides.size === 2 && g1.s.circuit(g1t.stops).cost < 1000);
+	g1.s.buildRail(id(14, 20), id(14, 14)); const g2 = ring(), g2t = g2.s.buyTrain(0, 3, [g2.a.id, g2.b.id]); ride(g2.s, 60); g2t.rev = true; ride(g2.s, 200); ok('a train that was pushing gets its engine in front', !g2t.rev);
+	const west = id(25, 30), sgn = g2.s.buildSignal(west, 'mast', 1); ok('one signal makes the track one-way', !sgn.both && g2.s.only(west) === 3 && g2.s.circuit(g2t.stops).legs.flat().every(([k, h]) => k !== west || h === 3)); let wrong = 0; for (let i = 0; i < 6000; i++) { g2.s.step(0.05); const k = g2t.path && g2t.path.steps[g2.s.headAt(g2t)]; if (k && k[0] === west && k[1] !== 3) wrong++; } ok(`nobody runs against it (${wrong}), ` + say(g2.s), !wrong && g2t.state !== 'lost');
+	g2.s.buildSignal(id(30, 30), 'mast', 3); ok('a facing signal on the same stretch opens both ways', g2.s.only(west) === undefined && g2.s.only(id(30, 30)) === undefined); g2.s.removeSignal(id(30, 30)); ok('and without it one way again', g2.s.only(west) === 3); const both = g2.s.buildSignal(west, 'mast'); g2.s.buildSignal(west, 'mast'); ok('signals on both sides open both ways', both.both && g2.s.only(west) === undefined);
+	const sl = line(1, false); sl.s.buyTrain(0, 2, [sl.a.id, sl.b.id]); const auto = sl.s.buildSignal(id(24, 30), 'mast'); ok('a new signal never cuts a route in use', auto.both && sl.s.circuit([sl.a.id, sl.b.id]));
+	// три вогні: порожня лінія зелена, за потягом червоний, далі жовтий, ще далі зелений
+	const tr = ring(), marks3 = [44, 38, 32, 26, 20]; for (const x of marks3) tr.s.buildSignal(id(x, 20), x % 4 ? 'dwarf' : 'mast', 1); const lights = () => marks3.map(x => tr.s.aspect(id(x, 20), 3)).join(''); tr.s.holds(); const empty = lights(); tr.s.held.set(id(23, 20), [{ t: -1, h: 3, d: 3, hard: true, body: true }]); const busy3 = lights(); ok(`empty line ${empty}, train past the fourth ${busy3}`, /^gggg/.test(empty) && busy3.slice(1, 4) === 'gyr');
+	const g3 = ring(); g3.s.buildYard(g3.a); g3.s.buildYard(g3.b); g3.s.buildWay(id(30, 30)); for (let i = 0; i < 2; i++) g3.s.buyTrain(0, 3, [g3.a.id, g3.b.id]); const seen3 = new Set(), r3 = { hit: 0, stops: 0, red: 0 }; for (let i = 0; i < 300; i++) { const q = ride(g3.s, 1); r3.hit += q.hit; r3.stops += q.stops; g3.s.holds(); for (const k of g3.s.sigMap.keys()) { const c = g3.s.aspect(k >> 3, k & 7); seen3.add(c); if (c !== 'r' && g3.s.trains.some(t => t.path && t.state !== 'depot' && g3.s.body(t).some(b => b[0] === k >> 3))) r3.red++; } } ok(`ring with yard signals and an arrow: ${r3.stops} stops, hits ${r3.hit}, lamps ${[...seen3].join('')}, past red ${r3.red}, pushing ${g3.s.trains.filter(t => t.rev).length}, ` + say(g3.s), r3.stops > 8 && !r3.hit && !r3.red && seen3.size === 3 && g3.s.trains.every(t => !t.rev));
+	for (const lone of [false, true]) { const q = ring(); q.s.buildYard(q.a); q.s.buildYard(q.b); if (lone) for (const x of [36, 28, 20]) q.s.buildSignal(id(x, 20), 'mast', 1); for (let i = 0; i < 3; i++) q.s.buyTrain(0, 3, [q.a.id, q.b.id]); ride(q.s, 200); const r = ride(q.s, 400); let push = 0; for (let i = 0; i < 4000; i++) { q.s.step(0.05); if (q.s.trains.some(x => x.rev)) push++; } ok(`three trains on a ring, ${lone ? 'one-way signals' : 'only yard signals'}: ${r.stops} stops, hits ${r.hit}, pushing ${push}, ` + say(q.s), r.stops > 15 && !r.hit && !push && !/чекають|виїхати/.test(say(q.s))); }
+	const sh = field(); sh.buildRail(id(10, 10), id(20, 10)); sh.buildRail(id(20, 10), id(25, 15)); const near = sh.planShed(id(21, 10), 2), fine = sh.planShed(id(15, 9), 2); ok('no shed at the corner of a slanting track: ' + near.why, /навскісної/.test(near.why) && !sh.buildShed(id(21, 10), 2) && !fine.why && fine.linked);
+	const xo = line(1, false), cr = xo.s; ok('no turning on a plain crossing', cr.opts.sharp === 'n'); const xs = field({ ...REAL, sharp: 'y' }); xs.town(0, 12, 28); xs.town(1, 26, 43); const xa = xs.buildStation(id(12, 30), 1, 4), xb = xs.buildStation(id(24, 42), 0, 4); xs.buildRail(id(14, 30), id(30, 30)); xs.buildRail(id(24, 40), id(24, 20)); xs.setRule('shed', 'n'); const xt = xs.buyTrain(0, 2, [xa.id, xb.id]); ride(xs, 60); const xl = Sim.load(xs.save()), xe = xl.trains[0].earned; ride(xl, 200); ok(`an old route that turns on a crossing still runs (${xl.opts.sharp})`, !!xt && xl.opts.sharp === 'y' && xl.trains[0].earned > xe); xs.sellTrain(xt); ok('others lose the turn on load', Sim.load(xs.save()).opts.sharp === 'n');
+	const od = line(2), ot = od.s.buyTrain(1, 3, [od.a.id, od.b.id]); ride(od.s, 50); const old = JSON.parse(od.s.save()); delete old.sigs; old.signals.forEach(q => { q.both = false; }); const on = Sim.load(JSON.stringify(old)); const e0 = on.trains[0].earned; ride(on, 200); ok('saves of 1.9 keep running: ' + say(on), on.trains[0].earned > e0 && on.trains[0].state !== 'lost');
+	// багато потягів на одній колії з роз'їздами: ніхто не торкається й не застрягає
+	for (const [tracks, n, sig] of [[2, 2, false], [2, 3, true], [3, 4, true], [4, 5, true]]) { const q = line(tracks, sig); for (let i = 0; i < n; i++) q.s.buyTrain(i % 3, 3 + i % 2, [q.a.id, q.b.id]); const r = ride(q.s, 900); ok(`${n} trains, ${tracks} tracks, ${sig ? 'signals' : 'no signals'}: ${r.stops} stops, hits ${r.hit}, jump ${r.jump.toFixed(2)}, ` + say(q.s), r.stops > 40 && !r.hit && q.s.trains.every(x => x.earned > 0) && !/чекають/.test(say(q.s))); }
+	// блок-ділянки: слідом один за одним
+	const flow = marks => { const q = line(4, true, REAL, 40); if (marks) for (const x of [24, 28, 32, 36, 40, 44]) q.s.buildSignal(id(x, 30), 'mast'), q.s.signals[q.s.signals.length - 1].both = true; q.s.indexSignals(); for (let i = 0; i < 6; i++) q.s.buyTrain(1, 3, [q.a.id, q.b.id]); const r = ride(q.s, 900); return { ...r, s: q.s }; }; const f0 = flow(false), f1 = flow(true); ok(`block signals let trains follow: ${f0.stops} -> ${f1.stops} stops, hits ${f0.hit + f1.hit}, ` + say(f1.s), f1.stops > f0.stops && !(f0.hit + f1.hit));
+	const text = f1.s.save(), copy = Sim.load(text); const part = q => JSON.stringify([JSON.parse(q.save()).trains.map(k => ({ ...k, cars: 0, earned: 0, fuel: 0 })), q.signals]); ok('trains on the way survive save', part(copy) === part(f1.s) && f1.s.trains.some(k => k.state === 'run')); for (let i = 0; i < 60; i++) { copy.step(0.05); f1.s.step(0.05); } ok('and go on the same way', part(copy) === part(f1.s));
+	// глухий кут і порада
+	const z = line(1, false); z.s.buyTrain(0, 2, [z.a.id, z.b.id]); z.s.buyTrain(0, 2, [z.b.id, z.a.id]); ride(z.s, 200); ok('two trains, one track, no loop: ' + say(z.s), z.s.problems().some(q => q.bad && q.act === 'rescue')); const stuck = z.s.problems().find(q => q.act === 'rescue').who[0]; z.s.recall(z.s.train(stuck)); z.s.homeTrain(z.s.train(stuck), true); const zr = ride(z.s, 120); ok(`one taken off, the other goes on: ${zr.stops}`, zr.stops > 2);
+	// депо: відкликати, випустити, знести
+	const h = line(2), ht = h.s.buyTrain(0, 4, [h.a.id, h.b.id]); ride(h.s, 60); ok('called to the depot', h.s.homeTrain(ht, true)); ride(h.s, 200); ok('it stands there: ' + say(h.s), ht.state === 'depot' && ht.home && !h.s.problems().length && !h.s.remove(h.shed.cell)); h.s.homeTrain(ht, false); ride(h.s, 60); ok('and leaves again', ht.state !== 'depot'); ok('track under a train stays', !h.s.remove(h.s.body(ht)[0][0])); ok('signal can be removed', h.s.remove(h.s.signals[0].cell) && h.s.signals.length === 5);
+	const sg = h.s.signals[0], sides = []; for (let i = 0; i < 3; i++) { h.s.buildSignal(sg.cell, sg.look); sides.push(sg.both ? 2 : sg.side); } ok('clicks turn the signal round ' + sides, new Set(sides).size === 3);
+	// старий острів у новій грі: спрощений рух
+	const e = line(1, false, {}); ok('old islands keep easy rules', e.s.opts.rules === 'easy'); for (let i = 0; i < 4; i++) e.s.buyTrain(0, 3, [e.a.id, e.b.id]); const er = ride(e.s, 400); ok(`four trains on one track, easy: ${er.stops} stops, ` + say(e.s), er.stops > 60 && e.s.problems().every(k => k.key.startsWith('empty'))); const cargo = e.s.trains.length; e.s.setRule('rules', 'real'); ride(e.s, 30); ok('switching to real rules clears the line first', e.s.trains.length === cargo && ride(e.s, 60).hit === 0);
+	const u = line(3), t0 = performance.now(); for (let i = 0; i < 8; i++) u.s.buyTrain(1, 3, [u.a.id, u.b.id]); for (let i = 0; i < 2000; i++) u.s.step(0.05); ok(`step with 8 trains ${((performance.now() - t0) / 2000).toFixed(3)} ms`, performance.now() - t0 < 1500);
+	out.push('      rail notes: ' + [...new Set(notes)].join('; ')); return out;
+}
+/** Найближче місце порту біля об'єкта. */
+export function portSpot(sim, site) {
+	let best = null, score = 1e9; for (let c = 0; c < N * N; c++) { if (Math.abs(cx(c) - site.x) > 8 || Math.abs(cz(c) - site.z) > 8 || sim.H[c] < 0) continue; const p = sim.planPort(c, 0); if (p.why || !p.sites.includes(site)) continue; const d = Math.hypot(cx(c) - site.x, cz(c) - site.z); if (d < score) { score = d; best = c; } } return best;
+}
+export function sea() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), pairs = [];
+	for (const land of LANDS) for (let seed = 1; seed <= 6; seed++) { const s = new Sim(seed * 13, { land }); s.money = 1e6; const at = s.sites.map(q => [q, portSpot(s, q)]).filter(q => q[1] !== null); pairs.push([land, s, at]); }
+	for (const land of LANDS) { const n = pairs.filter(p => p[0] === land).map(p => p[2].length); ok(`${land}: sites with a port spot ${n.join(' ')}`, n.every(k => k >= 2)); }
+	const [, s, at] = pairs.find(p => p[2].some(([a]) => p[2].some(([b]) => a !== b && a.kind === 'town' && b.kind === 'town'))); s.wake(); const t2 = at.filter(q => q[0].kind === 'town'), m0 = s.money, a = s.buildPort(t2[0][1], 0), b = s.buildPort(t2[1][1], 0); ok('ports cost 400 each', a && b && m0 - s.money === 800);
+	ok('port serves what the plan promised', pairs.every(([, w, l]) => w === s || l.every(([q, c]) => w.planPort(c, 0).sites.includes(q))) && [a, b].every((p, i) => s.serves(p).includes(t2[i][0])));
+	const why = s.shipStart([a.id, b.id]); ok('sea way ' + (why || 'found'), !why); if (why) return out;
+	s.total = 1e5; const slow = performance.now(); s.seaCache.clear(); s.shipStart([a.id, b.id]); const ms = performance.now() - slow, k = s.buyShip(0, [a.id, b.id]), big = s.buyShip(2, [b.id, a.id]); ok(`ship is bought, way search ${ms.toFixed(0)} ms`, k && big && ms < 200);
+	let dry = 0, jump = 0, last = null; for (let i = 0; i < 16000; i++) { s.step(0.05); if (k.state === 'run') { const p = s.at(k.path, k.s); if (s.ground(...p) > 0.12) dry++; if (last) jump = Math.max(jump, Math.hypot(p[0] - last[0], p[1] - last[1])); last = p; } else last = null; }
+	ok(`ship earns ${k.earned}, big ${big.earned}, aground ${dry}, jump ${jump.toFixed(2)}`, k.earned > 0 && big.earned > 0 && dry < 30 && jump < 0.2);
+	const r = s.route(k.route), bal = s.balance(r); ok(`route book: income ${bal.income.toFixed(0)}, keep ${bal.keep.toFixed(0)}, months ${bal.months}`, r.kind === 'sea' && bal.months === 12 && bal.income > 0 && Math.abs(bal.net - (bal.income - bal.fuel - bal.keep)) < 0.01);
+	const text = s.save(), q = Sim.load(text); ok('ships survive save', q.save() === text && q.ships.length === 2); for (let i = 0; i < 2000; i++) { q.step(0.05); s.step(0.05); } ok('same game after load', q.save() === s.save());
+	ok('used port stays', !s.remove(a.cells[0])); ok('ports are not bus stops', typeof s.carStart([a.id, b.id], 0) === 'string'); ok('nothing is built on a port', !!s.planStation(a.cells[0], 0).why && !!s.planHalt(a.yard, 0).why && s.planSoil('fill', a.yard, 1).list.length === 0);
+	const wall = s.berth(a); const ring = [...s.H.keys()].filter(c => Math.max(Math.abs(cx(c) - cx(wall)), Math.abs(cz(c) - cz(wall))) === 1 && s.H[c] < 0 && !s.busy(c)), keep = ring.map(c => s.H[c]); ring.forEach(c => { s.H[c] = 0.4; }); s.seaChanged(); for (let i = 0; i < 3000; i++) s.step(0.05); ok('closed bay stops ships', s.ships.every(x => x.state === 'lost')); ring.forEach((c, i) => { s.H[c] = keep[i]; }); s.seaChanged(); ok('open bay frees them', s.ships.every(x => x.state !== 'lost'));
+	const d = s.duplicate(k); ok('ship can be copied and replaced', d && d.route === k.route && s.swap(d, 1) && d.cars.length === SHIPS[1].max); [...s.ships].forEach(x => s.sellShip(x)); ok('port can be removed', s.remove(a.cells[0]) && s.haltAt[a.yard] === 0); return out;
+}
+/** Паливо: витрата за відстань, рівні цін, збереження. */
+export function fuel() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n);
+	const go = level => { const s = new Sim(7, { fuel: level }); s.money = 1e5; const l = connect(s, s.sites[0], s.sites[1]), t = s.buyTrain(0, 3, l.map(q => q.id)); for (let i = 0; i < 6000; i++) s.step(0.05); return { s, t, burnt: s.year.fuel + (s.lastYear?.fuel || 0) }; };
+	const a = go('free'), b = go('norm'), c = go('hard'), same = [...a.s.H].join() === [...c.s.H].join() && a.s.sites.length === c.s.sites.length;
+	ok('fuel choice does not change the island', same && a.s.plain && c.s.plain); ok(`train burns: free ${a.burnt}, normal ${b.burnt.toFixed(0)}, hard ${c.burnt.toFixed(0)}, earned ${b.t.earned}`, a.burnt === 0 && b.burnt > 20 && c.burnt > b.burnt * 1.4 && c.burnt < b.burnt * 2.8);
+	ok('money differs by the fuel exactly', Math.abs(a.s.money - b.s.money - b.burnt) < 0.01 && Math.abs(b.t.fuel - b.burnt) < 0.01 && a.t.earned === b.t.earned);
+	const at = b.t.s, m = b.s.year.fuel; b.t.state = 'lost'; for (let i = 0; i < 100; i++) b.s.step(0.05); ok('standing train burns nothing', b.t.s === at && b.s.year.fuel === m); b.t.state = 'run';
+	const z = { fuel: 0 }; b.s.gasNow = 1; b.s.spent = 0; const cost = (l, up) => { const w = z.fuel; b.s.burn(z, LOCOS[0], 10, l, up); return z.fuel - w; }; const e = cost(0, 0), f = cost(1, 0), h = cost(1, 0.4); ok('full and uphill burn more', f > e * 1.5 && h > f * 1.5);
+	const text = c.s.save(), q = Sim.load(text); ok('fuel survives save', q.save() === text && q.opts.fuel === 'hard'); for (let i = 0; i < 1200; i++) { q.step(0.05); c.s.step(0.05); } ok('same money after load', q.save() === c.s.save());
+	const old = JSON.parse(b.s.save()); delete old.opts.fuel; delete old.year.fuel; const r = Sim.load(JSON.stringify(old)), w = r.year.fuel; for (let i = 0; i < 200; i++) r.step(0.05); ok('islands before 1.6 stay free', r.opts.fuel === 'free' && w === 0 && r.year.fuel === 0 && Number.isFinite(r.money));
+	ok('bad level is refused', new Sim(7, { fuel: 'toString' }).opts.fuel === 'free'); return out;
+}
+/** Бот: розумний, але неспішний гравець. Показує темп гри. */
+export function bot(seed = 7, minutes = 45, fuel = 'norm') {
+	const s = new Sim(seed, { fuel }), log = [], goals = [], out = [];
+	s.listen = (e, d) => { if (e === 'goal') goals.push(`${GOALS.indexOf(d) + 1}:${(s.time / 60).toFixed(1)}`); if (e === 'note') log.push(d); };
+	const k = n => s.sites.filter(q => q.kind === n);
+	const plan = [[k('coalmine')[0], k('power')[0]], [k('town')[0], k('town')[1]], [k('farm')[0], k('bakery')[0]], [k('bakery')[0], k('town')[0]], [k('lumber')[0], k('sawmill')[0]], [k('sawmill')[0], k('town')[1]],
+		[k('ironmine')[0], k('steelworks')[0]], [k('coalmine')[1] || k('coalmine')[0], k('steelworks')[0]], [k('sawmill')[0], k('toyfactory')[0]], [k('steelworks')[0], k('toyfactory')[0]], [k('toyfactory')[0], k('town')[2]]];
+	const lines = []; let step = 0, low = s.money; const curve = [];
+	for (let i = 0; i < minutes * 60 * 10; i++) {
+		s.step(0.1); low = Math.min(low, s.money);
+		if (i % 100 === 0) {
+			const m = LOCOS.reduce((b, l, j) => (s.unlocked(j) && s.trainPrice(j, 4) < s.money - 900 ? j : b), 0);
+			const thin = lines.find(l => l.trains < 2 && s.money > s.trainPrice(m, 4) + 300 && l.age++ > 8);
+			if (thin) { if (s.buyTrain(m, 4, thin.ids)) thin.trains++; }
+			else if (step < plan.length && s.money > (step ? 2600 : 0)) {
+				const r = connect(s, ...plan[step]);
+				if (r) { const ids = r.map(q => q.id); if (s.buyTrain(m, 3, ids)) lines.push({ ids, trains: 1, age: 0 }); }
+				else log.push(`line ${step} failed`);
+				step++;
+			}
+		}
+		if (i % 3000 === 0) curve.push(Math.round(s.money));
+	}
+	out.push(`${s.trains.length && goals.length >= 8 ? 'ok    ' : 'FAIL  '}bot seed ${seed}, fuel ${fuel}: goals ${goals.join(' ')}`, `      money every 5 min ${curve.join(' ')}, lowest ${Math.round(low)}, per minute ${Math.round(s.perMinute())}, trains ${s.trains.length}, delivered ${JSON.stringify(s.done)}`, `      notes ${[...new Set(log)].join('; ')}`);
+	const far = new Map(); for (let i = 0; i < 1500; i++) { s.step(0.1); for (const t of s.trains) far.set(t, (far.get(t) || 0) + t.v); }
+	const lost = s.trains.filter(t => t.state === 'lost' || !far.get(t)).length;
+	out.push((lost ? 'FAIL  ' : 'ok    ') + 'trains that did not move in 2 minutes: ' + lost);
+	out.sim = s; return out;
+}
+/** Служби міст, виклики й житло. */
+export function civic() {
+	const out = [], ok = (n, v, x = '') => out.push(`${v ? 'ok    ' : 'FAIL  '}${n}${v ? '' : ' ' + JSON.stringify(x)}`);
+	const make = (seed = 7) => { const s = new Sim(seed); s.money = 99999; s.goalsOff = true; s.nextCall = 1e9; return s; };
+	const place = (s, t, kind, size) => { for (const r of [1, 2, 3, 4, 5, 6]) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a++) { const c = id(t.x + a, t.z + b), p = s.planCivic(c, kind, size); if (!p.why && p.site === t) return s.buildCivic(c, kind, size) && c; } return -1; };
+	const run = (s, n) => { for (let i = 0; i < n * 20; i++) s.step(0.05); };
+	for (const seed of [7, 11, 23]) {
+		const s = make(seed), t = s.sites.find(q => q.kind === 'town'), log = []; s.listen = (e, d) => log.push([e, d]);
+		const at = ['fire', 'police', 'hospital'].map(k => place(s, t, k)); ok(`seed ${seed}: three services stand`, at.every(c => c >= 0) && s.units.length === 3, at);
+		ok(`seed ${seed}: upkeep grows`, s.upkeep() > 0.7, s.upkeep());
+		for (const [kind, who] of [['fire', 'fire'], ['crime', 'police'], ['sick', 'hospital']]) {
+			const cell = t.homes[t.homes.length - 1], q = s.ring(t, kind, cell), u = s.units.find(k => k.kind === who), seen = new Set(), had = s.helped; for (let i = 0; i < 2400 && (s.calls.includes(q) || u.state !== 'home'); i++) { s.step(0.05); seen.add(u.state); }
+			ok(`seed ${seed}: ${kind} answered and back home`, s.helped === had + 1 && seen.has('go') && seen.has('work') && seen.has('back') && u.state === 'home' && !u.load, [...seen]);
+		}
+		ok(`seed ${seed}: nothing burnt`, !t.burnt);
+		s.ring(t, 'fire', t.homes[1]); run(s, 4); const k = Sim.load(JSON.parse(JSON.stringify(s.save()))); ok(`seed ${seed}: saved on the way`, k.units.length === 3 && k.calls.length === 1 && k.units[0].state === s.units[0].state && k.sites[t.id].civic.length === 3); run(k, 60); ok(`seed ${seed}: finishes after loading`, k.calls.length === 0 && k.units.every(q => q.state === 'home') && k.helped === 4, [k.calls, k.helped]);
+		s.remove(at[1]); ok(`seed ${seed}: razed police is gone`, s.units.length === 2 && s.siteAt[at[1]] < 0 && t.civic.length === 2);
+	}
+	{ const s = make(), t = s.sites.find(q => q.kind === 'town'), c = t.homes[2]; s.ring(t, 'fire', c); run(s, 5); ok('no brigade is a problem', s.problems().some(p => /^call/.test(p.key))); run(s, 80); ok('house burns down to soot', t.burnt?.[c] > 0 && t.hurt > s.time && t.homes.includes(c)); run(s, 125); ok('and is rebuilt', !t.burnt); }
+	{ const s = make(), t = s.sites.find(q => q.kind === 'town'), n = t.houses, m = s.money, c = place(s, t, 'home', 2); ok('tower adds four homes and costs money', t.houses === n + 4 && s.money <= m - 1100 && t.flats[c] === 2, [n, t.houses]); const k = Sim.load(JSON.parse(JSON.stringify(s.save()))).sites[t.id]; ok('tower is saved', k.houses === t.houses && k.flats[c] === 2 && k.level === t.level); s.remove(c); ok('tower can be razed', t.houses === n && !t.flats[c]); while (t.houses < 16) if (place(s, t, 'home', 2) < 0) break; ok('town level rises', t.level >= 3, [t.level, t.houses]); }
+	{ const s = make(), t = s.sites.find(q => q.kind === 'town'); ok('not far away', s.planCivic(id(2, 2), 'fire').why && s.planCivic(t.homes[1], 'home').why); s.nextCall = undefined; for (const k of ['fire', 'police', 'hospital']) place(s, t, k); let calls = 0; s.listen = e => { if (e === 'call') calls++; }; run(s, 1800); ok('calls are rare but happen', calls >= 5 && calls <= 24, calls); }
+	return out;
+}
