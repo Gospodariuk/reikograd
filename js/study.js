@@ -1,4 +1,5 @@
 // Екран «Дерево розвитку»: картки вузлів із лініями між ними, а поруч подробиці вибраного вузла. Самі правила в tree.js.
+import { tr } from './lang.js';
 import { SITES, CARGO } from './sim.js';
 import { NODES, nodeOf, givesOf } from './tree.js';
 import { ERAS } from './ages.js';
@@ -46,7 +47,7 @@ export function makeStudy(kit) {
 	const col = q => q.x + (HUES[q.tab] && q.x ? 0.25 : 0);
 	const card = q => {
 		const s = sim(), st = s.stateOf(q), p = st === 'study' ? part(q) : 0;
-		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}" style="--x:${col(q)};--y:${q.y};--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' ? `<em class="mark5">${LOCK}</em>` : ''}</button>`;
+		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}${/\p{L}{18}/u.test(tr(S.name(q))) ? ' long5' : ''}" style="--x:${col(q)};--y:${q.y};--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' ? `<em class="mark5">${LOCK}</em>` : ''}</button>`;
 	};
 	/** Лінії між картками, як на схемі метро: рівно, плавний поворот, рівно. Шлях до вибраного вузла підсвічено. */
 	const lines = list => {
