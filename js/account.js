@@ -1,6 +1,6 @@
 // Вхід через Google і збереження в хмарі (Firebase). Працює лише там, де заповнено FIREBASE; без нього гра зберігає острови в браузері.
 /** Налаштування вебзастосунку з консолі Firebase. Це не пароль: доступ до даних обмежують правила у firestore.rules. */
-export const FIREBASE = null;
+export const FIREBASE = { apiKey: 'AIzaSyBNuo10qkOKFWgj7p0CkX9rVJtcTBmIM-k', authDomain: 'reikograd.firebaseapp.com', projectId: 'reikograd', appId: '1:663262446131:web:8c670437e09de06e421946' };
 
 const SDK = 'https://www.gstatic.com/firebasejs/12.7.0/', FLAG = 'reikograd-google';
 let ready = null;
