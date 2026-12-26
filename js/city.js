@@ -1,5 +1,6 @@
 // Міста: житло, пожежна частина, поліція, лікарня, виклики та спецмашини. Методи додаються до класу Sim у кінці sim.js.
 import { N, DX, DZ, PRICE, ROADS, opp, id, cx, cz, random, townLevel } from './sim.js';
+import { Exact as Math } from './exact.js';
 
 /** Житло, яке будує гравець; homes: скільки осель додає місту. */
 export const HOMES = [{ name: 'Будинок', price: 200, homes: 1 }, { name: 'Багатоповерхівка', price: 500, homes: 2 }, { name: 'Вежа', price: 1100, homes: 4 }];
@@ -77,7 +78,7 @@ export const cityMethods = {
 	},
 	closeCall(q, good) {
 		const s = this.sites[q.site]; this.calls = this.calls.filter(o => o !== q); for (const u of this.units) if (u.call === q.id) u.call = 0;
-		if (good) { this.helped++; s.growth += 4; this.earn(60, 'prize'); } else { s.hurt = this.time + 60; if (q.kind === 'fire') { s.burnt ||= {}; s.burnt[q.cell] = Math.round(this.time + 120); this.listen('civic', { s, c: q.cell }); } }
+		if (good) { this.helped++; s.growth += 4; if (this.team) this.seat(this.civic(this.units.find(u => u.id === q.unit)?.civic)?.own); this.earn(60, 'prize'); } else { s.hurt = this.time + 60; if (q.kind === 'fire') { s.burnt ||= {}; s.burnt[q.cell] = Math.round(this.time + 120); this.listen('civic', { s, c: q.cell }); } }
 		this.listen('called', { q, good });
 	},
 	/** Шлях від воріт служби до дороги біля будинку: {states, cost} або null. */
@@ -120,7 +121,7 @@ export const cityMethods = {
 		const u = this.units.find(k => k.civic === q.id), call = this.calls.find(k => k.id === u?.call); if (!this.road[this.next(q.cell, q.side)]) return 'немає дороги біля воріт';
 		return { home: 'готова до виїзду', go: `їде: ${call ? CALLS[call.kind].name.toLowerCase() : 'виклик скасовано'}`, work: { fire: 'гасить пожежу', police: 'затримує злодія', hospital: 'допомагає хворому' }[q.kind], back: u?.load ? { police: 'везе злодія до дільниці', hospital: 'везе хворого до лікарні' }[q.kind] : 'повертається' }[u?.state] || '';
 	},
-	civicUpkeep() { let sum = 0; for (const s of this.sites) if (s.civic) for (const q of s.civic) sum += CIVIC[q.kind].upkeep; return sum; },
+	civicUpkeep(p = -1) { let sum = 0; for (const s of this.sites) if (s.civic) for (const q of s.civic) if (p < 0 || this.whose(q) === p) sum += CIVIC[q.kind].upkeep; return sum; },
 	loadCity(d) {
 		this.calls = d.calls || []; this.callNo = d.callNo || 0; this.nextCall = d.nextCall; this.helped = d.helped || 0;
 		this.units = (d.units || []).map(({ states, toHome, ...u }) => ({ ...u, path: states ? this.carPath(states, toHome) : null }));

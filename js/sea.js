@@ -1,5 +1,6 @@
 // Порти й кораблі. Порт лежить у списку halts з позначкою port: клітинка суші та причал (yard) поруч на воді.
 import { N, DX, DZ, PRICE, WAGON_CAP, Heap, opp, id, cx, cz, resample } from './sim.js';
+import { Exact as Math } from './exact.js';
 
 export const SHIPS = [
 	{ name: 'Чайка', kind: 'катер', price: 1000, speed: 1.4, max: 4, upkeep: 0.6, need: 0, gas: 'дизель', fuel: 0.45 },
@@ -105,7 +106,7 @@ export const seaMethods = {
 		this.ships.push(t); this.listen('trains'); return t;
 	},
 	sellShip(t) { this.money += Math.round(SHIPS[t.ship].price * 0.6); this.ships = this.ships.filter(q => q !== t); this.listen('trains'); },
-	stepShips(dt) { for (const t of this.ships) this.driveShip(t, dt); },
+	stepShips(dt) { for (const t of this.ships) { this.seat(t.own); this.driveShip(t, dt); } },
 	driveShip(t, dt) {
 		if (t.state === 'lost') return;
 		const k = SHIPS[t.ship], port = t.stops[t.next], taken = () => this.ships.some(q => q !== t && q.state === 'load' && q.stops[q.next] === port);

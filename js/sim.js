@@ -6,6 +6,8 @@ import { troubleMethods } from './trouble.js';
 import { SHIPS, PORT_REACH, seaMethods } from './sea.js';
 import { PLANES, AIR_REACH, airMethods } from './air.js';
 import { CIVIC, cityMethods } from './city.js';
+import { purses, teamMethods } from './team.js';
+import { Exact } from './exact.js';
 export { SHIPS } from './sea.js';
 export { PLANES, AIR_CARGO } from './air.js';
 export { HOMES, CIVIC, CALLS } from './city.js';
@@ -157,7 +159,7 @@ export function trackPoint(c, h, d, t, off) {
 	const ex = DX[d], ez = DZ[d], right = d === ((h + 1) & 3);
 	const r = right ? 0.5 - off : 0.5 + off, a = t * Math.PI / 2;
 	const kx = x - hx / 2 + ex / 2, kz = z - hz / 2 + ez / 2;
-	return [kx - ex * r * Math.cos(a) + hx * r * Math.sin(a), kz - ez * r * Math.cos(a) + hz * r * Math.sin(a)];
+	const u = r * Exact.cos(a), v = r * Exact.sin(a); return [kx - ex * u + hx * v, kz - ez * u + hz * v];
 }
 
 /** Ділить ламану [x, z, довжина, ключ] на однакові кроки. */
@@ -202,15 +204,16 @@ export class Sim {
 		if (!Object.hasOwn(FUEL, this.opts.fuel)) this.opts.fuel = 'free';
 		for (const k in RULES) if (!RULES[k].includes(this.opts[k])) this.opts[k] = RULES[k][0]; // острови до версії 1.9 їздять за старими правилами
 		for (const k in this.opts) if (k !== 'fuel' && !RULES[k] && !(k === 'land' ? LANDS.includes(this.opts.land) : SIZES[this.opts[k]])) this.opts[k] = 'm';
+		this.purse = this.common = {}; this.team = null; this.me = this.now = 0; this.by = -1; this.hand = null; // спільна гра: team.js
 		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || RULES[k] || v === 'm'); // звичайний острів має лишатися таким, як у версії 1.0
-		this.wake(); this.routes = [];
+		this.wake(); this.routes = []; this.deed = new Uint8Array(N * N); // deed: хто проклав колію чи дорогу
 		this.listen = () => {};       // (подія, дані) для графіки та інтерфейсу
 		this.money = 4000; this.loan = 0; this.time = 0;
 		this.stations = []; this.trains = []; this.nextId = 1;
 		this.sheds = []; this.shedAt = new Int32Array(N * N); this.signals = []; this.ways = new Map(); this.held = new Map(); this.turnMemo = new Map();
 		this.halts = []; this.depots = []; this.cars = []; this.lights = []; this.ships = []; this.planes = []; this.seaCache = new Map(); this.units = []; this.calls = []; this.callNo = 0; this.helped = 0;
 		this.done = {}; this.total = 0; this.goal = 0;
-		this.year = this.freshYear(); this.lastYear = null; this.recent = [];
+		this.year = this.freshYear(); this.lastYear = null; this.recent = []; this.spent = 0;
 		this.H = new Float32Array(N * N);
 		this.rail = new Uint8Array(N * N);       // біти напрямків, з якими з'єднана клітинка
 		this.stationAt = new Int32Array(N * N);  // номер станції або 0
@@ -387,7 +390,7 @@ export class Sim {
 	dir(a, b) { return b === a + 1 ? 1 : b === a - 1 ? 3 : b > a ? 2 : 0; }
 	pay(cost, kind) {
 		if (cost > this.money) { this.listen('poor', cost); return false; }
-		this.money -= cost; this.year[kind] += cost; return true;
+		this.money -= cost; this.year[kind] += cost; if (this.hand) this.hand[kind] += cost; return true;
 	}
 	buildRail(a, b, kind = 0) {
 		const p = this.planRail(a, b, kind);
@@ -580,7 +583,7 @@ export class Sim {
 		this.money += Math.round(this.trainPrice(t.model, t.cars.length) * 0.6);
 		this.trains = this.trains.filter(q => q !== t); this.listen('trains');
 	}
-	earn(sum, kind = 'income') { this.money += sum; this.year[kind] += sum; if (kind === 'income') this.recent.push([this.time, sum]); }
+	earn(sum, kind = 'income') { this.money += sum; this.year[kind] += sum; if (this.hand) this.hand[kind] += sum; if (kind === 'income') this.recent.push([this.time, sum]); }
 	perMinute() { return this.recent.reduce((s, r) => s + r[1], 0) - (this.upkeep() + this.fuelRate) * 60; }
 	/** Ціна палива зараз. На складному рівні щомісяця інша: від -25% до +25%. */
 	fuelPrice() { const p = FUEL[this.opts.fuel]; return this.opts.fuel === 'hard' ? p * (0.75 + 0.5 * random(this.seed * 17 + Math.floor(this.time / MONTH) * 131)()) : p; }
@@ -588,9 +591,9 @@ export class Sim {
 	burn(t, k, way, load, climb) {
 		if (!this.gasNow || way <= 0) return;
 		const c = way * k.fuel * this.gasNow * (0.6 + 0.6 * load) * (1 + 2 * Math.max(0, climb));
-		this.money -= c; this.year.fuel += c; this.spent += c; t.fuel = (t.fuel || 0) + c; this.enter(t, 1, c);
+		this.money -= c; this.year.fuel += c; this.spent += c; if (this.hand) this.hand.fuel += c; t.fuel = (t.fuel || 0) + c; this.enter(t, 1, c);
 	}
-	upkeep() { return this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); }
+
 	/** Надбавка до оплати: якість виробництв і рівень міста. */
 	bonus(from, to) { return 1 + 0.1 * ((from.up?.quality || 0) + (to.up?.quality || 0)) + (to.kind === 'town' ? 0.05 * (to.level - 1) : 0); }
 	capacity(s) { return (SITES[s.kind].turn ? 200 : 60 + 40 * s.level) + 80 * (s.up?.store || 0); }
@@ -610,7 +613,7 @@ export class Sim {
 				const to = sites.find(q => q.id !== w.from && SITES[q.kind].take.includes(w.cargo));
 				if (!to) continue;
 				const src = this.stop(w.src), b = mid(st), a = src ? mid(src) : b;
-				const dist = Math.hypot(cx(a) - cx(b), cz(a) - cz(b));
+				const dist = Exact.hypot(cx(a) - cx(b), cz(a) - cz(b));
 				const cash = w.n * dist * CARGO[w.cargo].rate * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
 				sum += cash; got[w.cargo] = (got[w.cargo] || 0) + w.n; this.deliver(to, w.cargo, w.n); w.n = 0;
 			}
@@ -649,7 +652,7 @@ export class Sim {
 	}
 	deliver(s, c, n) {
 		this.done[c] = (this.done[c] || 0) + n;
-		const was = this.total; this.total += n;
+		const was = this.total; this.total += n; if (this.hand) this.hand.cargo += n;
 		for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
 		if (s.kind === 'town') {
 			s.growth += n * ({ pax: 0.6, planks: 1.2, food: 1.6, toys: 3 }[c] || 1);
@@ -678,30 +681,23 @@ export class Sim {
 				s.busy = q > 0;
 			}
 		}
-		this.gasNow = this.fuelPrice(); this.spent = 0; this.ledger(dt);
-		this.holds(); for (const t of this.trains) this.drive(t, dt);
+		this.gasNow = this.fuelPrice(); if (this.team?.own) { for (const q of this.team.players) if (q) q.purse.spent = 0; } else this.spent = 0; this.ledger(dt);
+		this.holds(); for (const t of this.trains) { this.seat(t.own); this.drive(t, dt); }
 		this.stepShips(dt); this.stepPlanes(dt); this.stepCity(dt);
 		this.stepCars(dt, this.trains.filter(t => t.state !== 'depot' && t.path).map(t => [t, trainLength(t.cars.length), t.state === 'run' && !t.due ? t.path.ends[t.h1 - 1] - t.s : 0])); // третє: як далеко потяг має дозвіл їхати
-		this.watch(dt); this.fuelRate += (this.spent / dt - this.fuelRate) * Math.min(1, dt / 15);
-		const u = this.upkeep() * dt; this.money -= u; this.year.upkeep += u;
-		if (this.loan) { const i = this.loan * 0.06 * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
-		while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
-		const y = Math.floor(this.time / (MONTH * 12));
-		if (y !== Math.floor((this.time - dt) / (MONTH * 12))) { this.lastYear = this.year; this.year = this.freshYear(); this.listen('year', y); }
-		const g = this.goalsOff ? null : GOALS[this.goal]; // цілі вимкнено в меню: стоять на місці
-		if (g) { const [a, b] = g.at(this); if (a >= b) { this.goal++; this.earn(g.prize, 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); } }
+		this.watch(dt); this.settle(dt);
 	}
 	setLoan(k) {
 		if (k > 0) { if (this.loan + k <= MAX_LOAN) { this.loan += k; this.money += k; } }
-		else if (this.loan >= -k && this.money >= -k) { this.loan += k; this.money += k; }
+		else { const n = Math.min(this.loan, -k); if (this.money >= n) { this.loan -= n; this.money -= n; } } // після поділу каси борг може бути не круглий
 	}
 
 	// --- Збереження ------------------------------------------------------------------
 	save() {
-		const { seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent } = this;
+		const see = this.purse; this.purse = this.purseOf(0); const { seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent } = this; this.purse = see; // у спільній грі тут каса лідера
 		const soil = [], cut = []; for (let c = 0; c < N * N; c++) { if (this.H[c] !== this.H0[c]) soil.push(c, Math.round(this.H[c] * 100)); if (this.tree[c] !== this.tree0[c]) cut.push(c); }
 		return JSON.stringify({
-			v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			...this.saveTeam(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail: Array.from(this.rail).reduce((a, m, c) => (m && a.push(c, m), a), []),
 			road: Array.from(this.road).reduce((a, m, c) => (m && a.push(c, m), a), []),
 			railKind: Array.from(this.railKind).reduce((a, m, c) => (m && this.rail[c] && a.push(c, m), a), []),
@@ -718,7 +714,7 @@ export class Sim {
 		if (d.v !== 1) throw new Error('unknown save');
 		const s = new Sim(d.seed, d.opts);
 		for (const k of ['money', 'loan', 'time', 'nextId', 'done', 'total', 'goal', 'year', 'lastYear', 'stations']) s[k] = d[k];
-		s.recent = d.recent || []; s.year.fuel ??= 0;
+		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
 		if (d.road) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
@@ -766,4 +762,4 @@ export class Sim {
 		return s;
 	}
 }
-Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods);
+Object.assign(Sim.prototype, railMethods, roadMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods); purses(Sim.prototype);

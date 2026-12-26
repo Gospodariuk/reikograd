@@ -3,6 +3,7 @@
 // Місцеві координати аеропорту: x уздовж смуги (-3..3), z упоперек (-1 смуга, 0 стоянки, 1 термінал).
 // Політ (trip) повністю визначають аеропорти, напрямки смуг і стоянки, тому в збереженні лежить лише він, а шлях будуємо знову.
 import { N, DX, DZ, DECK, PRICE, DOZER, WAGON_CAP, id, cx, cz, resample } from './sim.js';
+import { Exact as Math } from './exact.js';
 
 export const PLANES = [
 	{ name: 'Ластівка', kind: 'пасажирський літак', pax: true, price: 3000, speed: 5.5, max: 2, upkeep: 1.5, need: 500, gas: 'гас', fuel: 0.9 },
@@ -128,7 +129,7 @@ export const airMethods = {
 	/** Вільна стоянка аеропорту i, бажано want, або -1. */
 	freeBay(i, want = 1) { const busy = b => this.planes.some(q => q.park === i && q.bay === b); return [want, 1, 0, 2].find(b => !busy(b)) ?? -1; },
 	stripFree(i, t) { return !this.planes.some(q => q !== t && q.strip === i); },
-	stepPlanes(dt) { for (const t of this.planes) this.drivePlane(t, dt); },
+	stepPlanes(dt) { for (const t of this.planes) { this.seat(t.own); this.drivePlane(t, dt); } },
 	/** Дозвіл на посадку: вільні смуга й стоянка. */
 	mayLand(t) {
 		const i = t.trip.b, bay = this.freeBay(i, t.trip.db > 0 ? 2 : 0); if (bay < 0 || !this.stripFree(i, t)) return false;

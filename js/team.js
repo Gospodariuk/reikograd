@@ -1,0 +1,144 @@
+// Спільна гра: гравці острова, їхні каси, власність, статистика та команди. Методи додаються до класу Sim у кінці sim.js.
+// Кожен гравець рахує весь острів у себе. Щоб острови збігалися, змінювати їх можна лише командами act(гравець, назва, дані).
+import { N, GOALS, CARS, SHIPS, PLANES, MONTH } from './sim.js';
+
+export const MAX_PLAYERS = 4, START_MONEY = 4000;
+export const HUES = ['#ff5a4e', '#3f8fd9', '#2f9d57', '#8a5cf0'];
+/** Поля каси. Sim бере їх з purse: в одного гравця каса одна, у спільній грі спільна або своя в кожного. */
+export const PURSE = ['money', 'loan', 'done', 'total', 'year', 'lastYear', 'recent', 'fuelRate', 'spent'];
+/** Правила острова, які міняє лише лідер: допустимі значення, перше звичайне. */
+export const TEAM_RULES = { own: ['n', 'y'], touch: ['all', 'own'], time: ['all', 'lead'], gift: ['y', 'n'], free: ['y', 'n'] };
+const SPEEDS = [0, 1, 2, 4];
+const stat = () => ({ income: 0, prize: 0, build: 0, trains: 0, fuel: 0, upkeep: 0, cargo: 0, sent: 0, got: 0 });
+
+/** Команди гравців. Транспорт, станції й маршрути називаємо номерами. */
+const CMD = {
+	rail(a, b, k) { return this.buildRail(a, b, k); }, road(a, b, k) { return this.buildRoad(a, b, k); },
+	station(c, axis, len, k) { return this.buildStation(c, axis, len, k); }, halt(c, axis, k) { return this.buildHalt(c, axis, k); }, dock(c, dir, k) { return this.buildDock(c, dir, k); },
+	depot(c, dir) { return this.buildDepot(c, dir); }, shed(c, dir) { return this.buildShed(c, dir); }, port(c, dir) { return this.buildPort(c, dir); }, airport(c, dir) { return this.buildAirport(c, dir); },
+	signal(c, look) { return this.buildSignal(c, look); }, way(c) { return this.buildWay(c); }, light(c) { return this.buildLight(c); }, unsign(c) { return this.signalOn(c) ? this.removeSignal(c) : false; },
+	civic(c, kind, size) { return this.buildCivic(c, kind, size); }, raze(c) { return this.remove(c); },
+	soil(kind, c, size, h, skip) { const p = this.planSoil(kind, c, size, h, new Set(skip)); return this.buildSoil(p) && p.list.map(q => q[0]); },
+	lift(stops, k) { return this.stop(stops[0])?.tracks ? this.buildLift(stops, k) : this.buildPave(stops, k); }, yard(i) { return this.buildYard(this.station(i)); },
+	rule(k, v) { this.setRule(k, v); return true; }, fuel(v) { if (['free', 'norm', 'hard'].includes(v)) this.opts.fuel = v; return true; },
+	recall(i) { const t = this.train(i); if (t) this.recall(t); return t; }, dump(ids) { for (const i of ids) { const t = this.mover(i); if (t) this.dump(t); } return true; },
+	home(i) { const t = this.mover(i); if (t.home === undefined) return false; if (this.kindOf(t) === 'train') return this.homeTrain(t, !t.home); this.sendHome(t, !t.home); return true; },
+	full(i) { const t = this.mover(i); t.full = !t.full; return true; }, wagon(i) { return this.addWagon(this.train(i)); },
+	sell(i) { const t = this.mover(i), k = this.kindOf(t); this.seat(this.whose(t)); if (k === 'car') this.sellCar(t); else if (k === 'ship') this.sellShip(t); else if (k === 'plane') this.sellPlane(t); else this.sellTrain(t); return true; },
+	swap(i, k) { const t = this.mover(i); return this.swap(t, k) && t; }, dup(i) { return this.duplicate(this.mover(i)); },
+	renew(i) { let n = 0; for (const [t, o] of this.renewal(this.route(i))) if (this.money >= o.price && this.swap(t, o.k)) n++; return n; },
+	train(model, wagons, stops) { return this.buyTrain(model, wagons, stops); }, car(type, stops) { return this.buyCar(type, stops); }, ship(model, stops) { return this.buyShip(model, stops); }, plane(model, stops) { return this.buyPlane(model, stops); },
+	paint(i, color) { const r = this.route(i); if (r) r.color = color; return r; }, name(i, text) { const r = this.route(i); if (r) r.name = String(text).trim().slice(0, 40) || this.routeName(r); return r; }, forget(i) { const r = this.route(i); return r && this.dropRoute(r); },
+	up(i, k) { return this.upgrade(this.sites[i], k); }, boost(i, k) { const st = this.stop(i); return this.boost(st, k) && st; }, loan(v) { this.setLoan(v); return true; },
+	// лише у спільній грі
+	speed(v) { if (SPEEDS.includes(v)) this.team.speed = v; return true; },
+	team(k, v) { return this.setTeam(k, v); }, drop(p) { return this.dropPlayer(p); }, nick(text) { this.team.players[this.by].name = String(text).trim().slice(0, 24) || 'Гравець'; return true; },
+	gift(to, sum) {
+		const t = this.team, from = this.by; sum = Math.floor(sum); if (!t.own || !t.gift || !t.players[to] || to === from || !(sum > 0)) return false;
+		if (sum > this.money) { this.listen('poor', sum); return false; }
+		this.money -= sum; this.hand.sent += sum; this.seat(to); this.money += sum; this.hand.got += sum; this.seat(from); this.listen('gift', { from, to, sum }); return true;
+	},
+};
+const LEAD = ['rule', 'fuel', 'team', 'drop'], RIDES = ['recall', 'home', 'full', 'wagon', 'sell', 'swap'], ONLY = ['speed', 'team', 'drop', 'nick', 'gift'];
+export const isCommand = name => Object.hasOwn(CMD, name);
+/** Дані команди від іншого гравця: лише прості короткі значення. */
+export const sane = a => Array.isArray(a) && a.length < 8 && a.every(v => Number.isFinite(v) || (typeof v === 'string' && v.length < 81) || (Array.isArray(v) && v.length < 400 && v.every(Number.isFinite)));
+
+export const teamMethods = {
+	/** Виконує команду гравця p. Без спільної гри просто робить те саме. */
+	act(p, name, args = []) {
+		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (!t) return CMD[name].apply(this, args);
+		let out = null; this.by = p; this.seat(p); this.turnMemo = new Map(); // інтерфейс міг заздалегідь щось порахувати лише в одного з гравців
+		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else out = CMD[name].apply(this, args); } catch (e) { console.warn('command', name, args, e); }
+		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
+	},
+	/** Усе, що має власника. */
+	owned() { return [this.trains, this.cars, this.ships, this.planes, this.stations, this.halts, this.depots, this.sheds, ...this.sites.map(s => s.civic || [])].flat(); },
+	/** Чому гравцеві p цього не можна, або порожній текст. */
+	refuse(p, name, args) {
+		const t = this.team; if (p === 0) return ''; if (LEAD.includes(name)) return 'Це змінює лише лідер'; if (name === 'speed' && t.time === 'lead') return 'Швидкість гри змінює лише лідер';
+		if (t.touch === 'all') return '';
+		const who = RIDES.includes(name) ? this.whose(this.mover(args[0])) : ['raze', 'unsign', 'signal', 'way'].includes(name) ? this.ownerAt(args[0]) : name === 'dump' ? args[0].map(i => this.mover(i)).filter(Boolean).map(o => this.whose(o)).find(o => o !== p) ?? p : p;
+		return who === p || who < 0 ? '' : `Це власність гравця ${t.players[who].name}`;
+	},
+	/** Номер гравця, якому належить об'єкт. Усе, що було до спільної гри, належить лідерові. */
+	whose(o) { const p = o?.own ?? 0; return this.team?.players[p] ? p : 0; },
+	/** Кому належить споруда в клітинці: номер гравця або -1. Будинки й заводи під захистом лідера. */
+	ownerAt(c) {
+		const o = this.shedAt[c] ? this.shed(this.shedAt[c]) : this.haltAt[c] ? this.stop(this.haltAt[c]) : this.depotAt[c] ? this.depot(this.depotAt[c]) : this.stationAt[c] ? this.station(this.stationAt[c]) : this.civicAt(c); if (o) return this.whose(o);
+		if (this.rail[c] || this.road[c]) return this.deed[c] ? this.whose({ own: this.deed[c] - 1 }) : -1; return this.siteAt[c] >= 0 ? 0 : -1;
+	},
+	/** Записує, хто першим проклав колію чи дорогу в клітинці. */
+	sign(c) { if (!this.rail[c] && !this.road[c]) this.deed[c] = this.by + 1; },
+
+	// --- Каси -------------------------------------------------------------------------------
+	purseOf(p) { const t = this.team; return t?.own ? (t.players[p] || t.players[0]).purse : this.common; },
+	/** Далі гроші й статистика стосуються гравця p. */
+	seat(p) { const t = this.team; if (!t) return; this.now = t.players[p ?? 0] ? p ?? 0 : 0; this.purse = this.purseOf(this.now); this.hand = t.players[this.now].stat; },
+	/** Повертає касу того, хто дивиться на екран. */
+	unseat() { this.by = -1; this.hand = null; if (this.team) { this.now = this.team.players[this.me] ? this.me : 0; this.purse = this.purseOf(this.now); } },
+	freshPurse() { return { money: START_MONEY, loan: 0, done: {}, total: 0, year: this.freshYear(), lastYear: null, recent: [], fuelRate: 0, spent: 0 }; },
+	upkeepBy(p) { let sum = 0; for (const t of this.fleet()) if (this.whose(t) === p) sum += this.upkeepOf(t); return sum + this.civicUpkeep(p); },
+	upkeep() { return this.team?.own ? this.upkeepBy(this.now) : this.fleet().reduce((s, t) => s + this.upkeepOf(t), this.civicUpkeep()); },
+	/** Кінець кроку: утримання, відсотки, рік і цілі для кожної каси. */
+	settle(dt) {
+		const t = this.team, y = Math.floor(this.time / (MONTH * 12)), fresh = y !== Math.floor((this.time - dt) / (MONTH * 12));
+		const close = u => {
+			this.fuelRate += (this.spent / dt - this.fuelRate) * Math.min(1, dt / 15); this.money -= u; this.year.upkeep += u;
+			if (this.loan) { const i = this.loan * 0.06 * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
+			while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
+			if (fresh) { this.lastYear = this.year; this.year = this.freshYear(); }
+		};
+		if (!t) close(this.upkeep() * dt);
+		else {
+			let sum = 0; t.players.forEach((q, p) => { if (!q) return; const u = this.upkeepBy(p) * dt; q.stat.upkeep += u; sum += u; if (t.own) { this.seat(p); close(u); } });
+			if (!t.own) { this.seat(0); close(sum); } this.unseat();
+		}
+		if (fresh) this.listen('year', y);
+		const g = this.goalsOff && !t ? null : GOALS[this.goal]; if (!g) return; // цілі вимкнено в меню: стоять на місці
+		const [a, b] = this.goalNow();
+		if (a >= b) { this.goal++; if (t?.own) { t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(g.prize, 'prize'); } }); this.unseat(); } else this.earn(g.prize, 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); }
+	},
+	/** Поточна ціль: [зроблено, треба]. Перевезене гравцями з різними касами додається. */
+	goalNow() {
+		const g = GOALS[this.goal]; if (!g) return null; if (!this.team?.own) return g.at(this);
+		const was = this.purse, all = this.pooled(); this.purse = all; const out = g.at(this); this.purse = was; return out;
+	},
+	pooled() { const all = { ...this.freshPurse(), money: 0 }; for (const q of this.team.players) if (q) { const u = q.purse; all.money += u.money; all.loan += u.loan; all.total += u.total - (q.base || 0); for (const c in u.done) all.done[c] = (all.done[c] || 0) + u.done[c]; } return all; },
+	/** Весь транспорт маршруту, для якого вже відкрито кращу модель: [[транспорт, найкраща заміна]]. */
+	renewal(r) { const p = this.by >= 0 ? this.by : this.me; return this.riders(r).filter(t => !this.team || this.team.touch === 'all' || this.whose(t) === p).map(t => [t, this.better(t).filter(o => o.open && !o.lack).pop()]).filter(q => q[1]); },
+
+	// --- Гравці ---------------------------------------------------------------------------------
+	/** Робить острів спільним; той, хто його відкрив, стає лідером із номером 0. */
+	startTeam(uid, name, rules = {}) {
+		if (this.team) return; this.team = { own: false, touch: 'all', time: 'all', gift: true, free: true, speed: 1, players: [{ id: uid, name, hue: HUES[0], stat: stat(), purse: null }] };
+		for (let c = 0; c < N * N; c++) this.deed[c] = (this.rail[c] || this.road[c]) && this.siteAt[c] < 0 ? 1 : 0;
+		for (const o of this.owned()) o.own = 0; this.by = 0; for (const k in rules) if (TEAM_RULES[k]?.includes(rules[k])) this.setTeam(k, rules[k]); this.unseat();
+	},
+	seatOf(uid) { return this.team ? this.team.players.findIndex(q => q?.id === uid) : -1; },
+	/** Є місце для гравця uid: він уже тут або гравців менше за чотирьох. */
+	roomFor(uid) { return this.seatOf(uid) >= 0 || this.team.players.filter(Boolean).length < MAX_PLAYERS; },
+	joinTeam(uid, name) {
+		const t = this.team, had = this.seatOf(uid); if (had >= 0) { t.players[had].name = name; return had; } if (!this.roomFor(uid)) return -1;
+		let p = 0; while (t.players[p]) p++; t.players[p] = { id: uid, name, hue: HUES[p], stat: stat(), purse: t.own ? this.freshPurse() : null }; this.unseat(); this.listen('joined', t.players[p]); return p;
+	},
+	/** Прибирає гравця: його гроші й споруди переходять до лідера. */
+	dropPlayer(p) {
+		const t = this.team, q = t.players[p]; if (!q || p === 0) return false; if (t.own) { const to = t.players[0].purse; to.money += q.purse.money; to.loan += q.purse.loan; }
+		for (const o of this.owned()) if (o.own === p) o.own = 0;
+		for (let c = 0; c < N * N; c++) if (this.deed[c] === p + 1) this.deed[c] = 1; t.players[p] = null; this.listen('left', q); return true;
+	},
+	/** Правило острова. own: 'y' ділить спільну касу порівну, 'n' знову складає все докупи. */
+	setTeam(k, v) {
+		const t = this.team; if (!TEAM_RULES[k]?.includes(v)) return false; if (k === 'touch' || k === 'time') { t[k] = v; return true; } if (k !== 'own') { t[k] = v === 'y'; return true; }
+		const own = v === 'y'; if (own === t.own) return false; const list = t.players.filter(Boolean);
+		if (own) { const c = this.common, n = list.length; for (const q of list) { q.purse = { ...this.freshPurse(), money: c.money / n, loan: c.loan / n, total: c.total, done: q === list[0] ? c.done : {} }; q.base = q === list[0] ? 0 : c.total; } } else { // base: перевезене до поділу, воно відкриває моделі всім, але рахується один раз
+			this.common = this.pooled(); for (const q of list) { q.purse = null; delete q.base; }
+		}
+		t.own = own; this.seat(this.by >= 0 ? this.by : 0); return true;
+	},
+	saveTeam() { return this.team ? { team: this.team, deed: Array.from(this.deed).reduce((a, m, c) => (m && a.push(c, m), a), []) } : {}; },
+	loadTeam(d) { this.common = this.purse; if (!d.team) return; this.team = d.team; for (let i = 0; i < d.deed.length; i += 2) this.deed[d.deed[i]] = d.deed[i + 1]; this.unseat(); },
+};
+/** Гроші й підсумки Sim лежать у касі: this.money означає касу того, чия зараз черга. */
+export function purses(proto) { for (const k of PURSE) Object.defineProperty(proto, k, { get() { return this.purse[k]; }, set(v) { this.purse[k] = v; } }); }

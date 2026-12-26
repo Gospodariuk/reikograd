@@ -6,6 +6,7 @@
 //  - м'яка: далі до вихідного сигналу або зупинки, туди не можна виїхати назустріч, а їхати слідом можна.
 // Тому на одній колії потяги не зустрічаються лоб у лоб, а стоять там, де можна розминутися.
 import { N, DX, DZ, DECK, PRICE, DOZER, LOCOS, WAGON_CAP, Heap, id, cx, cz, mid, trainLength, resample } from './sim.js';
+import { Exact as Math } from './exact.js';
 import { crosses } from './roads.js';
 
 const ANG = [0, 2, 4, 6, 1, 3, 5, 7]; // біти 0-3: північ, схід, південь, захід; 4-7: північний схід, південний схід, південний захід, північний захід
@@ -119,7 +120,7 @@ export const railMethods = {
 		});
 		return sum;
 	},
-	link(a, b) { const d = this.dir8(a, b); this.rail[a] |= 1 << d; this.rail[b] |= 1 << opp8(d); this.tree[a] = this.tree[b] = 0; },
+	link(a, b) { const d = this.dir8(a, b); this.sign(a); this.sign(b); this.rail[a] |= 1 << d; this.rail[b] |= 1 << opp8(d); this.tree[a] = this.tree[b] = 0; },
 	/** Сигнали й стрілки напрямку зникають разом зі своєю колією. */
 	trimRails() {
 		const n = this.signals.length; this.signals = this.signals.filter(q => { const b = this.plainRail(q.cell); return b && b.includes(q.side); });

@@ -1,5 +1,6 @@
 // Порядок на перехрестях доріг і колій, світлофори. Методи додаються до класу Sim у кінці sim.js.
 import { LANE, ROAD_LANE, PRICE, DOZER, opp, id, trackPoint } from './sim.js';
+import { Exact as Math } from './exact.js';
 
 const tables = {};
 /** Які рухи через перехрестя (заїзд h, виїзд d; номер h*4+d) не можна робити одночасно. */

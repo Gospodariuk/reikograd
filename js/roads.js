@@ -1,6 +1,7 @@
 // Дороги, зупинки, депо й машини. Методи додаються до класу Sim у кінці sim.js.
 import { PLANES, AIR_CARGO } from './air.js';
 import { DX, DZ, DECK, PRICE, DOZER, opp, id, cx, cz, trackPoint, resample } from './sim.js';
+import { Exact as Math } from './exact.js';
 
 export const ROAD_LANE = 0.13;
 export const CARS = [
@@ -75,7 +76,7 @@ export const roadMethods = {
 		for (let i = 1; i < p.cells.length; i++) this.linkRoad(p.cells[i - 1], p.cells[i]);
 		this.touchRoad(p.cells); return true;
 	},
-	linkRoad(a, b) { const d = this.dir(a, b); this.road[a] |= 1 << d; this.road[b] |= 1 << opp(d); this.tree[a] = this.tree[b] = 0; },
+	linkRoad(a, b) { const d = this.dir(a, b); this.sign(a); this.sign(b); this.road[a] |= 1 << d; this.road[b] |= 1 << opp(d); this.tree[a] = this.tree[b] = 0; },
 	touchRoad(cells) { this.turnMemo = new Map(); this.listen('rail', cells); this.rerouteCars(); this.recheckUnits(); this.trimLights(); this.seaChanged(); },
 	planHalt(c, axis, kind = 0) {
 		const m = this.road[c], ax = !m ? axis : !(m & 5) ? 1 : !(m & 10) ? 0 : -1;
@@ -253,7 +254,7 @@ export const roadMethods = {
 		this.stepLights(dt); this.roadMap = this.occupy(all, this.road, 3, () => 0.16, 0.16, 0.08);
 		const spots = this.spots = new Map(); // де стоять машини та куди дивляться, за клітинками
 		for (const t of all) if (t.state !== 'depot' && t.path) { const [x, z] = this.at(t.path, t.s), [ax, az] = this.at(t.path, t.s + 0.08), [bx, bz] = this.at(t.path, t.s - 0.08), l = Math.hypot(ax - bx, az - bz) || 1, c = id(Math.round(x), Math.round(z)), e = [t, x, z, (ax - bx) / l, (az - bz) / l]; if (spots.has(c)) spots.get(c).push(e); else spots.set(c, [e]); }
-		for (const t of this.cars) this.driveCar(t, dt, busy, rails);
+		for (const t of this.cars) { this.seat(t.own); this.driveCar(t, dt, busy, rails); }
 		for (const u of this.units) this.driveUnit(u, dt, rails);
 	},
 	/** Найближча машина попереду в тій самій смузі: [машина, відстань між серединами] або null. */
@@ -290,7 +291,7 @@ export const roadMethods = {
 		else if (next && t.stuck < (next[0].state === 'lost' ? 12 : 40)) { top = Math.min(top, Math.sqrt(14 * Math.max(0, next[1] - 0.37))); if (t.v < 0.1) t.stuck += dt; else t.stuck = 0; } // черга: тримаємо дистанцію
 		else if (gate.wait) { if (!gate.red) t.stuck += dt; } else if (!next) t.stuck = 0;
 		if (gate.red) t.red = true; else delete t.red;
-		if (this.walk?.length) { // пропускаємо пішоходів на переході, але не довше за шість секунд
+		if (this.walk?.length && !this.team) { // люди в кожного гравця свої, тому в спільній грі вони чекають самі; // пропускаємо пішоходів на переході, але не довше за шість секунд
 			let stop = 9; for (let l = 0.32; l < 0.9 && stop === 9; l += 0.08) if (l < left) { const [a, b] = this.at(p, t.s + l); if (this.walk.some(q => Math.hypot(q[0] - a, q[1] - b) < 0.17)) stop = l; }
 			if (stop < 9 && (t.polite || 0) < 6) { t.polite = (t.polite || 0) + dt; top = Math.min(top, Math.sqrt(11 * Math.max(0, stop - 0.34))); } else if (stop === 9) delete t.polite;
 		}

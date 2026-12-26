@@ -82,6 +82,13 @@ label{display:grid;gap:5px;font-size:14px;color:var(--soft)}label input{color:va
 .list button.new::after{right:-3px;top:-3px}
 #hint{padding:8px 16px;border-radius:12px;background:#1f2b56e8;color:#fff;max-width:min(560px,100%);text-align:center}
 #hint.bad{background:#c23a30}
+#link{padding:7px 15px;border-radius:12px;background:#fff6d8;box-shadow:0 2px 0 #1f2b5626;font-weight:700}
+.lamp{width:12px;height:12px;border-radius:50%;flex:none;background:#c5cede}.lamp.on{background:#3ddc84;box-shadow:0 0 0 2px #1f8a4d}
+.code{font:700 22px "Balsamiq Sans",Rubik,sans-serif!important;letter-spacing:2px;user-select:text;-webkit-user-select:text}input.code{text-transform:uppercase}input.code::placeholder{opacity:.35}
+.tag.peer{color:#fff;font-weight:700;border-radius:10px 10px 10px 2px}
+.side-by>input{flex:1}
+#side .item button.main{background:var(--red)}#side .item button.main:hover{background:#f4483b}
+.list .item button,#intro #start.card .list .item button{width:auto;flex:none;min-height:38px;padding:6px 11px}.list>b{display:block}
 #side{position:fixed;right:14px;top:76px;width:330px;max-height:calc(100% - 92px);overflow-y:auto;padding:16px;display:grid;gap:12px;overscroll-behavior:contain}
 #side header{display:flex;justify-content:space-between;align-items:start;gap:10px}
 #side header button{min-width:40px;padding:6px 10px}
@@ -139,7 +146,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 @media(max-width:1500px){#side{max-height:calc(100% - 190px)}#side.up{max-height:calc(100% - 280px)}#side.up.up2{max-height:calc(100% - 345px)}}
 @media(max-width:1000px){#side{max-height:calc(100% - 300px)}}
 @media(max-width:1400px){#news{bottom:215px}}
-@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;left:8px;right:8px;top:8px}#money{font-size:20px}#bank svg{width:30px;height:30px}#nav{margin:0;gap:6px;width:100%}#nav button{flex:1;min-width:0}#nav #alarm{flex:none;padding:4px 9px}#nav button,#clock button{min-height:44px;padding:6px 10px}#goal{left:8px;top:180px;width:210px;padding:8px 12px}#dock{bottom:8px;gap:6px;width:calc(100% - 16px)}#tools,#sub{width:100%;gap:5px;padding:6px}#tools button,#sub button{flex:1;width:auto;font-size:12px;padding:5px 2px}#tools svg,#sub svg{width:27px;height:27px;margin-bottom:1px}#side{left:8px;right:8px;width:auto;top:auto;bottom:88px;max-height:44%}#side.up{bottom:166px;max-height:40%}#side.up.up2{bottom:226px;max-height:34%}#opts{gap:4px;padding:5px}#opts button{padding:8px 5px;font-size:11px;min-height:38px}#opts i{width:0}#opts span{font-size:12px}#hint{font-size:14px}#side.up:not([hidden])~#dock #hint{display:none}#sub button{font-size:11px;padding:5px 1px}#tools{gap:2px;padding:6px 3px}#tools button{flex:1 1 auto;font-size:9.500px;letter-spacing:-.45px;padding:5px 0}#sub.dozer,#sub.roads,#sub.rails{gap:3px;padding:6px 4px}#sub.dozer button,#sub.roads button,#sub.rails button{font-size:9.500px}#sub.rails{gap:2px}#sub.rails button{font-size:9px;letter-spacing:-.2px}#news{display:none}}
+@media(max-width:620px){#top{flex-wrap:wrap;gap:7px;left:8px;right:8px;top:8px}#money{font-size:20px}#bank svg{width:30px;height:30px}#nav{margin:0;gap:6px;width:100%}#nav button{flex:1;min-width:0}#nav #alarm{flex:none;padding:4px 9px}#nav button,#clock button{min-height:44px;padding:6px 10px}#goal{left:8px;top:180px;width:210px;padding:8px 12px}#dock{bottom:8px;gap:6px;width:calc(100% - 16px)}#tools,#sub{width:100%;gap:5px;padding:6px}#tools button,#sub button{flex:1;width:auto;font-size:12px;padding:5px 2px}#tools svg,#sub svg{width:27px;height:27px;margin-bottom:1px}#side{left:8px;right:8px;width:auto;top:auto;bottom:88px;max-height:44%}#side.up{bottom:166px;max-height:40%}#side.up.up2{bottom:226px;max-height:34%}#opts{gap:4px;padding:5px}#opts button{padding:8px 5px;font-size:11px;min-height:38px}#opts i{width:0}#opts span{font-size:12px}#hint{font-size:14px}#side.up:not([hidden])~#dock #hint{display:none}#sub button{font-size:11px;padding:5px 1px}#tools{gap:2px;padding:6px 3px}#tools button{flex:1 1 auto;font-size:9.500px;letter-spacing:-.45px;padding:5px 0}#sub.dozer,#sub.roads,#sub.rails{gap:3px;padding:6px 4px}#sub.dozer button,#sub.roads button,#sub.rails button{font-size:9.500px}#sub.rails{gap:2px}#sub.rails button{font-size:9px;letter-spacing:-.2px}#news{display:none}#nav #mates:not([hidden])~button,#nav #mates{padding:6px 4px;font-size:14px}}
 @media(prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js"}}</script>
@@ -151,12 +158,13 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 	<div id="top">
 		<div id="bank" class="card"></div>
 		<div id="clock" class="card"></div>
-		<div id="nav"><button id="alarm" data-act="open trouble" aria-label="Проблеми" title="Проблеми" hidden></button><button data-act="open routes">Маршрути</button><button data-act="open money">Фінанси</button><button data-act="open menu">Меню</button></div>
+		<div id="nav"><button id="alarm" data-act="open trouble" aria-label="Проблеми" title="Проблеми" hidden></button><button id="mates" data-act="open team" hidden>Гравці</button><button data-act="open routes">Маршрути</button><button data-act="open money">Фінанси</button><button data-act="open menu">Меню</button></div>
 	</div>
 	<div id="goal" class="card"></div>
 	<div id="news" aria-live="polite"></div>
 	<aside id="side" class="card" hidden></aside>
 	<div id="dock">
+		<div id="link" hidden></div>
 		<div id="hint" hidden></div>
 		<div id="opts" class="card" hidden></div>
 		<div id="sub" class="card" hidden></div>
@@ -171,7 +179,7 @@ table{width:100%;border-collapse:collapse}td{padding:5px 0;border-bottom:1px sol
 </div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account air city main models people pictures rails roads sea sim store traffic trouble view'.split(' ');
+const FILES = 'account air city exact friends main models net people pictures rails roads sea sim store team together traffic trouble view'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз
