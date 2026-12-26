@@ -5,7 +5,7 @@ import { trafficMethods } from './traffic.js';
 import { troubleMethods } from './trouble.js';
 import { SHIPS, PORT_REACH, seaMethods } from './sea.js';
 import { PLANES, AIR_REACH, airMethods } from './air.js';
-import { civicKind, cityMethods } from './city.js';
+import { civicKind, cityMethods, DECOR } from './city.js';
 import { purses, teamMethods } from './team.js';
 import { FRESH, worldMethods } from './world.js';
 import { townMethods } from './towns.js';
@@ -17,7 +17,7 @@ import { Exact } from './exact.js';
 export { ECO } from './economy.js';
 export { SHIPS } from './sea.js';
 export { PLANES, AIR_CARGO } from './air.js';
-export { HOMES, CIVIC, CULTURE, CALLS, civicKind } from './city.js';
+export { HOMES, CIVIC, CULTURE, DECOR, CALLS, civicKind } from './city.js';
 export { LOOKS, LENGTHS, TRACKS, RAILS, wagonsAt, bend, bitsOf, opp8, railPoint } from './rails.js';
 export { CARS, ROADS, DOCKS, SLOTS, SLOT_PRICE, ROAD_LANE } from './roads.js'; // інші файли беруть це звідси, щоб порядок завантаження був один
 
@@ -557,7 +557,7 @@ export class Sim {
 		if (this.rail[c]) return own('Колія', [c], DOZER.rail);
 		if (!s) return null;
 		if (s.kind !== 'town') return { ...own(s.name, s.cells, DOZER.site + DOZER.level * (s.level - 1)), site: s };
-		if (this.civicAt(c)) return { ...own(`${s.name}: ${civicKind(this.civicAt(c).kind).name.toLowerCase()}`, [c], DOZER.civic), site: s, home: true };
+		if (this.civicAt(c)) return { ...own(`${s.name}: ${civicKind(this.civicAt(c).kind).name.toLowerCase()}`, [c], DECOR[this.civicAt(c).kind] ? DOZER.halt : DOZER.civic), site: s, home: true };
 		const last = s.homes.length === 1;
 		return { ...own(last ? `${s.name}, останній будинок` : `${s.name}, будинок`, [c], DOZER.house, s.homes[0] === c && !last ? 'Це ратуша: її зносять останньою' : ''), site: s, home: !last };
 	}

@@ -22,8 +22,15 @@ export const CULTURE = {
 	university: { name: 'Університет', level: 5, price: 5000, upkeep: 0.4, grow: 0.25 },
 	stadium: { name: 'Стадіон', level: 5, price: 5500, upkeep: 0.45, pax: 0.25 },
 };
-/** Опис будівлі міста: служби або культури. */
-export const civicKind = k => CIVIC[k] || CULTURE[k];
+/** Декорації: лише для краси, скільки завгодно, у місті будь-якого рівня. */
+export const DECOR = {
+	oaks: { name: 'Дуби', price: 60 }, sakura: { name: 'Квітучі вишні', price: 80 }, firs: { name: 'Ялинки', price: 60 }, palms: { name: 'Пальми', price: 90 },
+	flowers: { name: 'Клумба', price: 70 }, benches: { name: 'Лавки й ліхтарі', price: 90 }, fountain: { name: 'Фонтан', price: 250 }, statue: { name: 'Статуя машиніста', price: 300 },
+	engine: { name: 'Паровоз на постаменті', price: 400 }, flags: { name: 'Прапори', price: 80 }, gazebo: { name: 'Альтанка', price: 180 }, clock: { name: 'Годинник', price: 160 },
+	playground: { name: 'Дитячий майданчик', price: 200 }, pond: { name: 'Ставок із качками', price: 220 }, balloon: { name: 'Повітряна куля', price: 350 },
+};
+/** Опис будівлі міста: служби, культури або декорація. */
+export const civicKind = k => CIVIC[k] || CULTURE[k] || DECOR[k];
 /** Виклики: who відповідає, limit скільки секунд чекають, work скільки триває робота на місці. */
 export const CALLS = {
 	fire: { who: 'fire', name: 'Пожежа', limit: 80, work: 8, on: 'горить будинок', done: 'пожежу загашено', fail: 'будинок обгорів, мешканці його відбудовують' },
@@ -45,13 +52,13 @@ export const cityMethods = {
 		return best && best[0];
 	},
 	planCivic(c, kind, size = 0) {
-		const s = this.townNear(c), home = kind === 'home', k = home ? HOMES[size] : civicKind(kind), calm = !!CULTURE[kind], x = cx(c), z = cz(c), by = [2, 1, 0, 3].filter(d => { const e = this.next(c, d); return e >= 0 && this.road[e] && Math.abs(this.H[e] - this.H[c]) <= 0.5; });
+		const s = this.townNear(c), home = kind === 'home', k = home ? HOMES[size] : civicKind(kind), calm = !CIVIC[kind] && !home, once = !!CULTURE[kind], x = cx(c), z = cz(c), by = [2, 1, 0, 3].filter(d => { const e = this.next(c, d); return e >= 0 && this.road[e] && Math.abs(this.H[e] - this.H[c]) <= 0.5; });
 		let why = '', side = by[0];
 		if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято';
 		else if (this.H[c] < 0.25) why = 'На воді будувати не можна';
 		else if (!s) why = 'Це задалеко від міста. Ставте не далі ніж за дві клітинки від його будинків або вулиць';
-		else if (calm && s.level < k.level) why = `${k.name}: відкриється, коли ${s.name} матиме рівень «${TOWN_LEVELS[k.level - 1].name}», це ${TOWN_LEVELS[k.level - 1].houses} осель. Зараз ${s.houses}`;
-		else if (calm && s.civic.some(q => q.kind === kind)) why = `${s.name}: ${k.name.toLowerCase()} тут уже є`;
+		else if (once && s.level < k.level) why = `${k.name}: відкриється, коли ${s.name} матиме рівень «${TOWN_LEVELS[k.level - 1].name}», це ${TOWN_LEVELS[k.level - 1].houses} осель. Зараз ${s.houses}`;
+		else if (once && s.civic.some(q => q.kind === kind)) why = `${s.name}: ${k.name.toLowerCase()} тут уже є`;
 		else if (side === undefined && !home && !calm) why = 'Поруч потрібна дорога: звідси виїжджатиме машина';
 		else if (!home && !calm) { const net = this.spread(this.road, [id(s.x, s.z)]).seen; side = by.find(d => net[this.next(c, d)]); if (side === undefined) why = 'Ця дорога не з\'єднана з вулицями міста'; }
 		side ??= Math.abs(s ? s.x - x : 0) > Math.abs(s ? s.z - z : 1) ? (s.x > x ? 1 : 3) : s && s.z < z ? 0 : 2;
@@ -141,7 +148,7 @@ export const cityMethods = {
 		const u = this.units.find(k => k.civic === q.id), call = this.calls.find(k => k.id === u?.call); if (!this.road[this.next(q.cell, q.side)]) return 'немає дороги біля воріт';
 		return { home: 'готова до виїзду', go: `їде: ${call ? CALLS[call.kind].name.toLowerCase() : 'виклик скасовано'}`, work: { fire: 'гасить пожежу', police: 'затримує злодія', hospital: 'допомагає хворому' }[q.kind], back: u?.load ? { police: 'везе злодія до дільниці', hospital: 'везе хворого до лікарні' }[q.kind] : 'повертається' }[u?.state] || '';
 	},
-	civicUpkeep(p = -1) { let sum = 0; for (const s of this.sites) if (s.civic) for (const q of s.civic) if (p < 0 || this.whose(q) === p) sum += civicKind(q.kind).upkeep; return sum; },
+	civicUpkeep(p = -1) { let sum = 0; for (const s of this.sites) if (s.civic) for (const q of s.civic) if (p < 0 || this.whose(q) === p) sum += civicKind(q.kind).upkeep || 0; return sum; },
 	loadCity(d) {
 		this.calls = d.calls || []; this.callNo = d.callNo || 0; this.nextCall = d.nextCall; this.helped = d.helped || 0;
 		this.units = (d.units || []).map(({ states, toHome, ...u }) => ({ ...u, path: states ? this.carPath(states, toHome) : null }));

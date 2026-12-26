@@ -24,11 +24,13 @@ function shoot(name, geo, W, H, line, eye, props = [], mat = toon) {
 	Object.assign(cam, { left: x - half * W, right: x + half * W, bottom: y - half * H, top: y + half * H, near: 0.1, far: 30 }); cam.updateProjectionMatrix();
 	gl.render(scene, cam); sheet.append(`.${name}{background-image:url(${gl.domElement.toDataURL()})}\n`); scene.remove(m); geo.dispose(); edge.dispose();
 }
+/** Підвалина під спорудою потрібна лише на схилі: на картинці лишаємо тонку плиту. */
+function slim(geo) { const p = geo.attributes.position; for (let i = 0; i < p.count; i++) if (p.getY(i) < -0.03) p.setY(i, -0.03); return geo; }
 const safe = f => { try { f(); } catch (e) { console.warn('no picture', e); } }; // без картинки меню працює далі
 /** Клас CSS із картинкою: kind 'car', 'loco', 'ship' або 'plane', model номер моделі, cargo вантаж у кузові. later: зняти трохи згодом. */
 export function picture(kind, model, cargo = '', later = false) {
 	const name = `pic-${kind}${model}${cargo}`; if (done.has(name)) return name; done.add(name);
-	const f = () => safe(() => shoot(name, kind === 'car' ? car(model, cargo, true) : kind === 'ship' ? ship(model, cargo, 2) : kind === 'plane' ? plane(model, cargo, true) : kind === 'city' ? cityHouse(model) : loco(model), 208, 144, 0.006, [3, 1.7, 2.1], kind === 'plane' ? PROPS[model] : []));
+	const f = () => safe(() => shoot(name, kind === 'car' ? car(model, cargo, true) : kind === 'ship' ? ship(model, cargo, 2) : kind === 'plane' ? plane(model, cargo, true) : kind === 'city' ? slim(cityHouse(model)) : loco(model), 208, 144, 0.006, [3, 1.7, 2.1], kind === 'plane' ? PROPS[model] : []));
 	if (later) put(f); else f(); return name;
 }
 /** Клас CSS із картинкою сцени. Сцени знімаємо по черзі, щоб меню відкривалося одразу. */

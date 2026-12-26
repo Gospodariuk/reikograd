@@ -1,5 +1,5 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
-import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, bend, bitsOf, opp8 } from './js/sim.js';
+import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8 } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
 import { ERAS, TOLL } from './js/ages.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
@@ -782,6 +782,11 @@ export async function sizes() {
 		ok('culture: ten kinds', kinds.length === 10); ok('culture: big ones wait for a big town', top.length > 5 && top.every(k => near(k) < 0)); for (let i = 0; i < 6; i++) s.act(0, 'boom', [t.id]); const built = kinds.filter(k => { const c = near(k); return c >= 0 && s.act(0, 'civic', [c, k, 0]); });
 		ok(`culture: all are built in a big town (${built.length})`, built.length === kinds.filter(k => CULTURE[k].level <= t.level).length && built.length > 7); ok('culture: one of each', kinds.every(k => near(k) < 0)); ok('culture: it helps', s.perk(t, 'pax') > 0 && s.perk(t, 'grow') > 0 && s.perk(t, 'pay') > 0); same('culture', s);
 	}
+	{ // декорації
+		const s = new Sim(7, easy), t = s.sites.find(q => q.kind === 'town'), kinds = Object.keys(DECOR), near = k => { for (const c of s.H.keys()) if (s.townNear(c) === t && !s.planCivic(c, k).why) return c; return -1; }; s.money = 90000;
+		const put = k => { const c = near(k); return c >= 0 && s.act(0, 'civic', [c, k, 0]); }, first = put('fountain'); ok('decor: stands in the smallest town, as many as you like', !!first && kinds.every(put) && !!put('fountain') && t.civic.length === kinds.length + 2);
+		ok('decor: only for beauty', s.perk(t, 'pax') === 0 && s.civicUpkeep() === 0); const raze = s.planRaze(first.cell); ok(`decor: cheap to clear (${raze?.cost})`, raze && !raze.why && raze.cost < 50); same('decor', s);
+	}
 	const { homesOf, cultureHouse } = await import('./js/homes.js'), tris = [], one = g => { const p = g.attributes.position; tris.push(p.count / 3); return p.count > 0 && [...p.array].every(Number.isFinite); };
-	ok('homes: a style for every age', ERAS.every((_, n) => { const k = homesOf(n); return [...k.low, ...k.flat, ...k.tower, k.hall].every(one) && k.low.length > 2; })); ok('homes: city buildings have models', Object.keys(CULTURE).every(k => one(cultureHouse(k)))); ok(`homes: light enough (${Math.max(...tris)})`, Math.max(...tris) < 3500); return out;
+	ok('homes: a style for every age', ERAS.every((_, n) => { const k = homesOf(n); return [...k.low, ...k.flat, ...k.tower, k.hall].every(one) && k.low.length > 2; })); ok('homes: city buildings have models', Object.keys({ ...CULTURE, ...DECOR }).every(k => one(cultureHouse(k)))); ok(`homes: light enough (${Math.max(...tris)})`, Math.max(...tris) < 3500); return out;
 }
