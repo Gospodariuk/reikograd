@@ -729,7 +729,7 @@ export class Sim {
 				if (!to) continue;
 				const src = this.stop(w.src), b = mid(st), a = src ? mid(src) : b;
 				const dist = Exact.hypot(cx(a) - cx(b), cz(a) - cz(b));
-				const cash = w.n * dist * CARGO[w.cargo].rate * this.eco.pay * this.demand(w.cargo) * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
+				const cash = w.n * dist * CARGO[w.cargo].rate * this.eco.pay * this.demand(w.cargo) * this.fresh(to, w.cargo) * this.bonus(this.sites[w.from], to) * (1 + 0.08 * (src?.up?.pack || 0)) * clamp(1.3 - 0.25 * (this.time - w.at) / Math.max(dist, 1), 0.5, 1.1);
 				way = Math.max(way, dist); sum += cash; got[w.cargo] = (got[w.cargo] || 0) + w.n; this.deliver(to, w.cargo, w.n); w.n = 0;
 			}
 			if (sum > 0) { sum = Math.round(sum); this.earn(sum); t.earned += sum; this.enter(t, 0, sum); this.log('sum', sum); this.log('trips'); this.top('best', sum); this.top('far', Math.round(way)); this.log('by.' + this.kindOf(t), Object.values(got).reduce((a, n) => a + n, 0)); this.listen('sale', { t, st, sum, got }); }
@@ -766,6 +766,7 @@ export class Sim {
 		return this.allow(t, c) && t.stops.some(b => b !== here && this.serves(this.stop(b)).some(q => q !== s && this.takes(q, c)));
 	}
 	deliver(s, c, n) {
+		this.sate(s, c, n);
 		this.done[c] = (this.done[c] || 0) + n;
 		const was = this.total; this.total += n; if (this.hand) this.hand.cargo += n; this.log('c.' + c, n); this.log('ep', n); this.fund(c, n);
 		if (!this.era) for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
@@ -785,7 +786,7 @@ export class Sim {
 		this.time += dt; this.stir(dt); if (this.poles.size) this.stepGrid(dt);
 		for (const s of this.sites) {
 			if (s.dead || (this.vast && !s.live) || (this.era && this.shut(s))) continue;
-			const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
+			if (s.glut) this.eat(s, dt); const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
 			for (const c in k.make) {
 				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) * (1 + this.perk(s, 'pax')) : k.make[c] * this.power(s) * twice;
 				s.stock[c] = Math.min(this.capacity(s), (s.stock[c] || 0) + r * dt);
@@ -819,7 +820,7 @@ export class Sim {
 			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
-			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
+			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, glut: s.glut && Object.keys(s.glut).length ? s.glut : undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
 			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
 			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false })),
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
@@ -845,7 +846,7 @@ export class Sim {
 		for (let i = 0; i < road.length; i += 2) { s.road[road[i]] = road[i + 1]; s.tree[road[i]] = 0; }
 		d.sites.forEach((q, i) => {
 			const t = s.sites[q.n ?? i]; if (q.dead) { s.vanish(t); return; }
-			if (s.vast) t.live = true; if (q.charge !== undefined) t.charge = q.charge; if (q.best) t.best = q.best; if (q.fed) t.fed = q.fed; t.stock = q.stock; t.level = q.level; t.taken = q.taken; if (q.up) t.up = q.up;
+			if (s.vast) t.live = true; if (q.charge !== undefined) t.charge = q.charge; if (q.best) t.best = q.best; if (q.fed) t.fed = q.fed; if (q.glut) t.glut = q.glut; t.stock = q.stock; t.level = q.level; t.taken = q.taken; if (q.up) t.up = q.up;
 			if (t.kind === 'town') {
 				t.growth = q.growth;
 				for (const c of t.homes) if (!q.homes.includes(c)) { s.siteAt[c] = -1; t.cells = t.cells.filter(k => k !== c); }

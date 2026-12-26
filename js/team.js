@@ -21,7 +21,7 @@ const CMD = {
 	slots(i) { return this.expand(this.garage(i)); }, civic(c, kind, size) { return this.buildCivic(c, kind, size); }, raze(c) { return this.remove(c); },
 	soil(kind, c, size, h, skip) { const p = this.planSoil(kind, c, size, h, new Set(skip)); return this.buildSoil(p) && p.list.map(q => q[0]); },
 	lift(stops, k) { return this.stop(stops[0])?.tracks ? this.buildLift(stops, k) : this.buildPave(stops, k); }, yard(i) { return this.buildYard(this.station(i)); },
-	rule(k, v) { this.setRule(k, v); return true; }, fuel(v) { if (['free', 'norm', 'hard'].includes(v)) this.opts.fuel = v; return true; },
+	rule(k, v) { this.setRule(k, v); return true; }, fuel(v) { if (['free', 'norm', 'hard'].includes(v) && !(v === 'free' && this.eco.strict)) this.opts.fuel = v; return true; },
 	recall(i) { const t = this.train(i); if (t) this.recall(t); return t; }, dump(ids) { for (const i of ids) { const t = this.mover(i); if (t) this.dump(t); } return true; },
 	home(i) { const t = this.mover(i); if (t.home === undefined) return false; if (this.kindOf(t) === 'train') return this.homeTrain(t, !t.home); this.sendHome(t, !t.home); return true; },
 	full(i) { const t = this.mover(i); t.full = !t.full; return true; }, wagon(i) { return this.addWagon(this.train(i)); }, unhook(i) { const t = this.train(i); return !!t && this.dropWagon(t); },
@@ -103,6 +103,7 @@ export const teamMethods = {
 		const close = u => {
 			this.fuelRate += (this.spent / dt - this.fuelRate) * Math.min(1, dt / 15); this.money -= u; this.year.upkeep += u;
 			if (this.loan) { const i = this.loan * this.eco.rate * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; }
+			if (this.eco.strict && !this.free && this.money < 0) { const i = -this.money * 0.4 * dt / (MONTH * 12); this.money -= i; this.year.upkeep += i; } // борг понад кредит
 			while (this.recent.length && this.recent[0][0] < this.time - 60) this.recent.shift();
 			if (fresh) { this.lastYear = this.year; this.year = this.freshYear(); }
 		};
@@ -115,7 +116,7 @@ export const teamMethods = {
 		if (this.era) { this.stepEra(dt); return; } // епохи йдуть і тоді, коли цілі сховано
 		const g = this.goalsOff && !t ? null : GOALS[this.goal]; if (!g) return; // цілі вимкнено в меню: стоять на місці
 		const [a, b] = this.goalNow();
-		if (a >= b) { this.goal++; if (t?.own) { t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(g.prize, 'prize'); } }); this.unseat(); } else this.earn(g.prize, 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); }
+		if (a >= b) { this.goal++; if (t?.own) { t.players.forEach((q, p) => { if (q) { this.seat(p); this.earn(this.prizeOf(g.prize), 'prize'); } }); this.unseat(); } else this.earn(this.prizeOf(g.prize), 'prize'); this.listen('goal', g); } else if (this.razed && !this.possible(this.goal)) { this.goal++; this.listen('skip', g); }
 	},
 	/** Поточна ціль: [зроблено, треба]. Перевезене гравцями з різними касами додається. */
 	goalNow() {

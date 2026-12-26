@@ -891,3 +891,28 @@ export function pylons() {
 		s.drain(); ok('pylons: old ones leave the water', s.poles.size < 7 && [...s.poles.keys()].every(c => s.ashore(c))); const seen = new Set([chain[0]]); for (const c of seen) for (const e of s.poles.get(c).to) seen.add(e); ok('pylons: and stay connected', seen.has(chain[6]) && seen.size === s.poles.size); }
 	return out;
 }
+
+/** Надлишок на ринку й сувора економіка. */
+const EASY6 = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'hard', plan: 'n' };
+export function glut() {
+	const easy = EASY6, out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), make = eco => { const s = Object.assign(new Sim(21, { ...easy, size: 'm', eco }), { nextCall: 1e9 }); s.money = 1e5; return s; };
+	const s = make('hard'), town = s.sites.find(q => q.kind === 'town'), room = s.buysOf(town, 'pax'); s.sate(town, 'pax', room); ok('glut: full price up to the limit', s.fresh(town, 'pax') === 1);
+	s.sate(town, 'pax', room); ok('glut: twice as much halves the price', Math.abs(s.fresh(town, 'pax') - 0.5) < 0.01); ok('glut: other cargo keeps its price', s.fresh(town, 'food') === 1); s.sate(town, 'pax', room * 9); ok('glut: never below the floor', s.fresh(town, 'pax') === s.eco.low);
+	const text = s.save(), b = Sim.load(text); ok('glut: saved with the island', b.fresh(b.sites[town.id], 'pax') === s.eco.low); for (let i = 0; i < 12000; i++) s.step(0.05); ok('glut: goes away with time', s.fresh(town, 'pax') > 0.9);
+	const c = make('calm'), t2 = c.sites.find(q => q.kind === 'town'); c.sate(t2, 'pax', 9999); ok('glut: none in the calm economy', c.fresh(t2, 'pax') === 1); const n = make('norm'), t3 = n.sites.find(q => q.kind === 'town'); n.sate(t3, 'pax', 9999); ok('glut: mild in the usual economy', n.fresh(t3, 'pax') === 0.7);
+	s.act(0, 'fuel', ['norm']); s.act(0, 'fuel', ['free']); ok('hard: fuel cannot be made free', s.opts.fuel === 'norm'); s.act(0, 'fuel', ['hard']); ok('hard: other prices can be chosen', s.opts.fuel === 'hard');
+	const old = JSON.parse(text); for (const q of old.sites) delete q.glut; ok('glut: old islands open', Sim.load(JSON.stringify(old)).fresh(s.sites[town.id], 'pax') > 0);
+	const d = make('hard'); d.money = -1000; for (let i = 0; i < 20 * MONTH * 12; i++) d.step(0.05); ok('hard: debt grows', d.money < -1300); return out;
+}
+/** Вкладка «Маршрути»: сталий порядок і три покращення. */
+export async function routes() {
+	const { makeRoutes } = await import('/js/routes.js'), easy = EASY6, out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), s = Object.assign(new Sim(21, easy), { nextCall: 1e9 }); s.money = 1e6; s.total = 1e5;
+	const coal = s.sites.find(q => q.kind === 'coalmine'), power = s.sites.find(q => q.kind === 'power'), towns = s.sites.filter(q => q.kind === 'town'), lay = (a, b, k) => { const p = connectRoad(s, a, b, k === 1); if (!p) return null; depotBy(s, p[0].cells[0]); return s.buyCar(k, p.map(q => q.id)); };
+	const x = lay(coal, power, 1), y = lay(towns[0], towns[1], 0); ok('ways: two routes are ready', !!x && !!y); if (!x || !y) return out; s.duplicate(x); let rev = 0; const prefs = {}, went = [];
+	const R = makeRoutes({ btn: (a, t, c = '', off) => `<button data-act="${a}"${off ? ' disabled' : ''}>${t}</button>`, esc: t => t, fmt: String, signed: String, ic: () => '', chip: () => '', picture: () => '', vista: () => '', prefs, keep() {}, sim: () => s, rev: () => rev, alarm: () => null, sure: () => '', done() {}, run: (n, a, then) => { went.push(n); rev++; const got = s.act(0, n, a); then?.(got); return got; } });
+	const order = () => [...R.html().matchAll(/data-act="route (\d+)"/g)].map(m => +m[1]).join(), first = order(); ok('ways: every route has a card', first.split(',').length === 2); s.balance = r => ({ net: r.id === y.route ? 900 : 1, income: 0, fuel: 0, keep: 0, months: 9, bad: false }); ok('ways: money does not move the cards', order() === first);
+	R.set('sort:net'); const byNet = order(); ok('ways: by profit on request', byNet.startsWith(String(y.route))); s.balance = r => ({ net: r.id === y.route ? 1 : 900, income: 0, fuel: 0, keep: 0, months: 9, bad: false }); ok('ways: and it stays while the page is open', order() === byNet); R.fresh(); ok('ways: a new look sorts again', order() !== byNet); R.set('sort:age');
+	const r = s.route(x.route), type = x.type; R.raise(r.id, 'way'); ok('ways: the road alone', went.join() === 'lift' && x.type === type); went.length = 0; R.raise(r.id, 'ride'); ok('ways: the cars alone', went.join() === 'renew' && s.riders(r).every(t => t.type !== type)); ok('ways: nothing left to improve', R.raise(r.id, 'both') === 0 && !R.html().includes(`uplift ${r.id}"`));
+	went.length = 0; R.raise(y.route, 'both'); ok('ways: all at once', went.sort().join() === 'lift,renew'); ok('ways: the plant shows its routes', R.at(coal).includes(`route ${r.id}"`) && R.at(coal).includes('dup ') && !R.at(coal).includes(`route ${y.route}"`)); ok('ways: a quiet plant shows none', R.at({ id: -1 }) === '');
+	s.startTeam('a', 'Анна', { touch: 'own' }); s.joinTeam('b', 'Богдан'); s.me = 1; s.unseat(); R.set('who:me'); ok('ways: a friend sees only own routes', order() === ''); R.set('who:all'); ok('ways: or everybody\'s without buttons', order().split(',').length === 2 && !/data-act="(uplift|upride|upboth|dup) /.test(R.html())); return out;
+}
