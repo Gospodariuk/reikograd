@@ -14,8 +14,8 @@ export const ghostMethods = {
 	/** Частина key у клітинці c, піднята на lift. */
 	part(key, make, c, ry, lift = 0) { return { key, make, x: cx(c), y: this.sim.deck(cx(c), cz(c)) + lift, z: cz(c), ry, cell: c }; },
 	/** Платформи станції: tracks рядами, axis напрямок. own: лише ті, що стоять біля цих колій. */
-	platforms(tracks, axis, own = null) {
-		const s = this.sim, up = c => s.deck(cx(c), cz(c)), out = [], row = t => (axis ? cz(t[0]) : cx(t[0])), next = i => i + 1 < tracks.length && row(tracks[i + 1]) - row(tracks[i]) === 1;
+	platforms(tracks, axis, own = null, level) { // level: висота майбутнього майданчика
+		const s = this.sim, up = c => level ?? s.deck(cx(c), cz(c)), out = [], row = t => (axis ? cz(t[0]) : cx(t[0])), next = i => i + 1 < tracks.length && row(tracks[i + 1]) - row(tracks[i]) === 1;
 		const lay = (t, kind, far, near = t) => { // far: з боку більшої координати
 			if (own && !own.includes(t) && !own.includes(near)) return; const a = t[0], b = t[t.length - 1], flip = far === !!axis, tilt = Math.atan2(up(b) - up(a), t.length - 1);
 			out.push({ key: `plat:${t.length}${kind}`, make: () => platform(t.length, kind), x: (cx(a) + cx(b)) / 2, y: t.reduce((n, c) => n + up(c), 0) / t.length, z: (cz(a) + cz(b)) / 2, ry: (axis ? HALF : 0) + (flip ? Math.PI : 0), rx: flip ? tilt : -tilt, l: t.length });
@@ -37,8 +37,8 @@ export const ghostMethods = {
 	planParts(tool, p, extra) {
 		const s = this.sim, c = p.cells?.[0]; if (!p.cells || p.cells.some(k => k < 0)) return null; const road = k => (s.road[k] ? [] : [this.part('roadbed', roadbed, k, p.axis ? HALF : 0, 0.02)]);
 		if (tool === 'station') {
-			const row = t => (p.axis ? cz(t[0]) : cx(t[0])), all = [...(p.join && !p.why ? p.join.tracks : []), ...p.tracks].sort((a, b) => row(a) - row(b)), up = k => s.deck(cx(k), cz(k));
-			return [...this.platforms(all, p.axis, p.tracks), ...p.tracks.map(t => { const a = t[0], b = t[t.length - 1], tilt = Math.atan2(up(b) - up(a), t.length - 1), flip = !!p.axis; return { key: 'trackbed:' + t.length, make: () => trackbed(t.length), x: (cx(a) + cx(b)) / 2, y: t.reduce((n, k) => n + up(k), 0) / t.length + 0.02, z: (cz(a) + cz(b)) / 2, ry: p.axis ? HALF : 0, rx: -tilt }; })];
+			const row = t => (p.axis ? cz(t[0]) : cx(t[0])), all = [...(p.join && !p.why ? p.join.tracks : []), ...p.tracks].sort((a, b) => row(a) - row(b)), up = k => p.level ?? s.deck(cx(k), cz(k));
+			return [...this.platforms(all, p.axis, p.tracks, p.level), ...p.tracks.map(t => { const a = t[0], b = t[t.length - 1], tilt = Math.atan2(up(b) - up(a), t.length - 1), flip = !!p.axis; return { key: 'trackbed:' + t.length, make: () => trackbed(t.length), x: (cx(a) + cx(b)) / 2, y: t.reduce((n, k) => n + up(k), 0) / t.length + 0.02, z: (cz(a) + cz(b)) / 2, ry: p.axis ? HALF : 0, rx: -tilt }; })];
 		}
 		if (tool === 'halt') return [...road(c), this.part('halt', halt, c, p.axis === 1 ? HALF : 0, 0.03)];
 		if (tool === 'dock') return p.side === undefined ? [...road(c), this.part('dock:false:000', () => dock(false, ZERO), c, p.axis === 1 ? HALF : 0, 0.03)] : [c, ...(p.wing || []).filter((_, i) => i % 2 === 0)].flatMap(road).concat(this.stopParts({ cells: [c], cargo: true, yard: p.yard >= 0 ? p.yard : c, side: p.side, axis: p.axis, wing: p.wing }));

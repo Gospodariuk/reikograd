@@ -144,6 +144,7 @@ export const railMethods = {
 		let why = ''; const top = cells[0], end = cells[cells.length - 1];
 		if (cells.some(k => k < 0 || this.siteAt[k] >= 0 || this.hasRoad(k) || this.shedAt[k])) why = 'Тут зайнято';
 		else if (cells.some(k => this.stationAt[k])) why = 'Тут уже є станція';
+		else if (cells.some(k => [axis ? 0 : 1, axis ? 2 : 3].some(d => { const b = this.next(k, d); return b >= 0 && (this.shedAt[b] || this.depotAt[b]); }))) why = 'Поруч депо: платформі не вистачить місця';
 		else if (cells.some(k => this.H[k] < 0.25)) why = 'Станцію не можна ставити на воді';
 		else if (Math.abs(this.H[top] - this.H[end]) > 0.4 || cells.some(k => Math.abs(this.H[k] - this.H[c]) > 0.25)) why = 'Занадто стрімкий схил';
 		else if (cells.some(k => this.rail[k] & bad)) why = 'Колія тут повертає';
@@ -157,8 +158,29 @@ export const railMethods = {
 		const all = join ? [...join.cells, ...cells] : cells, sites = why ? [] : this.near(all);
 		return { cells, sites, join, why, cost: (join ? EXTRA_TRACK : PRICE.station) + LONGER * (len - 3) + cells.reduce((s, k) => s + (k < 0 ? 0 : !this.rail[k] ? RAILS[kind].price : Math.max(0, RAILS[kind].price - RAILS[this.railKind[k]].price)), 0) };
 	},
-	/** Кілька паралельних колій одразу, клітинка c на середній. Одна колія: те саме, що planStation. */
+	/** Рівний майданчик під станцію: cells і вільна смуга довкола на висоті level, щоб ні колія, ні платформа не йшли схилом. ok: чи витримають сусідні колії. */
+	levelPad(cells, level) {
+		const own = new Set(cells), next = new Map(), high = k => Math.max(DECK, next.get(k) ?? this.H[k]), steep = (k, d) => { const b = this.next(k, d); return b >= 0 && Math.abs(high(k) - high(b)) > (d > 3 ? 0.62 : 0.5); }; for (const k of cells) next.set(k, level);
+		const used = k => this.siteAt[k] >= 0 || this.hasRoad(k) || this.haltAt[k] || this.depotAt[k] || this.shedAt[k] || this.stationAt[k];
+		for (const c of cells) for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
+			const x = cx(c) + u, z = cz(c) + v, k = id(x, z); if (x < 1 || z < 1 || x >= N - 1 || z >= N - 1 || own.has(k) || next.has(k) || used(k) || this.H[k] < 0.25) continue; next.set(k, level);
+			let bad = bitsOf(this.rail[k]).some(d => steep(k, d)); // не створюємо урвищ біля чужих споруд і колій
+			for (let b = -1; b <= 1 && !bad; b++) for (let a = -1; a <= 1 && !bad; a++) { const e = id(x + a, z + b); if (!own.has(e) && (used(e) || this.rail[e]) && Math.abs(high(e) - level) > Math.max(0.6, Math.abs(high(e) - Math.max(DECK, this.H[k])))) bad = true; } if (bad) next.delete(k);
+		}
+		const list = [...next].filter(([k, h]) => Math.abs(this.H[k] - h) > 0.004); return { list, ok: cells.every(k => !bitsOf(this.rail[k]).some(d => steep(k, d))), cost: list.reduce((n, [k, h]) => n + Math.ceil(Math.abs(this.H[k] - h) * DOZER.soil), 0) };
+	},
+	/** Станції до версії 5.3.1 могли стояти на схилі: вирівнюємо їх один раз під час відкриття збереження. */
+	levelOld() {
+		for (const st of this.stations) if (!st.flat) { st.flat = 1; const cells = st.tracks.flat(), p = this.levelPad(cells, this.levelOf(cells)); if (p.ok) for (const [k, h] of p.list) this.H[k] = h; }
+	},
+	levelOf(cells) { return Math.round(Math.max(DECK, cells.reduce((n, k) => n + this.H[k], 0) / cells.length) * 100) / 100; },
+	/** Кілька паралельних колій одразу з рівним майданчиком. */
 	planTracks(c, axis, len = 3, kind = 0, count = 1) {
+		const p = this.planRows(c, axis, len, kind, count); if (p.why) return { ...p, soil: [] }; const level = p.join ? this.levelOf(p.join.cells) : this.levelOf(p.cells), pad = this.levelPad(p.cells, level);
+		return pad.ok ? { ...p, level, soil: pad.list, cost: p.cost + pad.cost } : { ...p, soil: [], sites: [], why: 'Занадто стрімкий схил' };
+	},
+	/** Кілька паралельних колій одразу, клітинка c на середній. Одна колія: те саме, що planStation. */
+	planRows(c, axis, len = 3, kind = 0, count = 1) {
 		if (!(count > 1)) { const p = this.planStation(c, axis, len, kind); return { ...p, tracks: [p.cells] }; } count = Math.min(count, TRACKS);
 		const s = axis ? 2 : 1, rows = []; let k = c; for (let i = (count - 1) >> 1; i > 0 && k >= 0; i--) k = this.next(k, opp8(s)); for (let i = 0; i < count; i++) { rows.push(k); if (k >= 0) k = this.next(k, s); }
 		const list = rows.map(q => (q < 0 ? { cells: [-1], cost: 0, why: 'Тут зайнято' } : this.planStation(q, axis, len, kind))), join = list.map(p => p.join).find(Boolean) || null; let why = list.map(p => p.why).find(Boolean) || '';
@@ -170,16 +192,16 @@ export const railMethods = {
 	/** Найбільше вагонів для маршруту: щоб потяг уміщався на кожній його станції. */
 	fit(stops) { let n = 99; for (const i of stops) { const st = this.station(i); if (st) n = Math.min(n, wagonsAt(Math.max(...st.tracks.map(t => t.length)))); } return n; },
 	buildStation(c, axis, len = 3, kind = 0, count = 1) {
-		const p = this.planTracks(c, axis, len, kind, count); if (p.why || !this.pay(p.cost, 'build')) return null; let st = p.join; this.gauge(p.cells, kind);
+		const p = this.planTracks(c, axis, len, kind, count); if (p.why || !this.pay(p.cost, 'build')) return null; let st = p.join; this.gauge(p.cells, kind); for (const [k, h] of p.soil) this.H[k] = h;
 		if (st) { st.tracks.push(...p.tracks); st.tracks.sort((a, b) => (axis ? cz(a[0]) - cz(b[0]) : cx(a[0]) - cx(b[0]))); st.cells = st.tracks.flat(); } else {
 			const base = p.sites[0] ? p.sites[0].name : 'Роз\'їзд', same = this.stations.filter(s => s.base === base).length;
-			st = { id: this.nextId++, base, name: same ? `${base} ${same + 1}` : base, cells: p.cells, tracks: p.tracks, axis, up: { speed: 0, pack: 0, reach: 0 } }; this.stations.push(st);
+			st = { id: this.nextId++, base, name: same ? `${base} ${same + 1}` : base, cells: p.cells, tracks: p.tracks, axis, flat: 1, up: { speed: 0, pack: 0, reach: 0 } }; this.stations.push(st);
 		}
 		for (const t of p.tracks) for (let i = 1; i < t.length; i++) this.link(t[i - 1], t[i]);
 		for (const k of p.cells) { this.stationAt[k] = st.id; this.tree[k] = 0; }
 		const near = [...p.cells];
 		for (const t of p.tracks) for (const [k, h] of [[t[0], axis ? 3 : 0], [t[t.length - 1], axis ? 1 : 2]]) if (!(this.rail[k] >> h & 1)) { const e = this.facing(k, h); if (e >= 0) { this.link(k, e); near.push(e); } }
-		this.listen('station', st); this.touch(near); return st;
+		if (p.soil.length) this.listen('soil', p.soil.map(q => q[0])); this.listen('station', st); this.touch(near); return st;
 	},
 	/** Знести станційну колію під клітинкою c, а з останньою колією і станцію. */
 	removeTrack(c) {
@@ -202,8 +224,10 @@ export const railMethods = {
 	shed(i) { return this.sheds.find(q => q.id === i); },
 	/** Чи йде повз ріг клітинки c навскісна колія: стіни й ворота стояли б на рейках. */
 	tight(c) { return [0, 2].some(a => [1, 3].some(b => { const p = this.next(c, a), q = this.next(c, b); return p >= 0 && q >= 0 && (this.rail[p] >> this.dir8(p, q) & 1) > 0; })); },
+	/** Чи виходить на клітинку c довгий бік станційної колії: там платформа. */
+	platformBy(c) { return [0, 1, 2, 3].some(d => { const k = this.next(c, d), st = k >= 0 && this.stationAt[k] && this.station(this.stationAt[k]); return !!st && (d & 1) === (st.axis ? 0 : 1); }); },
 	planShed(c, dir) {
-		let why = ''; if (this.tight(c)) why = 'Занадто близько до навскісної колії. Поставте депо за клітинку далі або біля прямої колії'; else if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято'; else if (this.H[c] < 0.25) why = 'Депо не можна ставити на воді';
+		let why = ''; if (this.platformBy(c) && !this.stationAt[c]) why = 'Тут платформа станції. Поставте депо далі, біля звичайної колії'; else if (this.tight(c)) why = 'Занадто близько до навскісної колії. Поставте депо за клітинку далі або біля прямої колії'; else if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято'; else if (this.H[c] < 0.25) why = 'Депо не можна ставити на воді';
 		const fit = d => { const b = this.next(c, d); if (why || b < 0 || !this.rail[b] || this.canLink(c, d) < 0) return -1; const j = this.merge(b, opp8(d)); return j < 0 ? -1 : j; };
 		const list = [0, 1, 2, 3].map(k => (dir + k) & 3).map(d => [d, fit(d)]).filter(q => q[1] >= 0).sort((a, b) => a[1] - b[1]), to = list[0];
 		return { cells: [c], dir: to ? to[0] : dir, linked: !!to, cost: PRICE.shed, why };

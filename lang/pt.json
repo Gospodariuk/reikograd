@@ -1622,6 +1622,9 @@
 "Пропустити": "Pular",
 "Оновити до версії {}": "Atualizar para a versão {}",
 "Оновлюємо…": "Atualizando…",
-"Коли виходить оновлення, посередині екрана з'являється вікно: яка версія вийшла і що в ній нового. Можна оновити гру одразу або пропустити": "Quando sai uma atualização, aparece uma janela no meio da tela: qual é a versão e o que há de novo. Dá para atualizar o jogo na hora ou pular",
-"Після оновлення гра сама повертається на той самий острів": "Depois da atualização o jogo volta sozinho para a mesma ilha"
+"Поруч депо: платформі не вистачить місця": "Há uma garagem mesmo ao lado: não há espaço para a plataforma",
+"Тут платформа станції. Поставте депо далі, біля звичайної колії": "Aqui fica a plataforma da estação. Coloque a garagem mais longe, junto a uma via comum",
+"Тут платформа станції. Поставте депо далі від неї": "Aqui fica a plataforma da estação. Coloque a garagem mais longe dela",
+"Депо більше не можна поставити на платформу станції, а станцію впритул до депо": "Já não se pode colocar uma garagem na plataforma da estação, nem uma estação encostada a uma garagem",
+"Станції завжди рівні: на схилі гра сама готує під них рівний майданчик. Старі станції вирівняються, коли ви відкриєте острів": "As estações são sempre planas: numa encosta o jogo prepara um terreno nivelado. As estações antigas são niveladas ao abrir a ilha"
 }

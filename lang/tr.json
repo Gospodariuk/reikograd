@@ -1622,6 +1622,9 @@
 "Пропустити": "Atla",
 "Оновити до версії {}": "{} sürümüne güncelle",
 "Оновлюємо…": "Güncelleniyor…",
-"Коли виходить оновлення, посередині екрана з'являється вікно: яка версія вийшла і що в ній нового. Можна оновити гру одразу або пропустити": "Güncelleme çıktığında ekranın ortasında bir pencere açılır: hangi sürüm olduğu ve yenilikler. Oyunu hemen güncelleyebilir ya da atlayabilirsiniz",
-"Після оновлення гра сама повертається на той самий острів": "Güncellemeden sonra oyun kendiliğinden aynı adaya döner"
+"Поруч депо: платформі не вистачить місця": "Hemen yanında garaj var: platforma yer kalmıyor",
+"Тут платформа станції. Поставте депо далі, біля звичайної колії": "Burada istasyon platformu var. Garajı daha uzağa, sıradan bir rayın yanına koyun",
+"Тут платформа станції. Поставте депо далі від неї": "Burada istasyon platformu var. Garajı ondan daha uzağa koyun",
+"Депо більше не можна поставити на платформу станції, а станцію впритул до депо": "Garaj artık istasyon platformuna, istasyon da garajın dibine konamaz",
+"Станції завжди рівні: на схилі гра сама готує під них рівний майданчик. Старі станції вирівняються, коли ви відкриєте острів": "İstasyonlar her zaman düzdür: yamaçta oyun onlar için düz bir zemin hazırlar. Eski istasyonlar adayı açtığınızda düzleşir"
 }

@@ -144,6 +144,7 @@ export const roadMethods = {
 	planDepot(c, dir) {
 		let why = '';
 		if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято';
+		else if (this.platformBy(c)) why = 'Тут платформа станції. Поставте депо далі від неї';
 		else if (this.H[c] < 0.25) why = 'Депо не можна ставити на воді';
 		const joins = d => { const b = this.next(c, d); return b >= 0 && this.hasRoad(b) && this.roadFree(b, opp(d)) && Math.abs(this.H[b] - this.H[c]) <= 0.5; };
 		const to = [dir, (dir + 1) & 3, (dir + 2) & 3, (dir + 3) & 3].find(joins);

@@ -853,7 +853,7 @@ export class Sim {
 				if (q.land) { for (const c of q.land) if (s.siteAt[c] < 0) s.claim(t, c); t.cells = q.land; } else s.streets(t);
 			}
 		});
-		s.loadGrid(d); for (const q of s.stations) q.tracks ||= [q.cells]; s.sheds = d.sheds || []; for (const q of s.sheds) s.shedAt[q.cell] = q.id;
+		s.loadGrid(d); for (const q of s.stations) q.tracks ||= [q.cells]; s.sheds = d.sheds || []; for (const q of s.sheds) s.shedAt[q.cell] = q.id; s.levelOld();
 		s.signals = (d.signals || []).map(({ kind, ...q }) => q); // до 1.9.3 були вхідні, вихідні й прохідні
 		const ways = d.ways || []; for (let i = 0; i < ways.length; i += 2) s.ways.set(ways[i], ways[i + 1]); s.indexSignals();
 		s.trains = d.trains.map(({ trace, way, ...t }) => {
