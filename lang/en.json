@@ -2394,6 +2394,8 @@
 "Новий завод, що з'явився біля готової дороги, одразу отримує заїзд": "A new factory that appears by an existing road gets its driveway at once",
 "У дереві розвитку можна купувати одразу: натисніть зелену кнопку з ціною на картці, окрему панель відкривати не треба": "You can buy right in the tech tree: press the green button with the price on a card, no need to open a separate panel",
 "Купити": "Buy",
+"Після купівлі дерево розвитку більше не закривається: у вікні новинки натисніть «Назад до дерева» й купуйте далі або подивіться на новий завод": "The tech tree no longer closes after a purchase: in the news window press “Back to the tree” and keep buying, or go and see the new factory",
+"Назад до дерева": "Back to the tree",
 "Кнопки спрацьовують із першого дотику: раніше натискання могло загубитися, якщо напис на екрані саме оновлювався. На телефоні точніше вибираються заводи й станції": "Buttons respond to the first touch: a press could get lost if a label on the screen was updating at that moment. On a phone, factories and stations are easier to select",
 "Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку": "Made a mistake? Right-click and the stop disappears from the list",
 "Вибрали не ту станцію для нового транспорту? Натисніть один раз правою кнопкою миші, і вона зникне з маршруту. На телефоні є хрестик біля кожної зупинки": "Picked the wrong station for a new vehicle? Right-click once and it disappears from the route. On a phone there is a cross next to every stop",

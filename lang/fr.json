@@ -2394,6 +2394,8 @@
 "Новий завод, що з'явився біля готової дороги, одразу отримує заїзд": "Une nouvelle usine apparue près d’une route existante reçoit tout de suite son entrée",
 "У дереві розвитку можна купувати одразу: натисніть зелену кнопку з ціною на картці, окрему панель відкривати не треба": "Vous pouvez acheter directement dans l’arbre de développement : appuyez sur le bouton vert avec le prix sur la carte, sans ouvrir de panneau",
 "Купити": "Acheter",
+"Після купівлі дерево розвитку більше не закривається: у вікні новинки натисніть «Назад до дерева» й купуйте далі або подивіться на новий завод": "L’arbre de développement ne se ferme plus après un achat : appuyez sur « Retour à l’arbre » dans la fenêtre et continuez vos achats, ou allez voir la nouvelle usine",
+"Назад до дерева": "Retour à l’arbre",
 "Кнопки спрацьовують із першого дотику: раніше натискання могло загубитися, якщо напис на екрані саме оновлювався. На телефоні точніше вибираються заводи й станції": "Les boutons réagissent dès le premier appui : avant, un appui pouvait se perdre si un texte se mettait à jour à ce moment-là. Sur téléphone, les usines et les stations se choisissent plus facilement",
 "Помилилися? Натисніть правою кнопкою миші, і зупинка зникне зі списку": "Une erreur ? Faites un clic droit et l'arrêt disparaît de la liste",
 "Вибрали не ту станцію для нового транспорту? Натисніть один раз правою кнопкою миші, і вона зникне з маршруту. На телефоні є хрестик біля кожної зупинки": "Mauvaise station choisie pour un nouveau véhicule ? Faites un clic droit et elle disparaît de la ligne. Sur téléphone, il y a une croix à côté de chaque arrêt",

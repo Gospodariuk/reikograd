@@ -178,7 +178,7 @@ function use(s, same = false) {
 		if (e === 'called' && ours(d.q)) news(`${s.sites[d.q.site].name}: ${CALLS[d.q.kind][d.good ? 'done' : 'fail']}${d.good ? '. +60' : ''}`);
 		if (e === 'town') { const t = d.s; view.clearTrees(t.cells); view.town(t); news(`${t.name} тепер ${TOWN_LEVELS[t.level - 1].name}, рівень ${t.level}.${d.fresh ? ` +${fmt(200 * t.level)}` : ''}`); SFX.win(); const l = d.fresh ? Object.values(CULTURE).filter(k => k.level === t.level) : []; if (l.length) news(`${t.name}: тепер можна збудувати: ${l.map(k => k.name.toLowerCase()).join(', ')}`); }
 		if (e === 'grid') view.gridChanged(d); if (e === 'street') { rev++; view.clearTrees(d.cells); view.town(d, true); }
-		if (e === 'rise') { rev++; view.rise(d, !$('epoch').hidden); }
+		if (e === 'rise') { rev++; view.rise(d, !$('epoch').hidden || queue8.length > 0); }
 		if (e === 'study') { if (!study.on) learnt8++; news(`Вивчено: ${study.name(d)}. +${fmt(s.bonusOf(d))}`); SFX.win(); }
 		if (e === 'learn') { const q = nodeOf(d.id); if (d.stage) { view.restyle(); news(`Почалася ${ERAS[d.stage].name.toLowerCase()}: з нею нові заводи й транспорт`); } if (s.team && d.by !== s.me) { news(`${s.team.players[d.by]?.name || ''}: відкрито «${study.name(q)}»`); SFX.win(); } else bought(q, d.fresh, d.stage); }
 		if (e === 'age') setTimeout(() => { if (sim !== s) return; streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; if (later(tool)) setTool('look'); use(s, true); news(d.pick ? `Тепер на острові ${ERAS[d.n].name.toLowerCase()}` : 'Знову відкрито всі епохи'); draw(); });
@@ -366,24 +366,27 @@ function finder(c, map) {
 /** Місця в депо й кнопка розширити. */
 const room5 = q => { const n = q.lvl || 0, p = SLOT_PRICE[n]; return `<div class="item"><div class="grow"><b>Місць у депо: ${sim.slots(q)}</b>${p ? `<span>Після розширення: ${SLOTS[n + 1]}</span>` : ''}${steps(n, SLOT_PRICE.length)}</div>${p ? btn('slots ' + q.id, fmt(p), '', sim.money < p) : '<b class="good">готово</b>'}</div>`; };
 // --- Вікно новинки ------------------------------------------------------------------------
-let paused = null, risen = [];
+let paused = null, risen = [], queue8 = []; // queue8: заводи, куплені в дереві. Вони виростуть, щойно дерево закриють, щоб гравець це побачив
 /** Велике вікно посередині. party: святкове, fresh: заводи, що з'явилися. */
-function epoch({ color, small, title, text, body, party, fresh = [], end }) {
-	const box = $('epoch'); risen = fresh; view.hold = fresh.length > 0; if (paused === null && !T.room) { paused = speed; speed = 0; }
+function epoch({ color, small, title, text, body, party, fresh = [], end, tree }) {
+	const box = $('epoch'); risen = fresh; view.hold = fresh.length + queue8.length > 0; if (paused === null && !T.room) { paused = speed; speed = 0; }
 	if (party) { [0, 260, 520, 1100].forEach((t, i) => setTimeout(() => beep([[[392, 0, 0.3], [494, 0, 0.3], [587, 0, 0.3]], [[440, 0, 0.3], [554, 0, 0.3], [659, 0, 0.3]], [[494, 0, 0.5], [622, 0, 0.5], [740, 0, 0.5]], [[523, 0, 1.2], [659, 0, 1.2], [784, 0, 1.2], [1047, 0.1, 1.4]]][i], 'triangle', 0.05), t)); }
 	const bits = party ? Array.from({ length: 70 }, (_, i) => `<i style="left:${(i * 37) % 100}%;background:${['#ff5a4e', '#ffc83d', '#4fd08a', '#5db4ff', '#a24bff'][i % 5]};animation-delay:${(i * 0.083 % 2.6).toFixed(2)}s;animation-duration:${(2.6 + i * 0.31 % 2).toFixed(2)}s"></i>`).join('') : '';
-	box.innerHTML = `<div class="rain" aria-hidden="true">${bits}</div><section class="card ${party ? 'party' : ''}" role="dialog" aria-label="${title}" style="--era:${color}"><div class="crown"><small>${small}</small><h1 class="cap">${title}</h1><p>${text}</p></div><div class="body">${body}</div><div class="wrap">${fresh.length ? btn('newcomers', 'Показати нові заводи', 'main') : ''}${btn('dawn', end, fresh.length ? '' : 'main')}</div></section>`;
+	box.innerHTML = `<div class="rain" aria-hidden="true">${bits}</div><section class="card ${party ? 'party' : ''}" role="dialog" aria-label="${title}" style="--era:${color}"><div class="crown"><small>${small}</small><h1 class="cap">${title}</h1><p>${text}</p></div><div class="body">${body}</div><div class="wrap">${fresh.length ? btn('newcomers', 'Показати нові заводи', 'main') : ''}${tree ? btn('dawn', 'Назад до дерева', fresh.length ? '' : 'main') + btn('dusk8', end) : btn('dawn', end, fresh.length ? '' : 'main')}</div></section>`;
 	box.hidden = false; box.querySelector('.main').focus({ preventScroll: true });
 }
 /** Куплено вузол дерева: що тепер можна. stage: номер епохи, яка щойно почалася, або 0. */
 function bought(q, fresh, stage) {
-	ACT.untree(); epoch({ color: ERAS[q.t].color, small: 'Відкрито!', title: study.name(q), text: stage ? `Почалася ${ERAS[stage].name.toLowerCase()}: з нею нові заводи й транспорт` : '', party: true, fresh, end: 'Грати далі',
+	const tree = study.on; if (tree) { study.open(q.id); study.glance($('study')); } // дерево лишається під вікном: можна одразу купувати далі
+	epoch({ tree, color: ERAS[q.t].color, small: 'Відкрито!', title: study.name(q), text: stage ? `Почалася ${ERAS[stage].name.toLowerCase()}: з нею нові заводи й транспорт` : '', party: true, fresh, end: 'Грати далі',
 		body: (fresh.length ? `<p><b>Нових заводів і шахт на острові: ${fresh.length}</b></p>` : '') + `<h2>Що відкриває</h2>${fresh5(study.gives(q))}` });
 }
 /** Початок гри й довідка. */
 const greet = end => epoch({ color: '#2f9e62', small: 'Рейкоград', title: 'Дерево розвитку', text: 'Починаєте з машин. Далі залізниця, кораблі й літаки.', end,
 	body: `<h2>Як усе відкривається</h2><ol>${['Виконуйте завдання: наприклад, зробіть 1 000 дощок, і вивчите меблі', 'Вивчене купуйте за монети в дереві розвитку', 'Нові заводи одразу з\'являться на острові, а транспорт у магазині'].map(t => `<li>${t}</li>`).join('')}</ol><h2>З чого почати</h2><ol>${['Натисніть на вугільну шахту: стрілки покажуть найближчу електростанцію', 'Протягніть дорогу від шахти до електростанції', 'Поставте депо біля дороги, купіть вантажівку й натисніть на обидва заводи'].map(t => `<li>${t}</li>`).join('')}</ol><h2>Доступний транспорт</h2>${fresh5(study.gives(nodeOf('road0')))}` });
-function dawn() { if ($('epoch').hidden) return; $('epoch').hidden = true; $('epoch').innerHTML = ''; if (paused !== null) { speed = paused; paused = null; } if (view.hold) { view.hold = false; if (risen.length) { SFX.build(); news(`Нових заводів і шахт на острові: ${risen.length}`); } } risen = []; }
+function dawn() { if ($('epoch').hidden) return; $('epoch').hidden = true; $('epoch').innerHTML = ''; if (paused !== null) { speed = paused; paused = null; } queue8.push(...risen); risen = []; if (!study.on) sprout(); }
+/** Нові заводи виростають, коли острів уже видно. */
+function sprout() { if (!$('epoch').hidden) return; view.hold = false; if (queue8.length) { SFX.build(); news(`Нових заводів і шахт на острові: ${queue8.length}`); } queue8 = []; }
 /** Струм на картці міста або заводу. */
 function current(s) {
 	const k = SITES[s.kind], n = sim.netOf(s), pct = v => Math.round(v * 100) + '%'; if (later('line') && !n) return k.volt ? `<p class="muted">${BOLT} Для роботи потрібен струм.</p>` : ''; if (!n && !sim.poles.size && !k.volt && !sim.era) return '';
@@ -764,7 +767,7 @@ function setTool(t) {
 }
 const ACT = {
 	find: c => { page = c ? ['map', c] : ['map']; }, hunt: c => ACT.find(c), plant: k => { factory.tab = k; }, seek: i => { const s = sim.sites[+i]; visit5(s, Math.max(12, view.distGoal * 0.8)); }, dawn, about: () => greet('Грати далі'), slots: i => run('slots', [+i], q => { if (q) { SFX.build(); view.burst(q.cell); } }),
-	newcomers: () => { const l = risen, d = s => Math.hypot(s.x - view.look.x, s.z - view.look.z), s = l.reduce((b, q) => (!b || d(q) < d(b) ? q : b), null); dawn(); if (s) visit5(s, 24); },
+	newcomers: () => { const l = risen, d = s => Math.hypot(s.x - view.look.x, s.z - view.look.z), s = l.reduce((b, q) => (!b || d(q) < d(b) ? q : b), null); dawn(); ACT.untree(); if (s) visit5(s, 24); }, dusk8: () => { dawn(); ACT.untree(); },
 	/** Показує два об'єкти разом: «звідки:куди». */
 	look: v => { const [a, b] = v.split(':').map(i => sim.sites[+i]), d = between(a, b), c = page?.[0] === 'map' && page[1] || sim.offers(a).find(c => sim.takes(b, c)); page = null; aimed8 = { a, b, color: CARGO[c]?.color || '#ffc83d', till: performance.now() + 20000 }; view.follow = null; view.cab = false; view.jump((a.x + b.x) / 2, (a.z + b.z) / 2, Math.max(18, d * 1.75)); },
 	wing: i => { planeType = +i; }, class: v => { const pax = v === 'pax'; if (PLANES[planeType].pax !== pax) planeType = pax ? 0 : 1; }, plane: i => { ACT.train(i); page = ['plane', +i]; },
@@ -826,7 +829,7 @@ const ACT = {
 	scene: k => { scene = k; trouble = ''; aside(); if (k === 'team' || k === 'mates') T.ready(); if (k === 'version') { prefs.seen = VERSION; keepPrefs(); } if (k === 'new') { setup.lesson = prefs.taught || saves().length ? 'n' : 'y'; setup.coop = false; setup.seed = 1 + Math.random() * 1e6 | 0; preview(); } },
 	pick: v => { const [k, q] = v.split(':'); setup[k] = q; if (/^(land|size|towns|sites|mode)$/.test(k)) preview(); else if (k !== 'lesson') sim.opts[k] = q; }, step: k => { create.step = k; $('start').scrollTop = 0; }, preset: k => { create.preset(setup, k); preview(); }, surprise: () => { create.surprise(setup); ACT.reroll(); },
 	hall: k => { hall.tab = k; if (playing) credit(); drawHall(); }, tier: i => { hall.tier = +i; drawHall(); }, unhall: () => { $('hall').hidden = true; $('hall').innerHTML = ''; }, learn: id => run('learn', [id], ok => { if (ok) SFX.coin(); }),
-	tree: () => { learnt8 = 0; study.open(); showTree(); }, leaf: id => { if (grand8()) page = null; const was = study.on; learnt8 = 0; study.open(id); if (was) study.glance($('study')); else showTree(); }, grove: k => { study.turn(k); study.draw($('study')); study.see($('study'), true); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; }, where: k => { ACT.untree(); ACT.show(k); },
+	tree: () => { learnt8 = 0; study.open(); showTree(); }, leaf: id => { if (grand8()) page = null; const was = study.on; learnt8 = 0; study.open(id); if (was) study.glance($('study')); else showTree(); }, grove: k => { study.turn(k); study.draw($('study')); study.see($('study'), true); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; sprout(); }, where: k => { ACT.untree(); ACT.show(k); },
 	reroll: () => { setup.seed = 1 + Math.random() * 1e6 | 0; preview(); },
 	homeward: () => { page = null; const st = sim.stations[0] || sim.halts[0], c = st && mid(st); if (st) { view.follow = null; view.jump(cx(c), cz(c), 30); } },
 	conew: () => { ACT.scene('new'); setup.coop = true; }, coset: v => { const [k, q] = v.split(':'); setup.team[k] = q; }, cocreate: async () => { await preview(true); T.create(sim, setup.name.trim() || 'Спільний острів', setup.team); setup.name = ''; },
@@ -1142,7 +1145,7 @@ for (const w of [el, $('labels')]) w.addEventListener('wheel', e => { e.preventD
 const clampWheel = e => Math.max(-240, Math.min(240, e.deltaMode ? e.deltaY * 30 : e.deltaY));
 addEventListener('keydown', e => {
 	if (e.target.tagName === 'INPUT') { if (e.code === 'Enter' || e.code === 'Escape') e.target.blur(); return; }
-	if (!$('update').hidden) { if (e.code === 'Escape') ACT.skipnew(); return; } if (!$('hall').hidden) { if (e.code === 'Escape') ACT.unhall(); return; } if (!playing) return; if (study.on) { const k = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code]; if (e.code === 'Escape' || e.code === 'KeyT') ACT.untree(); else if (k !== undefined && !e.ctrlKey && !e.metaKey) ACT.lens(k); return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey && $('epoch').hidden) { e.preventDefault(); undo(); return; } if (e.ctrlKey || e.metaKey) return; if (photo.on) { if (e.code === 'Escape') { ACT.unphoto(); draw(); return; } if (e.code === 'Space') { e.preventDefault(); if (!T.room) ACT.speed(pace() ? 0 : 1); draw(); return; } if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { ACT.snap(); draw(); return; } keys.add(e.code); return; } if (!$('epoch').hidden) { if (e.code === 'Escape') dawn(); return; } keys.add(e.code); if (e.repeat) return;
+	if (!$('update').hidden) { if (e.code === 'Escape') ACT.skipnew(); return; } if (!$('hall').hidden) { if (e.code === 'Escape') ACT.unhall(); return; } if (!playing) return; if (study.on && !$('epoch').hidden) { if (e.code === 'Escape') dawn(); return; } if (study.on) { const k = { Equal: 1, NumpadAdd: 1, Minus: -1, NumpadSubtract: -1, Digit0: 0, Numpad0: 0 }[e.code]; if (e.code === 'Escape' || e.code === 'KeyT') ACT.untree(); else if (k !== undefined && !e.ctrlKey && !e.metaKey) ACT.lens(k); return; } if ((e.ctrlKey || e.metaKey) && e.code === 'KeyZ' && !e.shiftKey && $('epoch').hidden) { e.preventDefault(); undo(); return; } if (e.ctrlKey || e.metaKey) return; if (photo.on) { if (e.code === 'Escape') { ACT.unphoto(); draw(); return; } if (e.code === 'Space') { e.preventDefault(); if (!T.room) ACT.speed(pace() ? 0 : 1); draw(); return; } if (e.code === 'Enter' && e.target.tagName !== 'BUTTON') { ACT.snap(); draw(); return; } keys.add(e.code); return; } if (!$('epoch').hidden) { if (e.code === 'Escape') dawn(); return; } keys.add(e.code); if (e.repeat) return;
 	if (stroke) return; const n = /^Digit\d$/.test(e.code) ? (+e.code[5] + 9) % 10 : -1;
 	if (n >= 0) setTool(Object.keys(TOOL)[n]);
 	else if (e.code === 'Space') { e.preventDefault(); if (e.target.tagName === 'BUTTON') e.target.blur(); ACT.speed(pace() ? 0 : 1); draw(); }
