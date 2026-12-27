@@ -15,7 +15,7 @@ const COL = 208, ROW = 164, CARD = [142, 96], TOP = 92, GAP = 34, MID = CARD[1] 
 const left = q => q.x * COL + q.t * GAP + 44, high = q => q.y * ROW + TOP;
 /** Епохи: [перший стовпець, останній]. */
 const AGES = ERAS.map((_, t) => { const l = NODES.filter(q => q.t === t).map(q => q.x); return [Math.min(...l), Math.max(...l)]; });
-const WIDE = Math.max(...NODES.map(left)) + COL + 10, HIGH = Math.max(...NODES.map(high)) + ROW - 20;
+const WIDE = Math.max(...NODES.map(left)) + COL + 10, HIGH = Math.max(...NODES.map(high)) + ROW + 44; // унизу лишаємо місце, щоб кнопки масштабу не затуляли останній ряд
 /** Гілки: [звідки, куди, d]. До кожного вузла веде одна лінія: рівно, один плавний поворот посередині між стовпцями, рівно. */
 const PATHS = (() => {
 	const start = []; for (const q of NODES) start[q.x] = left(q);
@@ -54,7 +54,7 @@ export function makeStudy(kit) {
 	const extra = q => q.up.slice(1).filter(k => !sim().knows(k)).map(nodeOf);
 	const card = q => {
 		const s = sim(), st = s.stateOf(q), p = st === 'study' ? part(q) : 0;
-		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : nodeOf(S.at) && extra(nodeOf(S.at)).includes(q) ? ' need5' : ''}${S.tab && S.tab !== q.tab ? ' off5' : ''}${/\p{L}{18}/u.test(tr(S.name(q))) ? ' long5' : ''}" style="left:${left(q)}px;top:${high(q)}px;--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' || st === 'wait' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' || st === 'wait' ? `<em class="mark5">${LOCK}</em>` : ''}${extra(q).length ? `<span class="plus5" aria-hidden="true">${extra(q).map(p => `<i class="pic ${S.pic(p)}" style="--c:${hue(p)}"></i>`).join('')}</span>` : ''}</button>`;
+		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : nodeOf(S.at) && extra(nodeOf(S.at)).includes(q) ? ' need5' : ''}${S.tab && S.tab !== q.tab ? ' off5' : ''}${/\p{L}{18}/u.test(tr(S.name(q))) ? ' long5' : ''}" style="left:${left(q)}px;top:${high(q)}px;--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' && s.money >= s.priceOf(q) ? `<span class="foot5 buy5" data-act="learn ${q.id}">Купити <strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'ready' || st === 'wait' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' || st === 'wait' ? `<em class="mark5">${LOCK}</em>` : ''}${extra(q).length ? `<span class="plus5" aria-hidden="true">${extra(q).map(p => `<i class="pic ${S.pic(p)}" style="--c:${hue(p)}"></i>`).join('')}</span>` : ''}</button>`;
 	};
 	/** Гілки між картками. Темна лінія веде до вибраного вузла, а пунктир показує, що ще йому треба. */
 	const lines = () => {
