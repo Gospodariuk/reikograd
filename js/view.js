@@ -238,7 +238,7 @@ export class View {
 			}
 			if (at !== null) for (const [turn, o, straight, , d] of doors) add(`load:${s.kind}:${straight}:${short}:${Math.min(2, lvl)}`, () => loading(s.kind, straight ? 0.13 : 0.22, short, lvl), turn, 1, o, (d - 1) / 2);
 			const f = new THREE.Mesh(this.footing ||= (() => { const q = new THREE.BoxGeometry(1, 0.8, 1); q.keep = true; return q; })(), this.footLook ||= new THREE.MeshToonMaterial({ color: '#b8a57c' })); f.scale.set(s.size - 0.03, 1, longOf(s) - 0.03); f.position.y = -0.43; g.add(f);
-			this.siteMesh.set(s.id, g); this.world.add(g); const front = this.frontOf(s), key = front ? front.cells[0] * 8 + front.side * 2 + front.axis : -1, was = this.fronts.get(s.id); this.fronts.set(s.id, key); if (was !== undefined && was !== key) for (const q of [was, key]) if (q >= 0) this.dirty.add((cz(q >> 3) / CH | 0) * this.K + (cx(q >> 3) / CH | 0));
+			this.siteMesh.set(s.id, g); this.world.add(g); const front = this.frontOf(s), key = front ? front.cells[0] * 8 + front.side * 2 + front.axis : -1, was = this.fronts.get(s.id); this.fronts.set(s.id, key); if (was !== key && this.dirty) for (const q of [was, key]) if (q >= 0) this.dirty.add((cz(q >> 3) / CH | 0) * this.K + (cx(q >> 3) / CH | 0));
 	}
 	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається, ширина вздовж воріт, глибина]. Доки воріт немає, дивимося на найближчу дорогу. */
 	doorsOf(s) {

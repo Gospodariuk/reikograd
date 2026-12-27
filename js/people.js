@@ -61,7 +61,7 @@ export const peopleMethods = {
 	// --- Тротуари -------------------------------------------------------------------------
 	/** Номер міста, якщо вздовж цієї дороги є тротуар, інакше -1. */
 	walkway(c) {
-		const s = this.sim, st = s.haltAt[c] && s.stop(s.haltAt[c]); if (!s.road[c] || s.rail[c] || s.depotAt[c] || s.H[c] < 0.12 || (st && (st.cargo || st.port || st.air))) return -1;
+		const s = this.sim, st = s.haltAt[c] && s.stop(s.haltAt[c]); if (!s.road[c] || s.rail[c] || s.depotAt[c] || s.H[c] < 0.12 || (st && ((st.cargo && st.gate === undefined) || st.port || st.air))) return -1;
 		const town = k => { const q = k >= 0 && s.sites[s.siteAt[k]]; return q && q.kind === 'town' && !q.dead ? q.id : -1; }; let i = town(c); for (let d = 0; d < 4 && i < 0; d++) { const e = s.next(c, d); if (e >= 0 && !s.road[e]) i = town(e); } return i;
 	},
 	/** Куди від клітинки тягнеться дорога; ворота депо не рахуються, повз них іде тротуар. */
@@ -80,13 +80,14 @@ export const peopleMethods = {
 	},
 	/** Тротуари й зебри однієї клітинки. */
 	walkCell(k, c, x, z) {
-		if (this.walkway(c) < 0) return; const s = this.sim, arms = this.arms(c), has = d => arms.includes(d & 3); this.hill = this.tilted(c); if (s.addedAt(c) && !s.haltAt[c]) this.alley(k, c, x, z, arms);
+		if (this.walkway(c) < 0) return; const s = this.sim, arms = this.arms(c), has = d => arms.includes(d & 3); this.hill = this.tilted(c); const doors = this.doorAt(c); if (s.addedAt(c) && !s.haltAt[c]) this.alley(k, c, x, z, arms.concat(doors.map(q => q.side)));
 		if (arms.length === 2 && has(arms[0] + 1) !== has(arms[0] + 3)) this.pave(k, x - 0.3, z - 0.3, x + 0.3, z + 0.3, 0.043, 0, PAVE); // поворот: заповнюємо зовнішній ріг
+		const straight = d => doors.some(q => q.side === (d & 3) && s.headOn(q)); // дорога впирається у ворота: асфальт іде просто в них, а тротуари доходять до стовпів
 		for (let d = 0; d < 4; d++) {
-			if (!has(d)) { // суцільна смуга вздовж краю без виїзду
-				const e = (d + 1) & 3, n = s.next(c, d), gate = n >= 0 && (s.depotAt[n] && s.road[c] >> d & 1 || s.civicAt(n)?.side === (d + 2 & 3)), y = gate ? 0.057 : TOP, lo = has(d + 3) ? 0.5 : OUT, hi = has(d + 1) ? 0.5 : OUT;
+			if (!has(d) && !straight(d)) { // суцільна смуга вздовж краю без виїзду
+				const e = (d + 1) & 3, n = s.next(c, d), gate = n >= 0 && (s.depotAt[n] && s.road[c] >> d & 1 || s.civicAt(n)?.side === (d + 2 & 3)), way = doors.some(q => q.side === d), y = way ? 0.07 : gate ? 0.057 : TOP, lo = has(d + 3) || straight(d + 3) ? 0.5 : OUT, hi = has(d + 1) || straight(d + 1) ? 0.5 : OUT; // перед воротами тротуар знижений, щоб через нього заїжджали
 				const box = (l0, l1, o0, o1, h, dep, col) => { const p = [x + DX[d] * o0 + DX[e] * l0, z + DZ[d] * o0 + DZ[e] * l0], q = [x + DX[d] * o1 + DX[e] * l1, z + DZ[d] * o1 + DZ[e] * l1]; this.pave(k, Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), h, dep, col); };
-				box(-lo, hi, IN, OUT, y, 0.35, PAVE); for (let i = -3; i <= 3; i++) if (i / 8 > -lo && i / 8 < hi) box(i / 8 - 0.004, i / 8 + 0.004, IN + 0.02, OUT, y + 0.004, 0, SEAM); box(-lo, hi, IN, IN + 0.02, y + 0.004, 0, CURB);
+				box(-lo, hi, IN, OUT, y, 0.35, PAVE); for (let i = -3; i <= 3; i++) if (i / 8 > -lo && i / 8 < hi) box(i / 8 - 0.004, i / 8 + 0.004, IN + 0.02, OUT, y + 0.004, 0, SEAM); if (!way) box(-lo, hi, IN, IN + 0.02, y + 0.004, 0, CURB);
 			}
 			if (has(d) && has(d + 1)) { // округлений ріг між двома вулицями
 				const e = (d + 1) & 3, X = x + (DX[d] + DX[e]) * 0.5, Z = z + (DZ[d] + DZ[e]) * 0.5, n = 6, R = 0.5 - IN, P = (r, i, y) => { const a = Math.PI / 2 * i / n, u = Math.cos(a) * r, v = Math.sin(a) * r, px = X - DX[d] * u - DX[e] * v, pz = Z - DZ[d] * u - DZ[e] * v; return [px, s.deck(px, pz) + y, pz]; };

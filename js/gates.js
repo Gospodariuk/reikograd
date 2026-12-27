@@ -96,7 +96,7 @@ export const gateMethods = {
 	/** Ворота заводу s на дорозі c: {axis, side} або текст, чому не можна. Дорога йде вздовж стіни або впирається в неї. */
 	gateSpot(s, c) {
 		const r = this.rimOf(s).find(q => q[0] === c); if (!r) return 'Дорога не доходить до заводу'; const side = r[1], m = this.road[c];
-		if (!m) return 'Підведіть дорогу впритул до заводу'; if (this.haltAt[c] || this.rail[c] || this.depotAt[c] || this.light(c) || this.siteAt[c] >= 0) return 'Біля заводу потрібна вільна пряма ділянка дороги або її кінець';
+		if (!m) return 'Підведіть дорогу впритул до заводу'; if (this.haltAt[c] || this.rail[c] || this.depotAt[c] || this.light(c) || (this.siteAt[c] >= 0 && this.sites[this.siteAt[c]].kind !== 'town')) return 'Біля заводу потрібна вільна пряма ділянка дороги або її кінець';
 		if (Math.abs(Math.max(DECK, this.H[c]) - this.H[s.cells[0]]) > 0.6 || this.H[c] < 0.1) return 'Дорога біля заводу надто високо або низько';
 		const along = side & 1 ? 5 : 10, axis = !(m & ~along) ? 1 - (side & 1) : m === 1 << opp(side) ? side & 1 : -1; return axis < 0 ? 'Біля заводу потрібна вільна пряма ділянка дороги або її кінець' : { axis, side };
 	},

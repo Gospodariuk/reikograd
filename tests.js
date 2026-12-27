@@ -1093,6 +1093,11 @@ export function gates() {
 	{ const s = new Sim(13, { era: 'y', plan: 'y', mode: 'y', works: 'l' }); ok(`all eras stand: ${s.sites.length}`, Object.keys(SITES).every(k => s.sites.some(q => q.kind === k && q.cells.length)) && same(s)); }
 	{ // спільна гра й скасування
 		const q = worksField('side', 0), s = q.s; for (const g of [q.a, q.b]) s.act(0, 'raze', [g.cells[0]]); s.startTeam('a', 'А', {}); s.joinTeam('b', 'Б'); const p = s.planGate(q.m), was = s.money, g = s.act(1, 'gate', [p.c, q.m.id]); ok('team: gate has an owner', g && g.own === 1); ok('team: second click finds the same gate', s.act(0, 'gate', [p.c, q.m.id]) === g); s.team.players[0].tape = []; ok('team: gate is undone', s.act(1, 'undo', []) && !s.gatesAt(q.m).length && Math.abs(s.money - was) < 1); ok('town has no gates', !s.act(0, 'gate', [p.c, s.sites.find(k => k.kind === 'town').id])); }
+	{ // міська вулиця доходить до заводу: ворота відкриваються просто на неї
+		const s = new Sim(21, { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm', works: 'g' }); Object.assign(s, { nextCall: 1e9, money: 1e8 }); let hit = null;
+		for (const w of s.sites) { if (hit || w.kind === 'town' || w.dead) continue; for (const t of s.sites.filter(q => q.kind === 'town')) { const from = t.cells.find(c => s.road[c]); for (const [c] of s.rimOf(w)) { if (hit || from === undefined) break; const p = s.planStreet(from, c, 1); if (p.why || !p.fresh.includes(c)) continue; const g = Sim.load(s.save()); if (g.act(0, 'street', [from, c, 1]) && g.siteAt[c] === t.id && typeof g.gateSpot(g.sites[w.id], c) !== 'string') hit = { g, w: g.sites[w.id], c, t: t.id }; } } }
+		ok('a town street reaches a factory', !!hit); if (hit) { const { g, w, c, t } = hit, p = g.looksTo(w), st = g.act(0, 'gate', [c, w.id]); ok('the factory faces the street', !!p.stop && g.sites[g.siteAt[p.stop.cells[0]]]?.id === t); ok('its gate opens on the street', !!st && g.gatesAt(w).length === 1 && g.siteAt[c] === t && g.road[c] > 0); ok('and is saved', Sim.load(g.save()).save() === g.save()); }
+	}
 	return out;
 }
 /** Території, які ростуть із покращеннями. */
