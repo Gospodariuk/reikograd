@@ -847,7 +847,7 @@ export class Sim {
 		each(this.road, (c, m) => { if (!lane?.has(c)) road.push(c, m); }); each(this.roadKind, (c, m) => { if (!lane?.has(c) && this.hasRoad(c)) roadKind.push(c, m); });
 		if (lane) for (const [c, v] of lane) { if (this.road[c] !== (v & 15)) road.push(c, this.road[c]); if (this.roadKind[c] !== v >> 4) roadKind.push(c, this.roadKind[c]); } // вулиці великого острова будуються разом із ним: пишемо лише зміни
 		return JSON.stringify({
-			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveWide(), ...this.savePlots(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveWide(), ...this.savePlots(), ...this.saveFaces(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
 			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, glut: s.glut && Object.keys(s.glut).length ? s.glut : undefined, book: s.book, month: s.book ? s.month : undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
@@ -866,7 +866,7 @@ export class Sim {
 		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadChron(d); s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
-		if (d.era && s.era) s.era = d.era; s.recallDeeds(d); if (s.free && s.era && !s.era.pick) s.era.n = ERAS.length - 1; s.plant(); s.loadWide(d); s.loadPlots(d, 0, s.born); s.loadVeil(d); s.loadGrown(d); s.loadPlots(d, s.born, 1e9);
+		if (d.era && s.era) s.era = d.era; s.recallDeeds(d); if (s.free && s.era && !s.era.pick) s.era.n = ERAS.length - 1; s.plant(); s.loadWide(d); s.loadPlots(d, 0, s.born); s.loadVeil(d); s.loadGrown(d); s.loadPlots(d, s.born, 1e9); s.loadFaces(d);
 		if (d.road && !s.vast) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
 		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
 		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;

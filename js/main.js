@@ -179,7 +179,7 @@ function use(s, same = false) {
 		if (e === 'town') { const t = d.s; view.clearTrees(t.cells); view.town(t); news(`${t.name} тепер ${TOWN_LEVELS[t.level - 1].name}, рівень ${t.level}.${d.fresh ? ` +${fmt(200 * t.level)}` : ''}`); SFX.win(); const l = d.fresh ? Object.values(CULTURE).filter(k => k.level === t.level) : []; if (l.length) news(`${t.name}: тепер можна збудувати: ${l.map(k => k.name.toLowerCase()).join(', ')}`); }
 		if (e === 'grid') view.gridChanged(d); if (e === 'street') { rev++; view.clearTrees(d.cells); view.town(d, true); }
 		if (e === 'rise') { rev++; view.rise(d, !$('epoch').hidden); }
-		if (e === 'study') { news(`Вивчено: ${study.name(d)}. +${fmt(s.bonusOf(d))}`); SFX.win(); }
+		if (e === 'study') { if (!study.on) learnt8++; news(`Вивчено: ${study.name(d)}. +${fmt(s.bonusOf(d))}`); SFX.win(); }
 		if (e === 'learn') { const q = nodeOf(d.id); if (d.stage) { view.restyle(); news(`Почалася ${ERAS[d.stage].name.toLowerCase()}: з нею нові заводи й транспорт`); } if (s.team && d.by !== s.me) { news(`${s.team.players[d.by]?.name || ''}: відкрито «${study.name(q)}»`); SFX.win(); } else bought(q, d.fresh, d.stage); }
 		if (e === 'age') setTimeout(() => { if (sim !== s) return; streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; if (later(tool)) setTool('look'); use(s, true); news(d.pick ? `Тепер на острові ${ERAS[d.n].name.toLowerCase()}` : 'Знову відкрито всі епохи'); draw(); });
 		if (e === 'soil') { rev++; view.soilChanged(d); } if (e === 'trees') { if (s.vast) view.clearTrees(d); else setTimeout(() => { if (sim === s) use(s, true); }); }
@@ -204,6 +204,7 @@ const profit = y => y.income + y.prize - y.build - y.trains - y.upkeep - (y.fuel
 const gas = k => `${k.gas}, ${(k.fuel * sim.fuelPrice() * 10).toFixed(1).replace('.', ',')} на 10&nbsp;клітинок`;
 const gasFact = k => (sim.fuelPrice() ? `<br>${gas(k)}` : ''), burnt = (t, k) => (sim.fuelPrice() || t.fuel ? `<p class="muted">Паливо: ${sim.fuelPrice() ? gas(k) : 'безкоштовне'}. Витрачено: ${fmt(t.fuel || 0)}</p>` : '');
 /** Історія сповіщень: на екрані вони зникають за кілька секунд, а тут лишаються, доки відкрито острів. */
+let learnt8 = 0; // скільки дослідили, відколи гравець востаннє відкривав дерево розвитку
 let log7 = [], unread7 = 0, open7 = false, shut7 = 0, popped7 = 0; // open7: панель будівництва розгорнута; shut7: коли її згорнути; popped7: коли розгорнули наведенням
 function news(text, bad = false) {
 	log7.unshift({ text, bad, at: sim?.time || 0, fresh: true }); log7.length = Math.min(log7.length, 80); if (page?.[0] !== 'notes') unread7++;
@@ -532,7 +533,7 @@ const PAGES = {
 	},
 	team: () => T.PAGES.team(sim), mate: () => T.PAGES.mate(sim, page[1]),
 	menu: () => head('Меню', esc(slot?.name || T.room?.meta.name || '')) + btn('exit', T.room ? 'Вийти з острова' : 'Зберегти й на головний екран', 'main') + `<div class="list">${sim.grows() ? btn('tree', '<span>Дерево розвитку</span><b>T</b>') : ''}${T.room ? btn('open team', '<span>Гравці й правила</span><b>спільна гра</b>') : ''}${btn('hall feats', `<span>Досягнення</span><b>${got5()} із 100</b>`)}${btn('open rules', `<span>Правила залізниці</span><b>${RAIL.rules[1][sim.opts.rules].toLowerCase()}</b>`)}${btn('open settings', '<span>Налаштування</span><b>звук, графіка, мова</b>')}${btn('photo', '<span>Фоторежим</span><b>P</b>')}${T.room ? '' : btn('teach', `<span>Навчання</span><b>${lesson.on ? 'триває' : prefs.lesson?.id === slot?.id && prefs.lesson ? 'продовжити' : 'почати'}</b>`)}${btn('version', `<span>Версія ${VERSION}</span><b>що нового</b>`, prefs.seen === VERSION ? '' : 'new')}</div>`
-		+ `<div><p><b>Камера</b></p><p class="muted">Перетягування лівою кнопкою, коли нічого не будуєте, або WASD рухає карту. Права кнопка чи Q та E обертають, коліщатко наближає. Двічі правою кнопкою: назад до огляду. На екрані з дотиком працюють два пальці.</p></div><div><p><b>Клавіші</b></p><p class="muted">1–9 і 0 інструменти, M мапа й пошук, N сповіщення, B будувати, H сховати панелі, R повернути станцію, зупинку, депо, порт чи аеропорт або змінити вид світлофора, пробіл пауза, Esc скасувати.</p></div>`
+		+ `<div><p><b>Камера</b></p><p class="muted">Перетягування лівою кнопкою, коли нічого не будуєте, або WASD рухає карту. Права кнопка чи Q та E обертають, коліщатко наближає. Двічі правою кнопкою: назад до огляду. Права кнопка на заводі показує над ним значки повороту. На екрані з дотиком працюють два пальці.</p></div><div><p><b>Клавіші</b></p><p class="muted">1–9 і 0 інструменти, M мапа й пошук, N сповіщення, B будувати, H сховати панелі, R повернути станцію, зупинку, депо, порт чи аеропорт або змінити вид світлофора, пробіл пауза, Esc скасувати.</p></div>`
 		+ `<p class="muted">${T.room ? 'Спільний острів зберігається сам. Він чекатиме в списку «Мої спільні острови».' : store.where === 'account' ? 'Гра зберігається сама у вашому акаунті.' : 'Гра зберігається сама в цьому браузері.'}</p>`,
 };
 /** Міста для списку: на великому острові спершу ті, де ви вже працюєте, далі найближчі. */
@@ -710,10 +711,11 @@ function draw() {
 	if (performance.now() > creditAt) { creditAt = performance.now() + 1000; credit(); } check(); { const b = $('alarm'), bad = troubles.filter(p => p.bad).length; b.hidden = !troubles.length; b.classList.toggle('bad', bad > 0); set(b, `${SIGN(bad > 0)}<b>${troubles.length}</b><span>Проблеми</span>`); }
 	const g = GOALS[sim.goal], link5 = T.status(); $('mates').hidden = !T.room; $('link').hidden = !link5; if (link5) set($('link'), link5);
 	const tuck = `<button class="tuck7" data-act="tuck" title="Згорнути" aria-label="Згорнути">${UP7}</button>`; $('goal').classList.toggle('pill', tucked());
-	if (lesson.on) set($('goal'), lesson.html()); else if (tucked()) set($('goal'), pill7()); else if (sim.free) set($('goal'), tuck + `<span class="badge" style="background:#17908d">Творчий режим</span><p class="muted" style="margin-top:6px">${sim.era?.pick ? ERAS[sim.era.n].name : 'Усе відкрито й безкоштовно.'}</p>${sim.era ? btn('open era', 'Епохи') : ''}`); else if (sim.era) set($('goal'), tuck + study.panel(WOOD7)); else if (g) { const [a, b] = sim.goalNow(); set($('goal'), tuck + `<small>Ціль ${sim.goal + 1} із ${GOALS.length}, нагорода ${fmt(g.prize)}</small><p><b>${g.text}</b></p>${g.show ? btn('show ' + g.show, 'Показати') : ''}${b > 1 ? `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div><small>${fmt(a)} із ${b}</small>` : ''}`); }
+	if (lesson.on) set($('goal'), lesson.html()); else if (tucked()) set($('goal'), pill7()); else if (sim.free) set($('goal'), tuck + `<span class="badge" style="background:#17908d">Творчий режим</span><p class="muted" style="margin-top:6px">${sim.era?.pick ? ERAS[sim.era.n].name : 'Усе відкрито й безкоштовно.'}</p>${sim.era ? btn('open era', 'Епохи') : ''}`); else if (g) { const [a, b] = sim.goalNow(); set($('goal'), tuck + `<small>Ціль ${sim.goal + 1} із ${GOALS.length}, нагорода ${fmt(g.prize)}</small><p><b>${g.text}</b></p>${g.show ? btn('show ' + g.show, 'Показати') : ''}${b > 1 ? `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div><small>${fmt(a)} із ${b}</small>` : ''}`); }
 	else set($('goal'), tuck + '<b>Усі цілі виконано!</b><p class="muted">Острів ваш. Розвивайте його далі.</p>');
 	const key = k => Object.keys(TOOL).indexOf(k) + 1, one = k => `<button data-act="tool ${k}" class="${tool === k ? 'on' : later(k) ? 'later' : ''}"${key(k) < 11 ? ` title="Клавіша ${key(k) % 10}"` : ''}>${face(k)}${TOOL[k][0]}</button>`;
 	set($('build'), open7 ? CROSS7 + 'Згорнути' : tool !== 'look' ? face(tool) + TOOL[tool][0] : HAMMER + 'Будувати'); $('hud').dataset.tool = tool; $('build').setAttribute('aria-expanded', open7); set($('bell'), `${BELL7}${unread7 ? `<em>${unread7 > 99 ? '99+' : unread7}</em>` : ''}<span>Сповіщення<kbd>N</kbd></span>`);
+	$('wood').hidden = !sim.grows(); if (sim.grows()) set($('wood'), `${WOOD7}${learnt8 ? `<em>${learnt8}</em>` : ''}<span>Розвиток<kbd>T</kbd></span>`);
 	set($('tools'), Object.entries(GROUPS).map(([k, [n]]) => `<button data-act="group ${k}" class="${group === k ? 'on' : asleep(k) ? 'later' : ''}" aria-expanded="${group === k}">${face(k)}${n}</button>`).join(''));
 	$('sub').hidden = !group || !open7;
 	if (group) { const [, , list, p, n] = GROUPS[group]; set($('sub'), list.map(one).join('') + (p ? `<button data-act="open ${p}" class="${page?.[0] === p ? 'on' : ''}">${face('list')}${n}</button>` : `<button data-act="brush" aria-label="Розмір пензля ${brush} на ${brush}">${svg(brushIcon(), '')}${brush}×${brush}</button>`)); $('sub').className = 'card ' + group; }
@@ -728,7 +730,7 @@ function draw() {
 		: tool === 'culture' ? gallery(CULTURE, 'cult', cult) : tool === 'decor' ? gallery(DECOR, 'deco', deco) : /^(halt|depot|shed|port)$/.test(tool) ? btn('rotate', 'Повернути') : '';
 	$('opts').hidden = !more || !open7; $('opts').classList.toggle('many', tool === 'culture' || tool === 'decor'); $('opts').classList.toggle('few', /^(rail|road|home|signal|dock|line|street)$/.test(tool)); if (more) set($('opts'), more); const hud = $('hud').classList; hud.toggle('up', !!group && open7); hud.toggle('up2', !!more && open7); hud.toggle('up3', !!more && open7 && $('opts').classList.contains('many')); hud.toggle('built', open7); hud.toggle('slim', !!prefs.slim);
 	document.querySelectorAll('#nav button').forEach(b => { b.classList.toggle('on', !!page && b.dataset.act === 'open ' + ({ route: 'routes', version: 'menu', rules: 'menu', settings: 'menu', mate: 'team' }[page[0]] || page[0])); b.classList.toggle('new', b.dataset.act === 'open menu' && prefs.seen !== VERSION); });
-	const cab = view.cab && sim.mover(view.follow); $('cabbar').hidden = !cab; $('dock').hidden = $('build').hidden = $('tools').hidden = !!cab; $('goal').hidden = !!cab || (prefs.goals === false && !lesson.on); $('goal').classList.toggle('taught', lesson.on);
+	const cab = view.cab && sim.mover(view.follow); $('cabbar').hidden = !cab; $('dock').hidden = $('build').hidden = $('tools').hidden = !!cab; $('goal').hidden = !!cab || ((prefs.goals === false || sim.grows()) && !lesson.on); $('goal').classList.toggle('taught', lesson.on);
 	const shown = !page || cab ? [] : page[0] === 'routes' ? sim.routes : page[0] === 'route' ? [sim.route(page[1])] : /^(train|car|ship|plane)$/.test(page[0]) ? [sim.route(sim.mover(page[1])?.route)] : [], live = shown.filter(Boolean), sign = rev + live.map(r => r.id + r.color + r.stops).join();
 	if (sign !== drawnRoutes) { drawnRoutes = sign; view.drawRoutes(live.map(r => ({ color: r.color, lines: sim.routeLines(r) }))); }
 	if (cab) set($('cabbar'), `<b>${cab.name}</b><span>${Math.round(cab.v * 40)} км/год</span>${btn('horn', 'Гудок')}${btn('outside', cab.plane === undefined ? 'Вийти з кабіни' : 'До огляду', 'main')}`);
@@ -746,7 +748,7 @@ const UP7 = svg(`<path d="M5 15l7-7 7 7" fill="none" stroke="${I}" stroke-width=
 let turned8 = '', aimed8 = null; // aimed8: пара місць, яку щойно попросили показати на острові
 /** Панель розвитку або цілі: відкрита чи згорнута в одну кнопку. Поки праворуч відкрито сторінку, панель згорнута. */
 const tucked = () => !lesson.on && (prefs.tuck || !!page);
-const pill7 = () => { const era = sim.era && !sim.free, all = era ? study.score() : null; return `<button class="pill7${all?.ready ? ' new' : ''}" data-act="untuck" aria-expanded="false">${WOOD7}<span>${sim.free ? 'Творчий режим' : era ? 'Розвиток' : 'Ціль'}</span><small>${era ? `${all.have}/${all.all}` : sim.free ? '' : `${Math.min(sim.goal + 1, GOALS.length)}/${GOALS.length}`}</small></button>`; };
+const pill7 = () => `<button class="pill7" data-act="untuck" aria-expanded="false">${WOOD7}<span>${sim.free ? 'Творчий режим' : 'Ціль'}</span><small>${sim.free ? '' : `${Math.min(sim.goal + 1, GOALS.length)}/${GOALS.length}`}</small></button>`;
 const brushIcon = () => { let h = ''; const n = brush, w = 20 / 5; for (let i = 0; i < 25; i++) { const x = i % 5, y = i / 5 | 0, on = Math.max(Math.abs(x - 2), Math.abs(y - 2)) <= (n - 1) / 2; h += `<rect x="${2 + x * w}" y="${2 + y * w}" width="${w - 0.6}" height="${w - 0.6}" fill="${on ? '#ff8a2b' : '#cdd7ea'}"/>`; } return h; };
 /** Вузол дерева, без якого ціла група інструментів ще не працює, або ''. */
 const asleep = g => { const q = { rails: 'rail0', sea: 'sea0', air: 'air1' }[g]; return q && !sim.knows(q) ? q : ''; };
@@ -771,6 +773,7 @@ const ACT = {
 	field: n => { field = +n; again(); }, strips: n => { strips = +n; again(); }, pole: k => { poleKind = +k; hover = -2; aim(-1); }, street: k => { streetKind = +k; hover = -2; aim(-1); },
 	track: k => { trackKind = +k; hover = -2; aim(-1); }, pave: k => { paveKind = +k; hover = -2; aim(-1); },
 	lift: v => { const [w, k] = v.split(':'), r = w === 's' ? { stops, kind: 'rail' } : sim.route(+w); if (!r) return; run('lift', [r.stops, +k], got => { if (got) { SFX.build(); got.forEach((c, i) => { if (i % 3 === 0) view.burst(c); }); news(`Перебудовано клітинок: ${got.length}`); } }); },
+	spin: way => { spinSite(+way); }, spinner: i => { page = null; if (tool !== 'look') setTool('look'); const s = sim.sites[+i], [x, z] = midOf(s); view.jump(x, z, Math.min(view.distGoal, 16)); spinOn(+i); },
 	siglook: k => { sigLook = k; hover = -2; aim(-1); }, long: n => { platform = +n; again(); }, rotate: () => { axis = 1 - axis; dir = (dir + 1) & 3; again(); },
 	rule: v => { const [k, q] = v.split(':'); run('rule', [k, q]); checkAt = 0; }, rescue: i => { const n = troubles[i]?.who[0]; if (sim.train(n)) run('recall', [n], t => { if (t) news(`${t.name}: забрано з колії, виїде знову, коли буде місце`); }); checkAt = 0; },
 	shed: i => { if (tool === 'look') page = ['shed', +i]; }, yard: i => run('yard', [+i], n => { if (n) { SFX.build(); news(`Світлофорів поставлено: ${n}`); } }),
@@ -823,7 +826,7 @@ const ACT = {
 	scene: k => { scene = k; trouble = ''; aside(); if (k === 'team' || k === 'mates') T.ready(); if (k === 'version') { prefs.seen = VERSION; keepPrefs(); } if (k === 'new') { setup.lesson = prefs.taught || saves().length ? 'n' : 'y'; setup.coop = false; setup.seed = 1 + Math.random() * 1e6 | 0; preview(); } },
 	pick: v => { const [k, q] = v.split(':'); setup[k] = q; if (/^(land|size|towns|sites|mode)$/.test(k)) preview(); else if (k !== 'lesson') sim.opts[k] = q; }, step: k => { create.step = k; $('start').scrollTop = 0; }, preset: k => { create.preset(setup, k); preview(); }, surprise: () => { create.surprise(setup); ACT.reroll(); },
 	hall: k => { hall.tab = k; if (playing) credit(); drawHall(); }, tier: i => { hall.tier = +i; drawHall(); }, unhall: () => { $('hall').hidden = true; $('hall').innerHTML = ''; }, learn: id => run('learn', [id], ok => { if (ok) SFX.coin(); }),
-	tree: () => { study.open(); showTree(); }, leaf: id => { if (grand8()) page = null; const was = study.on && study.tab; study.open(id); if (was !== study.tab) showTree(); }, grove: k => { study.turn(k); showTree(); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; }, where: k => { ACT.untree(); ACT.show(k); },
+	tree: () => { learnt8 = 0; study.open(); showTree(); }, leaf: id => { if (grand8()) page = null; const was = study.on && study.tab; learnt8 = 0; study.open(id); if (was !== study.tab) showTree(); }, grove: k => { study.turn(k); showTree(); }, lens: k => study.lens($('study'), k), untree: () => { study.on = false; $('study').hidden = true; $('study').innerHTML = ''; }, where: k => { ACT.untree(); ACT.show(k); },
 	reroll: () => { setup.seed = 1 + Math.random() * 1e6 | 0; preview(); },
 	homeward: () => { page = null; const st = sim.stations[0] || sim.halts[0], c = st && mid(st); if (st) { view.follow = null; view.jump(cx(c), cz(c), 30); } },
 	conew: () => { ACT.scene('new'); setup.coop = true; }, coset: v => { const [k, q] = v.split(':'); setup.team[k] = q; }, cocreate: async () => { await preview(true); T.create(sim, setup.name.trim() || 'Спільний острів', setup.team); setup.name = ''; },
@@ -835,9 +838,9 @@ const ACT = {
 		slot = { ...trace(e), id: i, name: e.name || 'Перший острів' }; use(s); ACT.begin(); if (!e.text.includes('"sheds"')) news('Колії тепер одноколійні. Щоб увімкнути справжній рух, відкрийте «Меню», «Правила залізниці»'); if (prefs.lesson?.id === i && !prefs.lesson.off) lesson.start(prefs.lesson); draw();
 	},
 	drop: i => { if (sure !== 'drop' + i) { sure = 'drop' + i; return true; } drop(i); push(true); }, login: async () => { entering = true; const p = login(); drawIntro(); await p; openBook(); entering = false; const e = saves()[0]; if (!playing) { if (e && !giant(e.info?.opts?.size)) try { use(Sim.load(e.text)); frameIsland(); } catch (q) { console.warn('save is broken', q); } drawIntro(); } }, logout: () => { logout().then(() => { if (!playing) drawIntro(); }); },
-	exit: () => { dawn(); ACT.untree(); if (photo.on) ACT.unphoto(); lesson.on = false; $('here').textContent = ''; if (T.room) { keep(); push(true); T.leave(); } else leave(); slot = null; playing = false; setTool('look'); group = null; page = null; view.drawRoutes([]); drawnRoutes = ''; view.follow = null; view.cab = false; scene = 'main'; trouble = ''; $('hud').hidden = true; $('intro').hidden = false; $('labels').style.display = 'none'; frameIsland(); },
+	exit: () => { dawn(); spinOn(-1); ACT.untree(); if (photo.on) ACT.unphoto(); lesson.on = false; $('here').textContent = ''; if (T.room) { keep(); push(true); T.leave(); } else leave(); slot = null; playing = false; setTool('look'); group = null; page = null; view.drawRoutes([]); drawnRoutes = ''; view.follow = null; view.cab = false; scene = 'main'; trouble = ''; $('hud').hidden = true; $('intro').hidden = false; $('labels').style.display = 'none'; frameIsland(); },
 	show: k => { let s = null, b = 1e9; for (const q of sim.sites) if (q.kind === k && !q.dead && !q.veil) { const d = Math.hypot(q.x - view.look.x, q.z - view.look.z); if (d < b) { b = d; s = q; } } if (s) visit5(s, 22); },
-	undo, begin: () => { playing = true; trail.clear(); lesson.on = false; rev5 = -1; speed = 1; group = null; open7 = false; log7 = []; unread7 = 0; trouble = ''; scene = 'main'; $('intro').hidden = true; $('hud').hidden = false; view.side = 0; view.yawGoal = view.yaw = 0.6; view.pitchGoal = 0.92; view.distGoal = 34; sound.start(); setTool('look'); },
+	undo, begin: () => { playing = true; learnt8 = study.waiting(); trail.clear(); lesson.on = false; rev5 = -1; speed = 1; group = null; open7 = false; log7 = []; unread7 = 0; trouble = ''; scene = 'main'; $('intro').hidden = true; $('hud').hidden = false; view.side = 0; view.yawGoal = view.yaw = 0.6; view.pitchGoal = 0.92; view.distGoal = 34; sound.start(); setTool('look'); },
 };
 /** Летить до об'єкта й відкриває його картку зі стрілками. */
 function visit5(s, d) { if (tool !== 'look') setTool('look'); view.cab = false; view.follow = null; page = null; view.jump(s.x + 0.5, s.z + 0.5, d); }
@@ -956,7 +959,9 @@ function aim(c) { // показує, що станеться після нати
 	} else if (tool === 'road') {
 		const k = ROADS[paveKind], up = q => sim.hasRoad(q) && sim.roadKind[q] < paveKind;
 		text = anchor < 0 ? `${k.full}, до ${kmh(k.speed)} км/год. Протягніть від заводу до заводу${paveKind ? ', можна й поверх старої дороги' : ' або до вулиці міста'}` : 'Виберіть, куди вести дорогу';
-		if (c >= 0 && anchor >= 0 && c !== anchor) {
+		const old = c >= 0 && (anchor < 0 || anchor === c) ? sim.planStretch(c, paveKind) : null; // стара дорога під курсором: натискання покращує весь відрізок
+		if (old?.cells.length) { const ok = old.cost <= sim.money; marks = old.cells.map(k => [k, ok ? GREEN : RED]); text = `${anchor === c && touched ? 'Натисніть ще раз, щоб покращити цей відрізок' : 'Натисніть, щоб покращити цей відрізок'}: ${k.full.toLowerCase()} за ${cost(old.cost)}`; }
+		else if (c >= 0 && anchor >= 0 && c !== anchor) {
 			plan = sim.planRoad(anchor, c, paveKind);
 			if (plan) { const ok = plan.cost <= sim.money, over = plan.cells.filter(k => sim.rail[k]).length; marks = plan.cells.map(k => [k, sim.hasRoad(k) && !up(k) ? WHITE : ok ? sim.H[k] < 0.1 || sim.rail[k] ? GOLD : GREEN : RED]); text = `${k.full} за ${cost(plan.cost)}${over ? `, переїздів: ${over}` : ''}${dam(plan.cells)}`; }
 			else { marks = [[anchor, GREEN], [c, RED]]; text = 'Сюди дорогу не провести: гора, будівля або колія вздовж'; }
@@ -1081,15 +1086,16 @@ function layRail(c) {
 }
 
 // --- Миша, дотик, клавіші ------------------------------------------------------------------
-const el = $('view'), fingers = new Map(), keys = new Set(); let mouse = null, drag = null, pinch = null, righted = 0;
+const el = $('view'), fingers = new Map(), keys = new Set(); let mouse = null, drag = null, pinch = null, righted = 0, touched = false;
 const at = e => view.pick(e.offsetX, e.offsetY), drawing = () => tool === 'rail' || tool === 'road' || tool === 'line' || tool === 'street', dozing = () => tool === 'clear' || SOIL.includes(tool);
 el.addEventListener('contextmenu', e => e.preventDefault());
 document.addEventListener('contextmenu', e => { // те саме на назві зупинки на острові або в списку збоку
+	const s = playing && !BUY[tool] && e.target.closest?.('#labels [data-act^="site "]'); if (s) { e.preventDefault(); const i = +s.dataset.act.split(' ')[1]; spinOn(i === spinning ? -1 : i); return; }
 	const t = playing && e.target.closest?.('#labels .stop, [data-cut]'); if (!t) return; e.preventDefault(); if (!BUY[tool]) return;
 	if (t.dataset.cut) cutStop(+t.dataset.cut); else cutBy(+t.dataset.act.split(' ')[1]); draw();
 });
 el.addEventListener('pointerdown', e => {
-	el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); gesture++; el.focus({ preventScroll: true }); if (!playing) return;
+	touched = e.pointerType !== 'mouse'; el.setPointerCapture(e.pointerId); fingers.set(e.pointerId, [e.offsetX, e.offsetY]); gesture++; el.focus({ preventScroll: true }); if (!playing) return;
 	if (fingers.size === 2) { drag = null; stroke = null; anchor = -1; view.mark([]); view.ghost(null); hover = -2; const [a, b] = [...fingers.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), a: Math.atan2(b[1] - a[1], b[0] - a[0]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; return; }
 	const c = at(e); drag = { x: e.offsetX, y: e.offsetY, sx: e.offsetX, sy: e.offsetY, b: e.button, c, moved: false, start: false };
 	if (e.button === 0 && drawing() && c >= 0 && anchor < 0) { anchor = c; drag.start = true; tint = 1; aim(c); tint = ''; }
@@ -1119,10 +1125,13 @@ const release = e => {
 	else if (d.b === 2 && !d.moved && e.type !== 'pointercancel') { // двічі правою кнопкою: кінець будівництва
 		const now = performance.now(), twice = now - righted < 450; righted = twice ? 0 : now;
 		if (twice && (tool !== 'look' || open7)) { ACT.tool('look'); draw(); }
+		if (!BUY[tool]) { const i = siteUnder(e.offsetX, e.offsetY); spinOn(i === spinning ? -1 : i); }
 	} else if (d.b !== 0 || d.moved) righted = 0;
+	if (d.b === 0 && !d.moved) spinOn(-1);
 	if (d.b !== 0 || e.type === 'pointercancel') return;
 	const c = at(e);
-	if (drawing()) { if (c >= 0 && anchor >= 0 && c !== anchor) { const ok = layRail(c); anchor = ok || tool === 'line' || (d.start && d.moved) ? -1 : tool === 'street' ? (ok ? -1 : anchor) : (tool === 'road' ? sim.road : sim.rail)[c] ? -1 : c; } else if (!d.start) anchor = -1; }
+	if (tool === 'road' && c >= 0 && c === anchor && !d.moved && (!touched || !d.start) && sim.planStretch(c, paveKind).cells.length) { anchor = -1; run('pave', [c, paveKind], got => { if (got) { SFX.build(); got.forEach((k, i) => { if (i % 2 === 0) view.burst(k); }); } }); } // на телефоні перший дотик показує відрізок, другий покращує
+	else if (drawing()) { if (c >= 0 && anchor >= 0 && c !== anchor) { const ok = layRail(c); anchor = ok || tool === 'line' || (d.start && d.moved) ? -1 : tool === 'street' ? (ok ? -1 : anchor) : (tool === 'road' ? sim.road : sim.rail)[c] ? -1 : c; } else if (!d.start) anchor = -1; }
 	else if (e.pointerType !== 'mouse' && SOLID.has(tool)) { // на телефоні спершу показуємо споруду, другий дотик будує
 		const on = armed >= 0 && !d.moved && (c === armed || (hover === armed && plan?.cells?.includes(c))); if (on) { const k = armed; armed = -1; click(k, e.offsetX, e.offsetY); tint = 1; aim(k); } else { armed = c; warned = 0; tint = 1; aim(c); } tint = ''; draw(); return;
 	} else if (!d.moved) click(c, e.offsetX, e.offsetY);
@@ -1144,7 +1153,7 @@ addEventListener('keydown', e => {
 	else if (e.code === 'KeyH') { ACT.slim(); draw(); }
 	else if (e.code === 'KeyF' || e.code === 'KeyM') { ACT.open('map'); draw(); }
 	else if (e.code === 'KeyR') { if (tool === 'rail') trackKind = (trackKind + 1) % RAILS.filter(k => sim.opened(k)).length; if (tool === 'road') paveKind = (paveKind + 1) % ROADS.filter(k => sim.opened(k)).length; if (tool === 'home') homeSize = (homeSize + 1) % 3; if (tool === 'line') poleKind = (poleKind + 1) % POLES.length; if (tool === 'street') streetKind = streetKind === 1 && sim.opened(ROADS[2]) ? 2 : 1; if (tool === 'signal') sigLook = sigLook === 'mast' ? 'dwarf' : 'mast'; axis = 1 - axis; dir = (dir + 1) & 3; tint = 1; aim(hover); tint = ''; }
-	else if (e.code === 'Escape') { if (grand8()) page = null; else if (view.cab) ACT.outside(); else if (anchor >= 0) { anchor = -1; aim(-1); } else if (tool !== 'look') setTool('look'); else if (page) page = null; else open7 = false; draw(); }
+	else if (e.code === 'Escape') { if (grand8()) page = null; else if (spinning >= 0) spinOn(-1); else if (view.cab) ACT.outside(); else if (anchor >= 0) { anchor = -1; aim(-1); } else if (tool !== 'look') setTool('look'); else if (page) page = null; else open7 = false; draw(); }
 });
 document.addEventListener('pointerdown', e => { if (e.target.id === 'map') { e.preventDefault(); view.follow = null; grabMap(e.target, e, view); } }); document.addEventListener('pointermove', e => { dragMap(e, view); }); for (const k of ['pointerup', 'pointercancel']) document.addEventListener(k, () => { if (dropMap() && k === 'pointerup' && grand8()) { page = null; draw(); } });
 addEventListener('keyup', e => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
@@ -1168,6 +1177,20 @@ function arrows() {
 	$('glow').textContent = lesson.glow().flatMap(a => [`[data-act="${a}"]:not(.on)`, ...(a.startsWith('tool') ? [`#hud:not(.built):not([data-tool="${a.slice(5)}"]) #build`] : [])]).join() + '{animation:glow5 1.1s ease-in-out infinite}';
 }
 function point5() { marks5.forEach((m, i) => { const d = $('here').children[i], [x, z] = m.at, p = view.screen(x, Math.max(0, sim.ground(x, z)) + 0.5, z); if (!d) return; d.hidden = !p || view.cab || photo.on; if (p) d.style.transform = `translate(${p[0].toFixed(1)}px,${p[1].toFixed(1)}px)`; }); }
+/** Значки повороту над заводом: права кнопка на ньому або «Повернути» в його вікні. spinning: номер заводу або -1. */
+let spinning = -1; const TURN = way => svg(`<g${way === 1 ? ' transform="matrix(-1 0 0 1 24 0)"' : ''}><path d="M4.800 16A8 8 0 1 0 7.400 6.200" fill="none" stroke="${I}" stroke-width="5.600" stroke-linecap="round"/><path d="M2.300 11.600L3 2.400l7.900 5.400z" fill="#2f86f0" stroke="${I}" stroke-width="1.600" stroke-linejoin="round"/><path d="M4.800 16A8 8 0 1 0 7.400 6.200" fill="none" stroke="#2f86f0" stroke-width="2.800" stroke-linecap="round"/></g>`);
+const canSpin = s => !!s && s.kind !== 'town' && !s.dead && !s.veil && s.cells.length > 0;
+function spinOn(i) { spinning = canSpin(sim.sites[i]) ? i : -1; if (spinning >= 0) $('spin').innerHTML = `<button data-act="spin 3" title="Повернути проти годинникової стрілки" aria-label="Повернути проти годинникової стрілки">${TURN(3)}</button><button data-act="spin 1" title="Повернути за годинниковою стрілкою" aria-label="Повернути за годинниковою стрілкою">${TURN(1)}</button>`; spinAt(); }
+/** Тримає значки над заводом, поки рухається камера. */
+function spinAt() {
+	const d = $('spin'), s = playing && spinning >= 0 ? sim.sites[spinning] : null; if (!canSpin(s) || photo.on || view.cab || grand8()) { if (s && !canSpin(s)) spinning = -1; d.hidden = true; return; }
+	const [x, z] = midOf(s), p = view.screen(x, sim.ground(x, z) + (s.size > 2 ? 2.1 : 1.5), z); d.hidden = !p; if (!p) return; const w = d.offsetWidth / 2 + 6, X = Math.max(w, Math.min(innerWidth - w, p[0])); d.style.transform = `translate(${X.toFixed(1)}px,${Math.max(64, p[1] - 58).toFixed(1)}px) translate(-50%,-100%)`;
+}
+/** Завод під курсором. Високі корпуси закривають клітинки за собою, тож дивимося й трохи нижче. */
+function siteUnder(x, y) { for (const k of [0, 12, 24, 36]) { const c = view.pick(x, y + k), s = c >= 0 && sim.siteAt[c] >= 0 && sim.sites[sim.siteAt[c]]; if (canSpin(s)) return s.id; if (c >= 0 && (sim.stationAt[c] || sim.haltAt[c] || (sim.siteAt[c] >= 0 && !k))) return -1; } return -1; }
+function spinSite(way) {
+	const i = spinning, s = sim.sites[i]; if (!canSpin(s)) return; run('turn', [i, way], ok => { if (!ok) return; SFX.build(); if (trades(s)) { const q = sim.looksTo(s); if (!q.main && !q.stop) warn('З цього боку ще немає дороги. Підведіть її, і ворота відкриються тут'); } });
+}
 /** Лічильник кадрів. */
 let frames = 0, meterAt = 0; function meter(now) { frames++; if (now - meterAt < 500) return; const v = Math.round(frames * 1000 / (now - meterAt)); frames = 0; meterAt = now; $('fps').hidden = !prefs.meter || photo.on; $('fps').textContent = v; }
 function say5(text) { const d = $('said'); d.textContent = text; d.hidden = false; clearTimeout(say5.t); say5.t = setTimeout(() => { d.hidden = true; }, 2600); }
@@ -1178,7 +1201,7 @@ function loop(now) {
 	const dt = Math.min(0.1, (now - last) / 1000); last = now;
 	if (T.room) T.room.drive(now); if (playing) { move(dt); if (!T.room) for (let left = dt * speed; left > 1e-5; left -= 0.05) sim.step(Math.min(0.05, left)); } else view.yawGoal += dt * 0.045;
 	const back5 = playing && T.room ? glide(T.room.glide) : null; view.frame(dt, playing ? pace() : 1); if (back5) for (const [t, k, v] of back5) t[k] = v;
-	if (playing && page?.[0] === 'map') drawEye($('map'), view); if (playing) point5(); meter(now, dt);
+	if (playing && page?.[0] === 'map') drawEye($('map'), view); if (playing) point5(); spinAt(); meter(now, dt);
 	if (now > heard) { heard = now + 250; const n = playing ? sim.era?.n ?? 4 : 0; if (n !== sound.era) sound.tune(n); sound.world(document.hidden ? null : surround(sim, view, !playing || pace() > 0)); }
 	if (T.room && playing && mouse && now - pointed > 90) { pointed = now; T.room.point(view.spot(...mouse)); }
 	if (playing) { drawTags(); ui -= dt; if (ui < 0) { ui = 0.25; draw(); if (performance.now() > warned && $('hint').className) { tint = 1; aim(hover); tint = ''; } } saving -= dt; if (saving < 0) { saving = 10; keep(); push(); } }

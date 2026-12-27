@@ -128,7 +128,7 @@ export const ageMethods = {
 	/** Чого бракує для команди: вузол дерева або, у творчому режимі, номер епохи. Порожньо, якщо вже можна. */
 	early(name, a) {
 		if (!this.era) return ''; const rail = k => RAILS[k || 0], road = k => ROADS[k || 0];
-		const way = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' || name === 'street' ? road(a[2]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : null;
+		const way = name === 'rail' ? rail(a[2]) : name === 'station' ? rail(a[3]) : name === 'road' || name === 'halt' || name === 'dock' || name === 'street' ? road(a[2]) : name === 'pave' ? road(a[1]) : name === 'lift' ? (this.stop(a[0][0])?.tracks ? rail(a[1]) : road(a[1])) : null;
 		if (way && !this.opened(way)) return way.node || String(way.age); const tool = TOOL_NODE[name]; if (!tool || this.knows(tool) && (!this.free || nodeOf(tool).t <= this.era.n)) return ''; return tool;
 	},
 	/** Нагорода всім гравцям. */

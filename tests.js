@@ -1029,6 +1029,41 @@ export function worksField(way, n, size = 0, turn = 0, wide = 3) {
 	const g = s.planGate(m), a = g.c !== undefined && s.act(0, 'gate', [g.c, m.id]), h = a && s.planGate(p, a), b = h && h.c !== undefined && s.act(0, 'gate', [h.c, p.id]); if (!b) return { s, m, p, g, h };
 	const mid = way === 'side' ? wide : wide > 2 ? 1 : 0; for (let i = 0; i < Math.ceil(n / 8); i++) { s.buildDepot(C(8 + i * 3, mid + 1), turn ? 1 : 0); } s.depots.forEach(d => { d.lvl = 1; }); for (let i = 0; i < n; i++) s.act(0, 'car', [i % 3 ? 1 : 0 + 1, [a.id, b.id]]); return { s, m, p, a, b };
 }
+/** Поворот заводів правою кнопкою. */
+export function turns() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'turns: ' + n), same = s => Sim.load(s.save()).save() === s.save();
+	{ // без доріг: повний круг в обидва боки
+		const s = new Sim(13, { era: 'y', plan: 'y', size: 's', land: 'm', works: 'g' }), a = s.sites.find(q => q.kind !== 'town' && !q.dead && !q.veil && q.cells.length), t = s.sites.find(q => q.kind === 'town'); s.money = 1e6; const f0 = s.looksTo(a).face, save = s.save(), seen = [];
+		ok('fresh island has no faces', !save.includes('"faces"')); for (let i = 0; i < 4; i++) { ok(`step ${i}`, s.act(0, 'turn', [a.id, 1]) === true && same(s)); seen.push(s.looksTo(a).face); } ok('clockwise circle', seen.join() === [1, 2, 3, 4].map(k => (f0 + k) & 3).join());
+		s.act(0, 'turn', [a.id, 3]); ok('and back', s.looksTo(a).face === ((f0 + 3) & 3) && Sim.load(s.save()).looksTo(s.sites[a.id]).face === ((f0 + 3) & 3) && s.money === 1e6); ok('towns stay', !s.act(0, 'turn', [t.id, 1]) && !s.act(0, 'turn', [99999, 1]));
+	}
+	{ // дороги з двох боків: ворота відкриваються з вибраного
+		const q = worksField('side', 0, 0, 0, 2), s = q.s, m = q.m; s.act(0, 'raze', [q.a.cells[0]]); s.act(0, 'road', [id(m.x - 2, m.z - 1), id(m.x + 4, m.z - 1), 1]); m.face = 0; ok('new gate opens on the chosen side', s.planGate(m).stop?.side === 2); m.face = 2; ok('and on the other', s.planGate(m).stop?.side === 0); m.face = 1; ok('no road there: any other side', !!s.planGate(m).stop && !s.looksTo(m).stop);
+	}
+	for (const [way, n, wide] of [['side', 8, 3], ['side', 8, 2], ['head', 8, 3]]) { // ворота з вантажівками
+		const q = worksField(way, n, 0, 0, wide), s = q.s, m = q.m, name = `${way} ${wide}, ${n} trucks`; if (!q.b || s.cars.length !== n) { ok(`${name}: field`, false); continue; }
+		const note = []; s.listen = (e, d) => { if (e === 'note') note.push(d); }; const run = k => { for (let i = 0; i < k * 20; i++) { m.stock.coal = 200; s.step(0.05); } };
+		run(20); const was = JSON.stringify([q.a, m.face]); ok(`${name}: one road, cannot turn`, s.act(0, 'turn', [m.id, 1]) === false && note.length === 1 && JSON.stringify([q.a, m.face]) === was && same(s));
+		const x0 = m.x - 2, z0 = m.z - 1, z1 = m.z + wide; if (way === 'side') { for (let x = x0; x < m.x + 9; x++) s.act(0, 'road', [id(x, z0), id(x + 1, z0), 1]); s.act(0, 'road', [id(x0, z1), id(x0, z0), 1]); s.act(0, 'road', [id(m.x + 9, z0), id(m.x + 9, z1), 1]); } else { const e = id(m.x + wide + 1, m.z + 1); s.act(0, 'road', [e, id(m.x + wide + 1, m.z - 1), 1]); s.act(0, 'road', [id(m.x + wide + 1, m.z - 1), id(m.x - 1, m.z - 1), 1]); }
+		run(30); let good = true, all = true, jump = 0, max = 0, turned = 0, bad = ''; const id0 = q.a.id, stops = JSON.stringify(s.routes.map(r => r.stops));
+		for (let k = 0; k < 24; k++) {
+			run(3.35 + k % 5 * 0.45); const out = s.cars.filter(t => t.path && t.state !== 'depot' && !s.indoors(t)).map(t => [t, ...s.at(t.path, t.s)]), side = q.a.side; const got = s.act(0, 'turn', [m.id, k % 3 ? 1 : 3]); turned += got === true && q.a.side !== side; const g = q.a;
+			if (!(got && g.id === id0 && s.haltAt[g.cells[0]] === id0 && s.siteAt[g.yard] === m.id && s.halts.filter(h => h.gate === m.id).length === 1 && s.haltAt.reduce((n, v) => n + (v === id0), 0) === 1)) { good = false; bad ||= `gate ${k} ${got}`; } if (!same(s)) { all = false; bad ||= `save ${k}`; }
+			for (const [t, x, z] of out) if (t.path && !s.indoors(t)) { const [a, b] = s.at(t.path, t.s), d = Math.hypot(a - x, b - z); max = Math.max(max, d); if (d > 0.35) jump++; } for (const t of s.cars) if (t.state === 'lost') bad ||= `lost ${k}`;
+			if (s.bays(g)[0] > s.bays(g)[1]) bad ||= `full ${k}`;
+		}
+		ok(`${name}: turns ${turned} times, gate and routes stay ${bad}`, good && turned > 20 && !bad && JSON.stringify(s.routes.map(r => r.stops)) === stops); ok(`${name}: saves`, all); ok(`${name}: trucks on the road do not jump, ${jump}, max ${max.toFixed(2)}`, jump <= 2);
+		const had = s.done.coal; run(150); ok(`${name}: works after turning, coal ${s.done.coal - had | 0}`, s.done.coal - had > 60 && s.cars.every(t => t.state !== 'lost') && same(s));
+	}
+	{ // покращення відрізка дороги одним натисканням
+		const s = worksField('side', 0, 0, 0, 3).s; for (const c of [...s.halts]) s.act(0, 'raze', [c.cells[0]]); const kinds = () => [...s.roadKind].reduce((n, k, c) => n + (s.road[c] && k === 2), 0); s.road.fill(0); s.roadKind.fill(0); s.siteAt.fill(-1);
+		s.act(0, 'road', [id(10, 40), id(30, 40), 0]); s.act(0, 'road', [id(20, 40), id(20, 48), 0]); const p = s.planStretch(id(13, 40), 2), money = s.money; ok(`stretch ends at the crossing, ${p.cells.length}`, p.cells.length === 11 && p.cost === 11 * (ROADS[2].price - ROADS[0].price) && p.cells.includes(id(20, 40)) && p.cells.includes(id(10, 40)));
+		s.taped = true; const was = s.save(); ok('one click improves it', s.act(0, 'pave', [id(13, 40), 2]).length === 11 && kinds() === 11 && money - s.money === p.cost && same(s)); ok('worse or same does nothing', !s.planStretch(id(13, 40), 2).cells.length && !s.planStretch(id(13, 40), 1).cells.length && !s.act(0, 'pave', [id(13, 40), 1]) && !s.act(0, 'pave', [-1, 2]) && !s.act(0, 'pave', [id(50, 50), 2]));
+		s.act(0, 'undo', []); ok('undo brings the old road and money back', kinds() === 0 && s.money === money); s.act(0, 'pave', [id(20, 45), 2]); ok('side road alone', kinds() === 9); const m = s.money; s.money = 5; ok('no money, no road', !s.act(0, 'pave', [id(25, 40), 2]) && s.money === 5 && kinds() === 9); s.money = m;
+		for (const [a, b] of [[[40, 40], [44, 40]], [[44, 40], [44, 44]], [[44, 44], [40, 44]], [[40, 44], [40, 40]]]) s.act(0, 'road', [id(...a), id(...b), 0]); ok(`ring, ${s.planStretch(id(42, 40), 1).cells.length}`, s.planStretch(id(42, 40), 1).cells.length === 16);
+	}
+	return out;
+}
 /** Заводи з власними воротами й більша територія. */
 export function gates() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'gates: ' + n), same = s => Sim.load(s.save()).save() === s.save();

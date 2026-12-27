@@ -104,8 +104,8 @@ export const gateMethods = {
 	planGate(s, from) {
 		const link = q => !from || !!this.roadRoute(this.goalsOf(from)[0], q) || !!this.roadRoute(this.goalsOf(q)[0], from), have = this.gatesAt(s), old = have.find(link); if (old) return { st: old, stop: old };
 		let why = 'Підведіть дорогу впритул до заводу', spare = null, tries = 0; const list = [];
-		for (const [c, , far] of this.rimOf(s)) { if (!this.road[c]) continue; const w = this.gateSpot(s, c); if (typeof w === 'string') { why = w; continue; } list.push({ c, ...w, far: far + (w.axis === (w.side & 1) ? 0 : 0.1) }); }
-		for (const w of list.sort((a, b) => a.far - b.far || a.c - b.c)) { const p = { c: w.c, cost: PRICE.gate, stop: { id: -1 - s.id, name: s.name, halt: true, cargo: true, gate: s.id, cells: [w.c], axis: w.axis, side: w.side } }; if (tries++ < 5 && link(p.stop)) return p; spare ||= p; }
+		for (const [c, , far] of this.rimOf(s)) { if (!this.road[c]) continue; const w = this.gateSpot(s, c); if (typeof w === 'string') { why = w; continue; } list.push({ c, ...w, far: far + (w.axis === (w.side & 1) ? 0 : 0.1) + (s.face === undefined || opp(w.side) === s.face ? 0 : 100) }); } // гравець повернув завод: спершу дороги з того боку
+		for (const w of list.sort((a, b) => a.far - b.far || a.c - b.c)) { const p = { c: w.c, cost: PRICE.gate, stop: { id: -1 - s.id, name: s.name, halt: true, cargo: true, gate: s.id, cells: [w.c], axis: w.axis, side: w.side } }; if (tries++ < (s.face === undefined ? 5 : 12) && link(p.stop)) return p; spare ||= p; }
 		return have[0] ? { st: have[0], stop: have[0] } : spare || { why };
 	},
 	buildGate(c, i) {
@@ -118,6 +118,49 @@ export const gateMethods = {
 	headOn(st) { return st.gate !== undefined && st.axis === (st.side & 1); },
 	/** Розмір двору: у воріт заводу він росте разом зі складом (в електростанції з якістю), у міського складу свій. */
 	sizeOf(st) { if (st.gate === undefined) return st.size || 0; const s = this.sites[st.gate], u = s?.up; return u ? Math.min(2, SITES[s.kind].plant ? u.quality : u.store) : 0; },
+	// --- Поворот заводу. s.face: бік, куди гравець повернув головні ворота, 0 північ, 1 схід, 2 південь, 3 захід. Без нього завод дивиться на найближчу дорогу.
+	mainGate(s) { const l = this.gatesAt(s); return l.find(q => opp(q.side) === s.face) || l[0]; },
+	/** Куди дивиться завод: face бік, main його головні ворота, stop місце, де вони відкриються, коли їх ще немає. */
+	looksTo(s) {
+		const main = this.mainGate(s); if (main) return { face: opp(main.side), main, stop: null }; const q = trades(s) ? this.planGate(s).stop : null;
+		return q && (s.face === undefined || opp(q.side) === s.face) ? { face: opp(q.side), stop: q } : { face: s.face ?? 2, stop: null };
+	},
+	/** Повертає завод i за годинниковою стрілкою (way 1) або проти неї (way 3). Готові ворота переїжджають до дороги з нового боку разом із маршрутами. */
+	turnSite(i, way) {
+		const s = this.sites[i]; if (!s || s.dead || s.veil || s.kind === 'town' || !s.cells.length) return false; const { face, main } = this.looksTo(s), step = way === 1 ? 1 : 3;
+		for (let k = 1; k < 4; k++) {
+			const f = (face + step * k) & 3; if (main && !this.gatesAt(s).some(q => q !== main && opp(q.side) === f)) { const w = this.gateOn(s, opp(f), main); if (!w) continue; this.moveGate(main, w); }
+			s.face = f; s.live = true; this.listen('gate', s); return true;
+		}
+		this.listen('note', 'З інших боків до заводу не підходить дорога. Підведіть її, і завод зможе повернутися'); return false;
+	},
+	/** Місце для воріт st заводу s з боку side: усі їхні маршрути мають лишитися з'єднаними. */
+	gateOn(s, side, st) {
+		const ids = new Set([...this.routes, ...this.cars].filter(r => r.stops.includes(st.id)).flatMap(r => r.stops)), linked = (o, q) => !!this.roadRoute(this.goalsOf(o)[0], q) && !!this.roadRoute(this.goalsOf(q)[0], o);
+		const mates = [...ids].filter(k => k !== st.id).map(k => this.stop(k)).filter(o => o && linked(o, st)), list = [];
+		for (const [c, d, far] of this.rimOf(s)) { if (d !== side || !this.road[c]) continue; const w = this.gateSpot(s, c); if (typeof w !== 'string') list.push({ c, ...w, far: far + (w.axis === (w.side & 1) ? 0 : 0.1) }); }
+		return list.sort((a, b) => a.far - b.far || a.c - b.c).find(w => mates.every(o => linked(o, { ...st, cells: [w.c], axis: w.axis, side: w.side }))) || null;
+	},
+	/** Переносить ворота st на місце w. Вантажівки, які зараз на заводі, лишаються в ньому, решта їде до нових воріт. */
+	moveGate(st, w) {
+		const old = st.cells[0], inside = [], rest = [];
+		for (const t of this.cars) {
+			const p = t.path; if (!p || t.state === 'depot') continue; const l = p.states, from = p.yard & 1 && l[0] >> 2 === old, to = p.yard & 2 && l[l.length - 1] >> 2 === old;
+			if (to && t.s > p.in) inside.push([t, t.state === 'lost' || t.turned ? 'run' : 'load']); else if (from && (t.s < p.out || l.length < 2)) inside.push([t, 'run']); else if (from || to) rest.push([t, from, to]);
+		}
+		this.haltAt[old] = 0; this.haltAt[w.c] = st.id; st.cells = [w.c]; st.axis = w.axis; st.side = w.side; st.yard = this.next(w.c, w.side); this.turnMemo = new Map();
+		for (const [t, from, to] of rest) { // шлях, який починався в старих воротах, далі йде звичайною дорогою
+			if (from) { const p = t.path, l = p.states, q = this.carPath([old * 4 + (l[1] & 3), ...l.slice(1)], p.home, p.yard & 2), d = q.marks[1] - p.marks[1], over = t.over && [t.over[0] + d, t.over[1] + d, ...t.over.slice(2)]; this.settleOver(t); t.path = q; t.s = Math.max(0, Math.min(q.len, t.s + d)); if (over) t.over = q.over = over; }
+			if (to && t.state === 'run') this.turnCar(t);
+		}
+		for (const [t, state] of inside) {
+			this.settleOver(t); delete t.hold; delete t.turned; delete t.pass; const was = t.state; t.at4 = this.goalsOf(st)[0]; t.path = this.carPath([t.at4], false, 2); t.s = t.path.len; t.v = t.stuck = 0;
+			if (state === 'load') { if (was !== 'load') { t.state = 'load'; t.wait = 0; } } else { t.state = 'run'; this.dispatch(t); }
+		}
+		this.listen('station', st); this.touchRoad([old, w.c]);
+	},
+	saveFaces() { const l = this.sites.filter(s => s.face !== undefined && !s.dead); return l.length ? { faces: l.flatMap(s => [s.id, s.face]) } : {}; },
+	loadFaces(d) { const l = d.faces || []; for (let i = 0; i < l.length; i += 2) if (this.sites[l[i]]) this.sites[l[i]].face = l[i + 1]; },
 	/** Прибирає ворота знесеного заводу. */
 	dropGates(s) { for (const q of this.gatesAt(s)) { this.haltAt[q.cells[0]] = 0; this.halts = this.halts.filter(k => k !== q); this.forgetStop(q.id); this.listen('station', null); this.touchRoad(q.cells); } },
 };

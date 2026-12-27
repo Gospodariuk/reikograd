@@ -30,19 +30,13 @@ export function makeStudy(kit) {
 	S.title = q => `<b class="cap">${S.name(q)}</b>`;
 	S.gives = q => { const g = givesOf(q); return { ride: [...g.locos, ...g.cars, ...g.ships, ...g.planes].map(x => x[1]), sites: q.sites, ways: [...g.rails, ...g.roads].map(x => x[1]), also: ALSO[q.id] }; };
 	/** Скільки зроблено з найвідсталішого завдання, від 0 до 1. */
-	const part = q => Math.min(1, ...sim().jobs(q).map(j => j[2] / j[3])), late = q => sim().jobs(q).reduce((a, b) => (b[2] / b[3] < a[2] / a[3] ? b : a));
+	const part = q => Math.min(1, ...sim().jobs(q).map(j => j[2] / j[3]));
 	const maker = c => Object.keys(SITES).find(k => (SITES[k].turn === c || c in SITES[k].make) && !sim().shut({ kind: k }));
 	const label = ([kind, what]) => (kind === 'make' ? `${ic(what)} <span class="cap">${CARGO[what].name}</span>` : kind === 'all' ? 'Перевезено будь-якого вантажу' : OWN[what]);
 	const bar = (a, b) => `<div class="bar"><i style="width:${Math.min(100, 100 * a / b)}%"></i></div>`;
 	const buy = q => { const s = sim(), p = s.priceOf(q); return btn('learn ' + q.id, `Купити за ${fmt(p)}`, 'main', s.money < p); };
-	/** Скільки вузлів відкрито і чи є такий, що його вже можна купити. */
-	S.score = () => { const s = sim(), paid = NODES.filter(q => q.price); return { have: paid.filter(q => s.knows(q.id)).length, all: paid.length, ready: NODES.some(q => s.stateOf(q) === 'ready' && s.money >= s.priceOf(q)) }; };
-	/** Найближче на панелі праворуч угорі: один вузол транспорту й один завод. Спершу те, що вже можна купити. */
-	S.panel = icon => {
-		const s = sim(), pick = work => NODES.filter(q => (q.tab === 'work') === work).map(q => [q, s.stateOf(q)]).filter(q => q[1] === 'ready' || q[1] === 'study').map(([q, st]) => [q, st, st === 'ready' ? 2 - q.price / 1e6 : part(q) - q.price / 1e7]).sort((a, b) => b[2] - a[2])[0], list = [pick(false), pick(true)].filter(Boolean), paid = NODES.filter(q => q.price);
-		return `<span class="badge">Розвиток</span> <small>${paid.filter(q => s.knows(q.id)).length}/${paid.length}</small>`
-			+ (list.map(([q, st]) => { const j = st === 'study' && late(q); return `<div class="step grow5"><div class="row"><button class="plain" data-act="leaf ${q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}</button></div>${j ? `${bar(j[2], j[3])}<small class="muted">${label(j)}: ${fmt(j[2])} із ${fmt(j[3])}</small>` : buy(q)}</div>`; }).join('') || '<p><b>Усе дерево відкрито!</b></p>') + '<button data-act="tree" class="wood7">' + icon + 'Дерево розвитку' + '</button>';
-	};
+	/** Скільки вузлів уже досліджено, але ще не куплено. */
+	S.waiting = () => { const s = sim(); return s.grows() ? NODES.filter(q => q.price && s.stateOf(q) === 'ready').length : 0; };
 	/** Колір вузла: у транспорту колір гілки, у заводів колір епохи. */
 	const hue = q => (HUES[q.tab] ? HUES[q.tab][q.y] : ERAS[q.t].color);
 	/** Місце стовпця: перед гілками транспорту лишаємо простір, щоб лінії розходилися плавно. */

@@ -99,6 +99,13 @@ export const roadMethods = {
 		const cells = [...all].filter(c => this.roadKind[c] < kind); return { cells, cost: cells.reduce((s, c) => s + ROADS[kind].price - ROADS[this.roadKind[c]].price, 0) };
 	},
 	buildPave(stops, kind) { const p = this.planPave(stops, kind); if (!p.cells.length || !this.pay(p.cost, 'build')) return false; this.pave(p.cells, kind); this.touchRoad(p.cells); return p.cells; },
+	/** Відрізок старої дороги з клітинкою c, від перехрестя до перехрестя, гірший за kind: {cells, cost}. На самому перехресті лише воно. */
+	planStretch(c, kind) {
+		const worse = q => this.road[q] > 0 && this.roadKind[q] < kind, arms = q => [0, 1, 2, 3].filter(d => this.road[q] >> d & 1), cells = [], seen = new Set(); if (!ROADS[kind] || !(c >= 0) || !worse(c)) return { cells, cost: 0 };
+		cells.push(c); seen.add(c); if (arms(c).length < 3) for (const d of arms(c)) for (let q = this.next(c, d); q >= 0 && !seen.has(q) && worse(q);) { cells.push(q); seen.add(q); const l = arms(q); if (l.length > 2) break; const on = l.map(e => this.next(q, e)).find(e => !seen.has(e)); if (on === undefined) break; q = on; }
+		return { cells, cost: cells.reduce((s, q) => s + ROADS[kind].price - ROADS[this.roadKind[q]].price, 0) };
+	},
+	buildStretch(c, kind) { const p = this.planStretch(c, kind); if (!p.cells.length || !this.pay(p.cost, 'build')) return false; this.pave(p.cells, kind); this.touchRoad(p.cells); return p.cells; },
 	roadCost(cells, kind = 0) {
 		let sum = 0;
 		cells.forEach((c, i) => {

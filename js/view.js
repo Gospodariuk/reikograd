@@ -221,7 +221,7 @@ export class View {
 	building(s) {
 			const [x, z] = midOf(s), y = this.sim.ground(cx(s.cells[0]), cz(s.cells[0]));
 			if (s.kind === 'town') { this.town(s); return; }
-			const g = new THREE.Group(), gates = this.sim.gatesAt(s), doors = this.doorsOf(s, gates), [ry, off, , W, D] = doors[0], at = trades(s) ? off : null, small = Math.min(W, D) < 3; g.position.set(x, y, z);
+			const g = new THREE.Group(), doors = this.doorsOf(s), [ry, off, , W, D] = doors[0], at = trades(s) ? off : null, small = Math.min(W, D) < 3; g.position.set(x, y, z); g.userData.ry = ry;
 			const add = (key, make, turn, scale, px = 0, pz = 0) => {
 				const d = this.plotPart(key, make); if (!d) return; const q = new THREE.Group(), sin = Math.sin(turn), cos = Math.cos(turn), place = (u, w) => [(px + u * scale) * cos + (pz + w * scale) * sin, (pz + w * scale) * cos - (px + u * scale) * sin]; q.position.set(px * cos + pz * sin, 0, pz * cos - px * sin); q.rotation.y = turn; q.scale.setScalar(scale); q.add(this.keptSolid(d.geo, 0.016)); g.add(q);
 				for (const o of d.spin) { const w = this.keptSolid(o.geo, 0.012); w.position.set(...o.pos); q.add(w); this.spins.push({ w, q: o, s }); }
@@ -241,22 +241,25 @@ export class View {
 			this.siteMesh.set(s.id, g); this.world.add(g); const front = this.frontOf(s), key = front ? front.cells[0] * 8 + front.side * 2 + front.axis : -1, was = this.fronts.get(s.id); this.fronts.set(s.id, key); if (was !== undefined && was !== key) for (const q of [was, key]) if (q >= 0) this.dirty.add((cz(q >> 3) / CH | 0) * this.K + (cx(q >> 3) / CH | 0));
 	}
 	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається, ширина вздовж воріт, глибина]. Доки воріт немає, дивимося на найближчу дорогу. */
-	doorsOf(s, gates) {
+	doorsOf(s) {
 		const [mx, mz] = midOf(s), size = (side, turn, o, straight) => [turn, o, straight, side & 1 ? longOf(s) : s.size, side & 1 ? s.size : longOf(s)], at = (c, side, straight) => { const f = opp(side), ry = Math.atan2(DX[f], DZ[f]); return size(DX[side] ? 1 : 0, ry, Math.round(((cx(c) - mx) * Math.cos(ry) - (cz(c) - mz) * Math.sin(ry)) * 2) / 2, straight); };
-		if (gates.length) return gates.map(q => at(q.cells[0], q.side, this.sim.headOn(q))); const p = trades(s) && this.sim.planGate(s); if (p?.stop) return [at(p.stop.cells[0], p.stop.side, this.sim.headOn(p.stop))]; return [size(0, 0, s.size & 1 ? 0 : 0.5, false)];
+		const { face, main, stop } = this.sim.looksTo(s); if (main) return [main, ...this.sim.gatesAt(s).filter(q => q !== main)].map(q => at(q.cells[0], q.side, this.sim.headOn(q))); if (stop) return [at(stop.cells[0], stop.side, this.sim.headOn(stop))];
+		return [size(face & 1, Math.atan2(DX[face], DZ[face]), (face & 1 ? longOf(s) : s.size) & 1 ? 0 : 0.5, false)];
 	}
 	/** Частини заводів однакові для однакових заводів, тож складаємо кожну раз. */
 	plotPart(key, make) { const all = this.plots ||= new Map(); if (!all.has(key)) { const d = make(); if (d) for (const g of [d.geo, ...d.spin.map(q => q.geo)]) g.keep = true; all.set(key, d); } return all.get(key); }
 	keptSolid(geo, t) { const m = new THREE.Mesh(geo, roof), line = geo.outline ||= shell(geo, t); line.keep = true; m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(line, ink)); return m; }
 	/** Завод змінився: інші ворота або добудова. */
 	resite(s) {
-		const old = this.siteMesh.get(s.id); if (!old) return; this.world.remove(old); this.siteMesh.delete(s.id); this.spins = this.spins.filter(q => q.s !== s); this.vents = this.vents.filter(v => v.s !== s); if (!s.dead && !s.veil) { this.building(s); this.siteMesh.get(s.id).scale.copy(old.scale); }
+		const old = this.siteMesh.get(s.id); if (!old) return; this.world.remove(old); this.siteMesh.delete(s.id); this.spins = this.spins.filter(q => q.s !== s); this.vents = this.vents.filter(v => v.s !== s); if (!s.dead && !s.veil) { this.building(s); const g = this.siteMesh.get(s.id); g.scale.copy(old.scale); const d = old.userData.ry - g.userData.ry, a = Math.atan2(Math.sin(d), Math.cos(d)); if (Math.abs(a) > 0.1) { g.rotation.y = a; (this.turners ||= []).push({ g, a, t: 0 }); } }
 	}
 	/** Територія заводу s виросла на клітинки fresh: рівняємо землю, прибираємо дерева й перебудовуємо. */
 	spread(s, fresh) {
 		this.soilChanged(s.cells); if (this.big) { for (const l of this.siteIn.values()) { const k = l.indexOf(s); if (k >= 0) l.splice(k, 1); } const q = this.tileOf(s.x, s.z), l = this.siteIn.get(q); if (l) l.push(s); else this.siteIn.set(q, [s]); if (this.live.has(q) && !this.siteMesh.get(s.id)) this.building(s); }
 		this.resite(s); for (const c of fresh) this.burst(c);
 	}
+	/** Завод плавно довертається до нового боку. */
+	twist(dt) { if (this.turners?.length) this.turners = this.turners.filter(q => { q.t += dt / 0.35; const k = Math.max(0, 1 - q.t); q.g.rotation.y = q.a * k * k; return k > 0; }); }
 	/** Нові заводи виростають із землі один за одним. Поки hold, чекають: вікно нової епохи ще відкрите. */
 	rise(list, hold = false) {
 		this.hold = hold; this.risers ||= []; let i = 0;
@@ -355,7 +358,7 @@ export class View {
 		const s = this.sim, l = this.doorAt(c), st = l[0]; if (l.length !== 1 || s.headOn(st) || s.depotAt[c]) return -1; const ds = [0, 1, 2, 3].filter(d => d !== st.side && s.road[c] >> d & 1); return ds.length === 1 && ds[0] !== opp(st.side) ? ds[0] : -1;
 	}
 	/** Куди виходить завод без воріт. */
-	frontOf(q) { return trades(q) && !this.sim.gatesAt(q).length ? this.sim.planGate(q)?.stop || null : null; }
+	frontOf(q) { return trades(q) ? this.sim.looksTo(q).stop : null; }
 	/** Дороги змінилися: завод без воріт повертається до найзручнішої з них, а з'їзд переїжджає разом із ним. */
 	reface(cells) {
 		const s = this.sim, seen = new Set();
@@ -663,6 +666,7 @@ export class View {
 	}
 
 	frame(dt, play) {
+		this.twist(dt);
 		this.time += dt; this.size(); this.sea.uniforms.time.value = this.time;
 		const here = q => !this.big || this.live.has(q); for (const q of this.soilDirty) if (here(q)) this.soilChunk(q); this.soilDirty.clear();
 		for (const q of this.dirty) if (here(q)) this.buildChunk(q); this.dirty.clear();

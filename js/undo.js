@@ -3,7 +3,7 @@
 import { Sim, N, cx, cz, id } from './sim.js';
 
 /** Що писати гравцеві: назва команди й слово для підказки. */
-const WORD = { restop: 'зупинки маршруту', rail: 'колія', road: 'дорога', station: 'станція', halt: 'зупинка', dock: 'міський склад', gate: 'ворота заводу', dockup: 'більший склад', depot: 'депо', shed: 'депо', port: 'порт', airport: 'аеропорт', signal: 'світлофор', unsign: 'світлофор', light: 'світлофор', yard: 'світлофори', way: 'напрямок', line: 'лінія', street: 'вулиця', civic: 'будівля', soil: 'робота із землею', raze: 'знесення', train: 'потяг', car: 'машина', ship: 'корабель', plane: 'літак', sell: 'продаж', forget: 'видалення маршруту', swap: 'заміна моделі', renew: 'покращення маршруту', lift: 'покращення маршруту', loan: 'кредит' };
+const WORD = { restop: 'зупинки маршруту', rail: 'колія', road: 'дорога', station: 'станція', halt: 'зупинка', dock: 'міський склад', gate: 'ворота заводу', turn: 'поворот заводу', pave: 'покращення дороги', dockup: 'більший склад', depot: 'депо', shed: 'депо', port: 'порт', airport: 'аеропорт', signal: 'світлофор', unsign: 'світлофор', light: 'світлофор', yard: 'світлофори', way: 'напрямок', line: 'лінія', street: 'вулиця', civic: 'будівля', soil: 'робота із землею', raze: 'знесення', train: 'потяг', car: 'машина', ship: 'корабель', plane: 'літак', sell: 'продаж', forget: 'видалення маршруту', swap: 'заміна моделі', renew: 'покращення маршруту', lift: 'покращення маршруту', loan: 'кредит' };
 export const undoWord = name => WORD[name] || 'остання дія';
 
 // --- Один гравець ---------------------------------------------------------------------------
@@ -29,14 +29,14 @@ export class Trail {
 
 // --- Спільна гра: стрічка споруд ----------------------------------------------------------------
 const DEEP = 5, WIDE = 700; // скільки останніх споруд пам'ятаємо й скільки клітинок може мати одна
-const NETS = ['rail', 'road', 'line', 'lift'], SPOTS = ['station', 'halt', 'dock', 'gate', 'depot', 'shed', 'port', 'airport', 'light', 'civic', 'signal', 'soil', 'raze'], RIDE = ['train', 'car', 'ship', 'plane', 'dup'];
+const NETS = ['rail', 'road', 'line', 'lift', 'pave'], SPOTS = ['station', 'halt', 'dock', 'gate', 'depot', 'shed', 'port', 'airport', 'light', 'civic', 'signal', 'soil', 'raze'], RIDE = ['train', 'car', 'ship', 'plane', 'dup'];
 export const undoMethods = {
 	/** Стрічка гравця, чия зараз черга. Без спільної гри вона одна й не зберігається. */
 	tapeOf(p) { return this.team ? this.team.players[p]?.tape || [] : this.tape || []; },
 	/** Клітинки, які може змінити команда, і їхній стан до неї. */
 	watchCells(name, a) {
 		const set = new Set(), add = (c, r) => { if (!(c >= 0)) return; for (let z = Math.max(0, cz(c) - r); z <= Math.min(N - 1, cz(c) + r); z++) for (let x = Math.max(0, cx(c) - r); x <= Math.min(N - 1, cx(c) + r); x++) set.add(id(x, z)); };
-		if (NETS.includes(name)) { const p = name === 'rail' ? this.planRail(...a) : name === 'road' ? this.planRoad(...a) : name === 'line' ? this.planLine(...a) : this.stop(a[0][0])?.tracks ? this.planLift(...a) : this.planPave(...a); for (const c of p?.cells || []) add(c, 1); }
+		if (NETS.includes(name)) { const p = name === 'rail' ? this.planRail(...a) : name === 'road' ? this.planRoad(...a) : name === 'line' ? this.planLine(...a) : name === 'pave' ? this.planStretch(...a) : this.stop(a[0][0])?.tracks ? this.planLift(...a) : this.planPave(...a); for (const c of p?.cells || []) add(c, 1); }
 		else if (SPOTS.includes(name)) add(name === 'soil' ? a[1] : a[0], name === 'soil' ? 4 : 14);
 		const m = new Map(); for (const c of set) m.set(c, this.cellNow(c)); return m;
 	},
