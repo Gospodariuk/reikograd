@@ -5,7 +5,7 @@ import { SITES, LOCOS, CARS, SHIPS, PLANES, RAILS, ROADS } from './sim.js';
 import { ERAS } from './ages.js';
 
 /**
- * tab: вкладка (work заводи, road машини, rail потяги, sea кораблі, air літаки), x і y: місце на ній, t: епоха, якій вузол належить (рахуємо від нуля), up: які вузли мають бути куплені раніше.
+ * tab: розділ дерева (work заводи, road машини, rail потяги, sea кораблі, air літаки), x і y: місце в ньому, t: епоха, якій вузол належить (рахуємо від нуля), up: які вузли мають бути куплені раніше.
  * job: завдання: make {вантаж: скільки зробити або привезти}, all: скільки всього перевезти, own: [вид транспорту: car, bus, truck, train, ship або plane, скільки]. icon: вантаж, яким вузол називається.
  */
 const work = (id, t, x, y, up, make, price, sites, icon) => ({ id, tab: 'work', t, x, y, up, make, price, sites, icon });

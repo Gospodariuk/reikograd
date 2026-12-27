@@ -12,6 +12,10 @@ const TABS = { work: 'Заводи', road: 'Машини', rail: 'Потяги',
 const ROWS = { road: ['Туристичні автобуси', 'Міські автобуси', 'Вантажівки', 'Важкі вантажівки', 'Дороги'], rail: ['Паровози', 'Тепловози', 'Колії', 'Електровози', 'Швидкісні потяги', 'Майбутнє'], sea: ['Пасажирські та швидкі', 'Вантажні кораблі'], air: ['Пасажирські літаки', 'Вантажні літаки'] };
 /** Кольори гілок транспорту, рядок за рядком. */
 const HUES = { road: ['#d9571f', '#7d4fe0', '#2676c9', '#a87200', '#5d6b88'], rail: ['#4d5678', '#1f8f59', '#96632f', '#2676c9', '#d13a70', '#11859a'], sea: ['#11859a', '#2f5fc0'], air: ['#d9571f', '#7d4fe0'] };
+/** Одне дерево з усіма гілками одна під одною. PLACE: де починається розділ [верх рамки, перший рядок, низ рамки, відстань між рядками], у висотах рядка. */
+const TINT = { work: '#2f9e62', road: '#d9571f', rail: '#2676c9', sea: '#11859a', air: '#7d4fe0' }, FACE = { work: 'site-steelworks', road: ['car', 1, 'coal'], rail: ['loco', 0, ''], sea: ['ship', 0, 'toys'], air: ['plane', 0, 'pax'] };
+const PLACE = {}; let WIDE = 0, HIGH = 0; for (const k in TABS) { const l = NODES.filter(q => q.tab === k), step = k === 'work' ? 0.82 : 1, from = HIGH + (k === 'work' ? 0.52 : 0.72), end = from + Math.max(...l.map(q => q.y)) * step + 0.8; PLACE[k] = [HIGH, from, end, step]; HIGH = end + 0.2; WIDE = Math.max(WIDE, ...l.map(q => q.x + 1.2)); }
+const line = q => PLACE[q.tab][1] + q.y * PLACE[q.tab][3];
 /** Межі масштабу дерева. */
 const NEAR = 1.8, AWAY = 0.15;
 /** Що ще дає вузол, крім моделей і заводів. */
@@ -43,21 +47,27 @@ export function makeStudy(kit) {
 	const col = q => q.x + (HUES[q.tab] && q.x ? 0.25 : 0);
 	const card = q => {
 		const s = sim(), st = s.stateOf(q), p = st === 'study' ? part(q) : 0;
-		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}${/\p{L}{18}/u.test(tr(S.name(q))) ? ' long5' : ''}" style="--x:${col(q)};--y:${q.y};--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' || st === 'wait' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' || st === 'wait' ? `<em class="mark5">${LOCK}</em>` : ''}</button>`;
+		return `<button data-act="leaf ${q.id}" class="leaf5 ${st}${S.at === q.id ? ' on' : ''}${/\p{L}{18}/u.test(tr(S.name(q))) ? ' long5' : ''}" style="--x:${col(q)};--y:${line(q)};--c:${hue(q)}" aria-pressed="${S.at === q.id}"><i class="pic ${S.pic(q)}" aria-hidden="true"></i>${S.title(q)}${st === 'ready' || st === 'wait' ? `<span class="foot5"><strong>${kit.coin()}${fmt(s.priceOf(q))}</strong></span>` : st === 'study' ? `<span class="foot5">${bar(p, 1)}<small>${Math.floor(p * 100)}%</small></span>` : ''}${st === 'have' ? '<em class="mark5">✓</em>' : st === 'far' || st === 'wait' ? `<em class="mark5">${LOCK}</em>` : ''}</button>`;
 	};
 	/** Лінії між картками, як на схемі метро: рівно, плавний поворот, рівно. Шлях до вибраного вузла підсвічено. */
 	const lines = list => {
 		const s = sim(), road = new Set([S.at]), out = []; for (const id of road) for (const k of nodeOf(id)?.up || []) if (!s.knows(id)) road.add(k);
 		for (const q of list) q.up.map(nodeOf).filter(p => p.tab === q.tab).forEach((p, i) => {
-			const low = i ? 0.2 : 0, a = col(p) + 0.74, b = col(q) + 0.01, y0 = p.y + 0.37 + low, y1 = q.y + 0.37 + low, m = b - (b - a > 0.4 && !p.x ? 0.24 : 0.13), dy = y1 - y0, rx = Math.min(0.11, b - m, m - a), ry = Math.sign(dy) * Math.min(0.15, Math.abs(dy) / 2);
+			const low = i ? 0.2 : 0, a = col(p) + 0.74, b = col(q) + 0.01, y0 = line(p) + 0.3 + low, y1 = line(q) + 0.3 + low, m = b - (b - a > 0.4 && !p.x ? 0.24 : 0.13), dy = y1 - y0, rx = Math.min(0.11, b - m, m - a), ry = Math.sign(dy) * Math.min(0.15, Math.abs(dy) / 2);
 			const d = Math.abs(dy) < 0.01 ? `M${a} ${y0}H${b}` : `M${a} ${y0}H${m - rx}Q${m} ${y0} ${m} ${y0 + ry}V${y1 - ry}Q${m} ${y1} ${m + rx} ${y1}H${b}`;
 			const st = s.knows(p.id) ? (s.knows(q.id) ? 'have' : 'next') : ''; out.push([(st === 'have' ? 1 : st ? 2 : 0) + (road.has(q.id) && road.has(p.id) && !s.knows(q.id) ? 3 : 0), d, `${st}${i ? ' side' : ''}`, hue(q)]);
 		});
+		for (const q of list) for (const p of q.up.map(nodeOf)) if (p.tab !== q.tab) { // зв'язки між розділами: стовбур від машин до літаків, а решта дугою, коли її вузол вибрано
+			const trunk = !p.x && !q.x, near = S.at === q.id || S.at === p.id; if (!trunk && !near) continue; const st = s.knows(p.id) ? (s.knows(q.id) ? 'have' : 'next') : '', a = col(p) + 0.74, b = col(q), y0 = line(p) + 0.3, y1 = line(q) + 0.3;
+			out.push([near && !trunk ? 6 : -1, trunk ? `M0.37 ${line(p) + 0.62}V${line(q) - 0.02}` : `M${a} ${y0}C${a + 0.5} ${y0} ${b - 0.5} ${y1} ${b} ${y1}`, `${st}${trunk ? ' trunk' : ' side'}`, hue(q)]);
+		}
 		return out.sort((a, b) => a[0] - b[0]).map(([k, d, c, h]) => `<path class="rim5${k > 2 ? ' trace' : ''}" d="${d}"/><path class="${c}${k > 2 ? ' trace' : ''}" style="--c:${h}" d="${d}"/>`).join('');
 	};
 	/** Смуга під кожною гілкою транспорту з назвою та тим, скільки вже відкрито. */
-	const lanes = l => (ROWS[S.tab] || []).map((t, y) => { const row = l.filter(q => q.y === y && q.x), x = Math.min(...row.map(col)), n = row.filter(q => sim().knows(q.id)).length; return `<div class="lane5" style="--x:${x};--y:${y};--n:${row.length};--c:${HUES[S.tab][y]}"><b>${t}</b><small>${n} із ${row.length}</small></div>`; }).join('');
-	const wood = () => { const l = NODES.filter(q => q.tab === S.tab), w = Math.max(...l.map(col)) + 1, h = Math.max(...l.map(q => q.y)) + 1; return `<div class="room5" style="--cols:${w};--rows:${h}"><div class="wood5">${lanes(l)}<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" aria-hidden="true">${lines(l)}</svg>${l.map(card).join('')}</div></div>`; };
+	const lanes = (k, l) => (ROWS[k] || []).map((t, y) => { const row = l.filter(q => q.y === y && q.x), x = Math.min(...row.map(col)), n = row.filter(q => sim().knows(q.id)).length; return `<div class="lane5" style="--x:${x};--y:${PLACE[k][1] + y};--n:${row.length};--c:${HUES[k][y]}"><b>${t}</b><small>${n} із ${row.length}</small></div>`; }).join('');
+	/** Рамка розділу з картинкою, назвою й лічильником, а в ній його гілки. */
+	const part5 = k => { const l = NODES.filter(q => q.tab === k), paid = l.filter(q => q.price), n = paid.filter(q => sim().knows(q.id)).length, [y, , end] = PLACE[k], f = FACE[k]; return `<div class="grove5" style="--y:${y};--n:${end - y};--c:${TINT[k]}"><h3><i class="pic ${typeof f === 'string' ? vista(f) : picture(...f, true)}" aria-hidden="true"></i><span>${TABS[k]}</span><small>${n} із ${paid.length}</small></h3></div>${lanes(k, l)}`; };
+	const wood = () => `<div class="room5" style="--cols:${WIDE};--rows:${HIGH}"><div class="wood5">${Object.keys(TABS).map(part5).join('')}<svg viewBox="0 0 ${WIDE} ${HIGH}" preserveAspectRatio="none" aria-hidden="true">${lines(NODES)}</svg>${NODES.map(card).join('')}</div></div>`;
 	const detail = () => {
 		const s = sim(), q = nodeOf(S.at); if (!q) return ''; const st = s.stateOf(q), need = q.up.map(nodeOf), past = p => s.knows(p.id) || (st === 'far' && s.era.done.includes(p.id)), jobs = s.jobs(q);
 		return `<div class="row"><i class="pic ${S.pic(q)}" aria-hidden="true"></i><div class="grow"><h2 class="cap">${S.name(q)}</h2><small class="${st === 'have' || st === 'ready' || st === 'wait' ? 'good' : 'muted'}">${{ have: 'Уже відкрито', ready: 'Вивчено, можна купити', wait: 'Вивчено, спершу купіть попереднє', study: 'Вивчаємо: виконайте завдання', far: 'Спершу вивчіть попереднє' }[st]}</small></div></div>`
@@ -71,8 +81,8 @@ export function makeStudy(kit) {
 	/** Перемальовує лише те, що змінилося, тому дерево не стрибає під час гри. */
 	S.draw = box => {
 		if (!S.on) return; if (!box.firstChild) { box.innerHTML = S.shell(); grab(box.querySelector('.field5')); size(box.querySelector('.field5')); } const set = kit.paint, s = sim(), $ = q => box.querySelector(q);
-		set($('header'), `<h2>Дерево розвитку</h2><nav>${Object.entries(TABS).map(([k, t]) => { const n = NODES.filter(q => q.tab === k && s.stateOf(q) === 'ready').length; return `<button data-act="grove ${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${t}${n ? ` <i>${n}</i>` : ''}</button>`; }).join('')}</nav><b class="purse5">${kit.coin()}${fmt(s.money)}</b><button data-act="untree" aria-label="Закрити">×</button>`);
-		$('.field5').dataset.tab = S.tab; set($('.field5'), wood()); set($('aside'), detail());
+		set($('header'), `<h2>Дерево розвитку</h2><small class="score5">${NODES.filter(q => q.price && s.knows(q.id)).length}/${NODES.filter(q => q.price).length}</small><nav>${Object.entries(TABS).map(([k, t]) => { const n = NODES.filter(q => q.tab === k && s.stateOf(q) === 'ready').length; return `<button data-act="grove ${k}" class="${S.tab === k ? 'on' : ''}" aria-pressed="${S.tab === k}">${t}${n ? ` <i>${n}</i>` : ''}</button>`; }).join('')}</nav><b class="purse5">${kit.coin()}${fmt(s.money)}</b><button data-act="untree" aria-label="Закрити">×</button>`);
+		set($('.field5'), wood()); set($('aside'), detail());
 	};
 	/** Відкриває дерево на вузлі id; без нього на тому, що зараз найближче. */
 	S.open = id => {
@@ -80,7 +90,9 @@ export function makeStudy(kit) {
 	};
 	S.turn = tab => { S.tab = tab; const s = sim(), l = NODES.filter(q => q.tab === tab), q = l.find(q => s.stateOf(q) === 'ready') || l.find(q => s.stateOf(q) === 'study') || l[0]; S.at = q.id; };
 	/** Прокручує дерево так, щоб вибраний вузол було видно. */
-	S.see = box => { const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; const a = f.getBoundingClientRect(), b = el.getBoundingClientRect(); f.scrollBy(b.left + b.width / 2 - a.left - a.width / 2, b.top + b.height / 2 - a.top - a.height / 2); };
+	S.see = (box, soft) => { const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; const a = f.getBoundingClientRect(), b = el.getBoundingClientRect(); f.scrollBy({ left: b.left + b.width / 2 - a.left - a.width / 2, top: b.top + b.height / 2 - a.top - a.height / 2, behavior: soft ? 'smooth' : 'auto' }); };
+	/** Вибрали вузол у відкритому дереві: рухаємо його лише тоді, коли картку не видно. */
+	S.glance = box => { S.draw(box); const f = box.querySelector('.field5'), el = f?.querySelector('.leaf5.on'); if (!el) return; const a = f.getBoundingClientRect(), b = el.getBoundingClientRect(); if (b.left < a.left || b.right > a.right || b.top < a.top || b.bottom > a.bottom) S.see(box, true); };
 	/** Показує масштаб S.z на екрані. Здалеку на картках лишаються самі картинки. */
 	const size = f => { f.style.setProperty('--z', S.z); f.classList.toggle('tiny5', S.z < 0.58); f.classList.toggle('speck5', S.z < 0.35); const b = f.parentNode.querySelector('.now5'); b.textContent = `${Math.round(S.z * 100)}%`; };
 	/** Змінює масштаб так, щоб точка (x, y) екрана лишилася на місці. */
