@@ -5,11 +5,11 @@ import { POLES } from './grid.js';
 import { base, loading, annex, compact, outskirts, frame } from './plots.js';
 import { trades, midOf, longOf } from './gates.js';
 import { pylon } from './pylons.js';
-import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
+import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods } from './people.js';
 import { ghostMethods, cityHouse } from './ghost.js';
-import { homesOf } from './homes.js';
+import { homesOf, styleOf, tallOf } from './homes.js';
 import { tileMethods } from './tiles.js';
 import { chainMethods } from './chains.js';
 import { lightMethods } from './light.js';
@@ -210,12 +210,11 @@ export class View {
 	buildings() {
 		if (!this.big) for (const s of this.sim.sites) if (!s.dead && !s.veil) this.building(s);
 	}
-	/** Моделі міста t: свої для кожної епохи, у творчому режимі з усіма епохами разом кожне місто має власний стиль, на островах без епох звичайні. */
-	homeKit(t) {
-		const e = this.sim.era, n = !e ? -1 : this.sim.free && !e.pick ? (t?.id || 0) % 10 : e.n, all = this.kits ||= {}; if (all[n]) return all[n];
-		if (n >= 0) return all[n] = { id: n, ...homesOf(n) }; const [flat, tower] = blocks(); return all[n] = { id: n, low: houses(), flat, tower, hall: townHall() };
+	/** Моделі міста t: кожен рівень має свій стиль. old: стиль попереднього рівня, для околиць. */
+	homeKit(t, old = false) {
+		const n = Math.max(0, styleOf(this.sim, t) - (old && !this.sim.era?.pick ? 1 : 0)), all = this.kits ||= {}; return all[n] ||= { id: n, ...homesOf(n) };
 	}
-	/** Нова епоха: міста перебудовуються в новому стилі. */
+	/** Творчий режим показує іншу епоху: міста перебудовуються в її стилі. */
 	restyle() { for (const s of this.sim.sites) if (s.kind === 'town' && !s.dead && !s.veil) this.town(s, true); }
 	/** Переліт: далеко одразу, поруч плавно. */
 	jump(x, z, dist) { this.focus(x, z, dist); if (this.big && Math.hypot(x - this.look.x, z - this.look.z) > 90) { this.look.copy(this.goal); this.fresh = true; } }
@@ -277,13 +276,13 @@ export class View {
 		if (this.big && !this.live.has(this.tileOf(s.x, s.z))) return;
 		const old = this.homes.get(s.id); if (old) { this.world.remove(old); old.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); }); }
 		const g = new THREE.Group(), h = c => this.sim.ground(cx(c), cz(c)), pick = l => c => l[(c * 7 + s.id) % l.length];
-		const kit = this.homeKit(s), low = pick(kit.low), flat = pick(kit.flat), tower = pick(kit.tower);
+		const kit = this.homeKit(s), past = this.homeKit(s, true), edge = Math.max(4, s.homes.length * 0.65); // околиця ще в стилі попереднього рівня
 		s.homes.forEach((c, i) => { // перший дім біля перехрестя: ратуша; з рівнем центр росте вгору
-			const own = s.flats[c], geo = i === 0 ? kit.hall : own ? (own > 1 ? tower : flat)(c) : s.level >= 5 && i < 7 ? tower(c) : s.level >= 4 && i < 4 ? tower(c) : s.level >= 3 && i < (s.level - 1) * 4 ? flat(c) : low(c); geo.keep = true;
+			const geo = i === 0 ? kit.hall : pick((i < edge ? kit : past)[['low', 'flat', 'tower'][Math.max(s.flats[c] || 0, tallOf(s.level, i))]])(c); geo.keep = true;
 			const outline = geo.outline ||= shell(geo, 0.016); outline.keep = true;
 			const m = new THREE.Mesh(geo, s.burnt?.[c] ? this.sooty ||= (() => { const q = toon.clone(); q.color.set('#6d625c'); return q; })() : roof); m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(outline, ink));
 			const dx = s.x - cx(c), dz = s.z - cz(c), door = s.form ? [0, 1, 2, 3].filter(d => { const e = this.sim.next(c, d); return e >= 0 && this.sim.road[e]; }).sort((a, b) => DX[b] * dx + DZ[b] * dz - DX[a] * dx - DZ[a] * dz)[0] : undefined; // двері дивляться на вулицю
-			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = door !== undefined ? Math.atan2(DX[door], DZ[door]) : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + s.level * 0.03); g.add(m);
+			m.position.set(cx(c), h(c), cz(c)); m.rotation.y = door !== undefined ? Math.atan2(DX[door], DZ[door]) : Math.abs(dx) > Math.abs(dz) ? (dx > 0 ? HALF : -HALF) : (dz > 0 ? 0 : Math.PI); m.scale.setScalar(i ? 1.12 : 0.92 + Math.min(5, s.level) * 0.03); g.add(m);
 			if (old && !still && i && i === s.homes.length - 1) { m.scale.setScalar(0.01); this.pop = { m, t: 0 }; }
 		});
 		for (const q of s.civic) { const [geo] = this.model('civic:' + q.kind, () => cityHouse(q.kind)), m = new THREE.Mesh(geo, roof); m.castShadow = m.receiveShadow = true; m.add(this.rim('civic:' + q.kind, this.hues?.[this.sim.whose(q)])); m.position.set(cx(q.cell), h(q.cell), cz(q.cell)); m.rotation.y = Math.atan2(DX[q.side], DZ[q.side]); g.add(m); }
@@ -322,7 +321,8 @@ export class View {
 	roadCell(k, c, x, z) {
 		this.hill = this.tilted(c); const s = this.sim, m = s.road[c], st = s.haltAt[c] && s.stop(s.haltAt[c]); if ((!m && !st) || (st && s.yardAt(st, c)) || st?.port || st?.air) return;
 		const ds = [0, 1, 2, 3].filter(d => m >> d & 1), pairs = [], rail = s.rail[c] > 0, bridge = s.H[c] < 0.12 && !rail, kind = s.roadKind[c];
-		if (st) pairs.push([st.axis ? 1 : 2, st.axis ? 1 : 2, 0]);
+		const end = !rail && !bridge ? this.gateEnd(c) : -1; if (end >= 0) pairs.push([end, end, 0.5]); // дорога кінчається біля воріт: далі плавний поворот у них
+		else if (st) pairs.push([st.axis ? 1 : 2, st.axis ? 1 : 2, 0]);
 		else if (ds.length === 1) pairs.push([ds[0], ds[0], s.depotAt[c] ? 0.62 : 0.24]);
 		else for (let i = 0; i < ds.length; i++) for (let j = i + 1; j < ds.length; j++) pairs.push([opp(ds[i]), ds[j], 0]);
 		const main = ds.length > 2 ? pairs.find(q => q[0] === q[1]) : pairs[0]; // на перехресті колії й каміння малюємо лише вздовж однієї вулиці
@@ -350,6 +350,10 @@ export class View {
 		const s = this.sim, st = s.haltAt[c] && s.stop(s.haltAt[c]); if (st) return st.gate !== undefined ? [st] : []; const out = []; for (let d = 0; d < 4; d++) { const q = s.worksAt(s.next(c, d)); if (q && !out.some(o => o.gate === q.id)) { const f = this.frontOf(q); if (f?.cells[0] === c) out.push(f); } }
 		return out;
 	}
+	/** Дорога, що кінчається збоку від воріт у клітинці c: напрям, у якому вона йде від них, або -1. */
+	gateEnd(c) {
+		const s = this.sim, l = this.doorAt(c), st = l[0]; if (l.length !== 1 || s.headOn(st) || s.depotAt[c]) return -1; const ds = [0, 1, 2, 3].filter(d => d !== st.side && s.road[c] >> d & 1); return ds.length === 1 && ds[0] !== opp(st.side) ? ds[0] : -1;
+	}
 	/** Куди виходить завод без воріт. */
 	frontOf(q) { return trades(q) && !this.sim.gatesAt(q).length ? this.sim.planGate(q)?.stop || null : null; }
 	/** Дороги змінилися: завод без воріт повертається до найзручнішої з них, а з'їзд переїжджає разом із ним. */
@@ -360,10 +364,19 @@ export class View {
 	/** З'їзд із дороги у ворота заводу: асфальт розширюється заокругленими краями й сходиться з двором без проміжку. edge, top: кольори узбіччя та покриття. */
 	mouth(k, c, st, x, z, edge, top) {
 		const s = this.sim, q = s.sites[st.gate], yard = s.ground(cx(q.cells[0]), cz(q.cells[0])), u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], head = s.headOn(st), from = head ? 0 : 0.205, N = 9;
-		const free = e => { if (head) return 1; const d = [0, 1, 2, 3].find(i => DX[i] === w[0] * e && DZ[i] === w[1] * e), o = id(x + DX[d], z + DZ[d]), r = s.road[o]; return s.road[c] >> d & 1 && r >> d & 1 && r >> opp(d) & 1 && !s.rail[o] ? 1 : 0.35; }, side = [free(-1), free(1)]; // на повороті чи в кінці дороги заокруглення вужче
+		const end = head ? -1 : this.gateEnd(c), free = e => { if (head) return 1; const d = [0, 1, 2, 3].find(i => DX[i] === w[0] * e && DZ[i] === w[1] * e), o = id(x + DX[d], z + DZ[d]), r = s.road[o]; if (end >= 0 && end !== d) return 0; return s.road[c] >> d & 1 && r >> d & 1 && r >> opp(d) & 1 && !s.rail[o] ? 1 : 0.35; }, side = [free(-1), free(1)]; // на повороті чи в кінці дороги заокруглення вужче
 		/* край на відстані a від осі дороги: grow робить його ширшим для узбіччя */
 		const half = (a, grow, i) => (head ? 0.24 + grow + 0.1 * (t => t * t * (3 - 2 * t))(Math.min(1, a / 0.5)) : (t => 0.4 + grow + (0.27 - grow) * side[i] * (1 - Math.sqrt(Math.max(0, 1 - t * t))))(Math.min(1, Math.max(0, (0.5 - a) / (0.26 - grow)))));
 		const P = (a, b, y) => { const X = x + u[0] * a + w[0] * b, Z = z + u[1] * a + w[1] * b, t = Math.min(1, Math.max(0, (a - 0.24) / 0.26)); return [X, (s.deck(x + u[0] * Math.min(a, 0.3) + w[0] * b, z + u[1] * Math.min(a, 0.3) + w[1] * b) + 0.063) * (1 - t) + (yard + 0.036) * t + y, Z]; };
+		if (end >= 0) { // зовнішній кут повороту: заокруглений край від воріт до дороги
+			const e = DX[end] * w[0] + DZ[end] * w[1] > 0 ? -1 : 1, M = 14, R = 0.34;
+			for (const [grow, y, col] of [[0.06, -0.012, edge], [0, 0, top]]) {
+				const W = 0.4 + grow, r = R + grow, up = 0.205 + grow, rim = b => -(0.24 + grow) + r - Math.sqrt(Math.max(0, r * r - Math.max(0, b - (W - r)) ** 2)), at = i => (i < 2 ? (W - r) * i / 2 : W - r + r * Math.sin((i - 2) / (M - 2) * Math.PI / 2));
+				const face = (p, q, u1, v) => (e > 0 ? k.quad(p, v, u1, q, col) : k.quad(p, q, u1, v, col));
+				for (let i = 0; i < M; i++) { const b0 = at(i), b1 = at(i + 1), a0 = rim(b0), a1 = rim(b1); for (const [f, g] of [[0, 0.5], [0.5, 1]]) { const m = (a, t) => a + (up - a) * t; face(P(m(a0, f), b0 * e, y), P(m(a1, f), b1 * e, y), P(m(a1, g), b1 * e, y), P(m(a0, g), b0 * e, y)); } if (grow) for (const flip of [0, 1]) { const p = P(a0, b0 * e, y), q = P(a1, b1 * e, y), dn = v => [v[0], v[1] - 0.3, v[2]]; if (flip === (e > 0 ? 1 : 0)) k.quad(p, dn(p), dn(q), q, edge); } }
+				if (grow) { const p = P(rim(W), W * e, y), q = P(up, W * e, y), dn = v => [v[0], v[1] - 0.3, v[2]]; e > 0 ? k.quad(p, q, dn(q), dn(p), edge) : k.quad(p, dn(p), dn(q), q, edge); }
+			}
+		}
 		for (const [grow, y, col] of [[0.06, -0.012, edge], [0, 0, top]]) for (let i = 0; i < N; i++) {
 			const at = n => { const t = n / N, a0 = from + (head ? 0 : grow); return n === N ? 0.53 : a0 + (0.5 - a0) * (head ? t : 1 - Math.cos(t * Math.PI / 2)); }, a = at(i), b = at(i + 1), l0 = -half(a, grow, 0), r0 = half(a, grow, 1), l1 = -half(b, grow, 0), r1 = half(b, grow, 1);
 			k.quad(P(a, l0, y), P(a, r0, y), P(b, r1, y), P(b, l1, y), col); if (!grow) continue;

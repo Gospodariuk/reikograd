@@ -8,7 +8,7 @@ import { trafficMethods } from './traffic.js';
 import { troubleMethods } from './trouble.js';
 import { SHIPS, PORT_REACH, seaMethods } from './sea.js';
 import { PLANES, AIR_REACH, airMethods } from './air.js';
-import { civicKind, cityMethods, DECOR } from './city.js';
+import { civicKind, cityMethods, DECOR, HOMES } from './city.js';
 import { purses, teamMethods } from './team.js';
 import { FRESH, worldMethods } from './world.js';
 import { townMethods } from './towns.js';
@@ -189,7 +189,7 @@ export const STOP_UPGRADES = {
 export const STOP_UPGRADE_PRICE = [300, 700, 1500];
 export const TRADE_IN = 0.7; // частка ціни старого транспорту, яку зараховують за нового
 /** Рівні міст: скільки будинків треба для кожного. */
-export const TOWN_LEVELS = [{ name: 'хутір', houses: 0 }, { name: 'селище', houses: 10 }, { name: 'містечко', houses: 16 }, { name: 'місто', houses: 24 }, { name: 'велике місто', houses: 34 }];
+export const TOWN_LEVELS = [{ name: 'хутір', houses: 0 }, { name: 'селище', houses: 10 }, { name: 'містечко', houses: 16 }, { name: 'місто', houses: 24 }, { name: 'велике місто', houses: 34 }, { name: 'обласний центр', houses: 45 }, { name: 'мільйонник', houses: 57 }, { name: 'мегаполіс', houses: 70 }, { name: 'столиця', houses: 85 }, { name: 'місто майбутнього', houses: 100 }];
 export const townLevel = houses => TOWN_LEVELS.filter(l => houses >= l.houses).length;
 /** Покращення виробництв: три сходинки кожне. */
 export const UPGRADES = {
@@ -452,6 +452,11 @@ export class Sim {
 		const [least, more] = { s: [2, 3], m: [6, 5], l: [15, 6] }[this.opts.towns], n = least + (rnd() * more | 0);
 		for (let i = 0; i < n; i++) this.addHouse(s);
 		s.level = townLevel(s.houses); this.streets(s);
+	}
+	/** Місто росте: новий дім, а коли вільної землі поруч немає, старий дім від центра стає вищим. */
+	thrive(s) {
+		if (this.addHouse(s)) return true; const c = s.homes.find((c, i) => i && !s.burnt?.[c] && (s.flats[c] || 0) < HOMES.length - 1); if (c === undefined) return false;
+		s.flats[c] = (s.flats[c] || 0) + 1; this.recount(s); return true;
 	}
 	layCross(s, rnd) { // до версії 4.1 усі міста мали вулиці хрестом
 		if (!this.vast) s.name = TOWNS[this.sites.filter(t => t.kind === 'town').length - 1];
@@ -797,7 +802,7 @@ export class Sim {
 		if (!this.era) for (const l of [...LOCOS, ...CARS, ...SHIPS, ...PLANES]) if (was < l.need && this.total >= l.need) this.listen('unlock', l);
 		if (s.kind === 'town') {
 			s.growth += n * (GROW[c] || 1) * (1 + 0.5 * (s.volt || 0)) * (1 + this.perk(s, 'grow'));
-			while (s.growth > 16 + s.houses * 2.5) { s.growth -= 16 + s.houses * 2.5; if (!this.addHouse(s)) break; this.log('grown'); this.listen('house', s); this.promote(s); this.top('town', s.level); }
+			while (s.growth > 16 + s.houses * 2.5) { s.growth -= 16 + s.houses * 2.5; if (!this.thrive(s)) break; this.log('grown'); this.listen('house', s); this.promote(s); this.top('town', s.level); }
 		} else if (SITES[s.kind].boost === c) { s.fed = Math.min(300, (s.fed || 0) + n); s.live = true; } else if (SITES[s.kind].plant) this.stoke(s, c, n); else if (SITES[s.kind].turn) s.stock[c] = Math.min(300 + 80 * s.up.store, (s.stock[c] || 0) + n);
 	}
 

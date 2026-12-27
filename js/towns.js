@@ -89,6 +89,6 @@ export const townMethods = {
 	/** Творчий режим: одразу додає місту осель. */
 	boom(s, n = 8) {
 		if (!this.free || !s || s.kind !== 'town' || s.dead) return false; s.live = true; let k = 0;
-		while (k < n && this.addHouse(s)) { k++; this.promote(s); } if (k) this.listen('house', s); return k > 0;
+		while (k < n && this.thrive(s)) { k++; this.promote(s); } if (k) this.listen('house', s); return k > 0;
 	},
 };

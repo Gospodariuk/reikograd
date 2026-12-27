@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { Kit, trees, houses, blocks, townHall, loco, wagon, car, ship, plane, shed, mast, dwarf, platform, port, pier, airport, halt, dock, wing, depot, lightPole } from './models.js';
 import { site } from './plots.js';
-import { homesOf } from './homes.js';
+import { homesOf, tallOf } from './homes.js';
 import { pylon } from './pylons.js';
 
 const ZERO = { speed: 0, pack: 0, reach: 0, store: 0, quality: 0 };
@@ -198,4 +198,16 @@ Object.assign(LOOK, {
 });
 export const hasScene = kind => kind.startsWith('land-') || !!LOOK[kind];
 /** Геометрія сцени за назвою: 'land-m', 'eco-calm', 'towns-l'… */
-export function scenery(kind) { const k = new Stage(); if (kind.startsWith('land-')) land(k, kind.slice(5)); else if (kind.startsWith('site-')) k.site(kind.slice(5), 0, 0); else LOOK[kind](k); return k.geo(); }
+/** Місця будинків на картинці міста від ратуші назовні: x, z. Вулиця між рядами. */
+const LOTS = [[0, -0.4], [-0.74, -0.42], [0.74, -0.42], [0.37, -1.14], [-0.37, -1.14], [0.74, 0.86], [-0.74, 0.86], [0, 0.86], [-1.1, -1.14], [1.1, -1.14], [1.48, -0.42], [-1.48, -0.42], [1.48, 0.86], [-1.48, 0.86]];
+/** Місто рівня level у стилі style: 'city-3-4'. */
+function town(k, style, level) {
+	const q = homesOf(style), n = Math.min(LOTS.length, 3 + level + (level > 3)), wide = Math.max(...LOTS.slice(0, n).map(l => Math.abs(l[0]))), W = wide * 2 + 0.95, w = W - 0.02;
+	k.box(W, 0.1, 2.95, level > 4 ? '#cfd3df' : '#8fd35a', 0, -0.1, -0.14).box(W * 0.98, 0.12, 2.9, '#b98a5a', 0, -0.22, -0.14);
+	k.box(w, 0.02, 0.5, level > 3 ? '#5f6580' : level > 1 ? '#b9ab95' : '#c79a63', 0, 0, 0.23); if (level > 3) for (let i = 0, m = Math.round(W / 0.4); i < m; i++) k.box(0.17, 0.025, 0.035, '#ffffff', (i + 0.5) / m * w - w / 2, 0, 0.23);
+	LOTS.slice(0, n).forEach(([x, z], i) => { const t = Math.min(tallOf(level, i), z > 0.5 ? 1 : 2), l = q[['low', 'flat', 'tower'][t]]; k.put(i ? l[(i * 7 + style) % l.length] : q.hall, x, 0, z, 1, z > 0.5 ? Math.PI : 0); }); // спереду низькі, щоб не закривали центр
+	for (const [i, x, z] of [[0, -0.37, 0.72], [1, 0.37, 0.72], [2, -wide - 0.3, -1.1], [0, wide + 0.3, -0.9], [1, -wide - 0.36, 0.72]]) if (level < 6 || z > 0) k.tree(i, x, z, 0.62); if (level < 4) k.tree(0, 0, -1.2, 0.8).tree(1, 0.75, -1.2, 0.8).tree(2, -0.9, -1.25, 0.8);
+	if (level > 2) k.put(car(0, 'pax', true), -0.3, 0.02, 0.34, 0.95, H90); if (level > 5) k.put(car(3, 'planks', true), 0.62, 0.02, 0.12, 0.95, -H90);
+}
+export const hasCity = kind => /^city-\d-([1-9]|10)$/.test(kind);
+export function scenery(kind) { const k = new Stage(); if (kind.startsWith('land-')) land(k, kind.slice(5)); else if (hasCity(kind)) town(k, ...kind.slice(5).split('-').map(Number)); else if (kind.startsWith('site-')) k.site(kind.slice(5), 0, 0); else LOOK[kind](k); return k.geo(); }

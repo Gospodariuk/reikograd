@@ -1,10 +1,11 @@
 // Перевірка правил без графіки. У консолі сторінки: (await import('./tests.js')).run()
-import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8, RAILS, ROADS, DOCKS } from './js/sim.js';
+import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8, RAILS, ROADS, DOCKS, TOWN_LEVELS, townLevel } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
 import { ERAS } from './js/ages.js';
 import { NODES, TOOL_NODE, nodeOf, siteNode } from './js/tree.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
 import { hasScene, scenery } from './js/scenes.js';
+import { tallOf } from './js/homes.js';
 import { POLES } from './js/grid.js';
 import { between, partners, search } from './js/chains.js';
 import { shapesOf, longOf } from './js/gates.js';
@@ -231,7 +232,7 @@ export function roads() {
 	cars.slice(0, 8).forEach(c => s.sellCar(c)); ok('after selling they can', s.remove(a.cells[0]) === true && s.remove(q.cell) === true);
 	// рівні міст і покращення
 	const g = new Sim(7), town = g.sites.find(k => k.kind === 'town'), lv = town.level; g.deliver(town, 'toys', 900); const mark = [town.level, town.houses];
-	ok(`town grows from level ${lv} to ${mark}`, town.level === 5 && g.sites.every(k => k.cells.every(c => g.siteAt[c] === k.id)));
+	ok(`town grows from level ${lv} to ${mark}`, town.level >= 5 && g.sites.every(k => k.cells.every(c => g.siteAt[c] === k.id)));
 	const again = Sim.load(g.save()); ok('big town survives save', again.save() === g.save() && [...again.siteAt].join() === [...g.siteAt].join());
 	g.money = 1e5; const saw = g.sites.find(k => k.kind === 'sawmill'), p0 = g.power(saw), c0 = g.capacity(saw), m0 = g.money; for (const u of ['speed', 'store', 'quality']) g.upgrade(saw, u);
 	ok('upgrades cost and work', m0 - g.money === 1500 && g.power(saw) > p0 && g.capacity(saw) === c0 + 80 && g.bonus(saw, town) > 1.25); g.upgrade(saw, 'speed'); g.upgrade(saw, 'speed'); ok('three steps at most', !g.upgrade(saw, 'speed') && saw.up.speed === 3);
@@ -715,7 +716,7 @@ export async function wide(Room, size = '1000') {
 	await nap(4000); await same(`wide ${size}: equal islands`); ok(`wide ${size}: own purses, one age`, b.sim.team.own && a.sim.era.n === 0); ok(`wide ${size}: nobody drifted`, !a.drift && !b.drift); for (const r of [a, b]) { clearInterval(r.clock); await r.leave(); } return out;
 }
 /** Міста з різними вулицями, справжні назви, творчий режим. */
-export function towns() {
+export async function towns() {
 	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + n), base = { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'y', fuel: 'norm', plan: 'y' }, streets = t => t.cells.filter(c => current.road[c]); let current;
 	const whole = t => { const all = streets(t), seen = new Set([all[0]]), list = [all[0]]; while (list.length) { const c = list.pop(); for (let d = 0; d < 4; d++) if (current.road[c] >> d & 1) { const n = current.next(c, d); if (current.siteAt[n] === t.id && !seen.has(n)) { seen.add(n); list.push(n); } } } return all.length > 1 && seen.size === all.length; };
 	const shape = t => streets(t).map(c => (cx(c) - t.x) + '.' + (cz(c) - t.z)).sort().join(' ');
@@ -736,6 +737,19 @@ export function towns() {
 			ok(`ages ${size}: the fifth one`, q.act(0, 'age', [4]) && seen().every(t => !q.shut(t)) && same()); ok(`ages ${size}: all again`, q.act(0, 'age', [-1]) && seen().length === all && !!ghost.moved && same()); ok(`ages ${size}: back and forth`, q.act(0, 'age', [2]) && same() && q.act(0, 'age', [-1]) && seen().length === all && same());
 			for (let i = 0; i < 300; i++) q.step(0.05); ok(`ages ${size}: goes on`, same()); ok(`ages ${size}: wrong numbers`, !q.act(0, 'age', [-1]) && !q.act(0, 'age', [1.5]));
 		}
+	}
+	{ // десять рівнів, ріст угору й картинки
+		ok('levels: ten with growing towns', TOWN_LEVELS.length === 10 && TOWN_LEVELS.every((l, i) => !i || l.houses > TOWN_LEVELS[i - 1].houses) && new Set(TOWN_LEVELS.map(l => l.name)).size === 10);
+		for (const opts of [base, { rules: 'easy', spin: 'n', back: 'n', shed: 'n', fuel: 'norm' }, { ...base, land: 'peaks' }, { ...base, land: 'isles', size: 's' }]) for (const seed of [3, 7]) {
+			const q = current = new Sim(seed, opts), l = q.sites.filter(t => t.kind === 'town'), seen = new Set(), bad = []; q.listen = (e, d) => { if (e === 'town') seen.add(d.s.level); };
+			for (const t of l) for (let i = 0; i < 900 && t.level < 10; i++) { const n = t.houses; q.deliver(t, 'toys', 60); if (t.houses < n || t.houses !== t.homes.reduce((k, c) => k + [1, 2, 4][t.flats[c] || 0], 0) || t.flats[t.homes[0]]) bad.push(t.name); }
+			ok(`levels ${opts.land || 'm'}/${seed}: every town reaches the tenth ${l.map(t => t.level + ':' + t.homes.length)}`, l.every(t => t.level === 10) && !bad.length && Math.max(...seen) === 10); const w = Sim.load(q.save()); ok(`levels ${opts.land || 'm'}/${seed}: save opens the same`, w.save() === q.save() && w.sites.every((t, i) => t.level === q.sites[i].level));
+			const old = JSON.parse(q.save()), k = old.sites.findIndex(t => t.homes && t.homes.length > 36); if (k >= 0) { old.sites[k].flats = undefined; old.sites[k].level = 5; const o = Sim.load(JSON.stringify(old)); ok('levels: an old big town gets its new level', o.sites[k].level === townLevel(o.sites[k].homes.length) && o.sites[k].level > 5 && Sim.load(o.save()).save() === o.save()); }
+			for (let i = 0; i < 200; i++) { q.step(0.05); w.step(0.05); } ok(`levels ${opts.land || 'm'}/${seed}: goes on the same`, w.save() === q.save()); current = s;
+		}
+		const sizes = TOWN_LEVELS.map((l, i) => scenery(`city-${i}-${i + 1}`).attributes.position.count); ok(`levels: a picture for each ${sizes}`, sizes.every(n => n > 500) && !hasScene('ui-home'));
+		ok('levels: higher towns are taller', TOWN_LEVELS.every((l, i) => !i || [...Array(100).keys()].slice(1).reduce((n, k) => n + tallOf(i + 1, k), 0) >= [...Array(100).keys()].slice(1).reduce((n, k) => n + tallOf(i, k), 0)));
+		const src = (await Promise.all(['main', 'create', 'settings', 'shelf', 'photo', 'study', 'feats'].map(f => fetch(`./js/${f}.js`).then(r => r.text())))).join('\n'), gone = [...src.matchAll(/vista\('([\w-]+)'\)/g)].map(m => m[1]).filter(k => !hasScene(k) && !/-$/.test(k)); ok(`pictures: every one in the menus exists ${gone}`, !gone.length);
 	}
 	const plain = new Sim(8, { ...base, size: '100' }); ok('standard: ages come with goals', !plain.act(0, 'age', [3])); ok('standard: no gifts', !plain.free && plain.money === 4000 && !plain.act(0, 'boom', [list[0].id])); return out;
 }

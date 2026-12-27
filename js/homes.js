@@ -1,5 +1,5 @@
-// Вигляд міст за епохами: від дерев'яних хат до скляних хмарочосів і куполів. Лише моделі, на правила гри не впливає.
-// homesOf(n) дає набір епохи n (рахуємо від нуля): { low: хати, flat: багатоповерхівки, tower: вежі, hall: ратуша }. Двері дивляться вздовж +z.
+// Вигляд міст за рівнями: від дерев'яних хат до скляних хмарочосів і куполів. Лише моделі, на правила гри не впливає.
+// homesOf(n) дає набір стилю n (рахуємо від нуля, рівень міста мінус один): { low: хати, flat: багатоповерхівки, tower: вежі, hall: ратуша }. Двері дивляться вздовж +z.
 import * as THREE from 'three';
 import { Kit } from './models.js';
 
@@ -196,7 +196,13 @@ const cosmic = {
 	hall: () => { const k = pad('#c9d3f2', 0.96).cyl(0.45, 0.4, 0.1, '#ffffff', 0, 0.04, 0, 26); ring(k, 0.43, 0.08, '#19c7d6', 0.014, 30); k.add(new THREE.SphereGeometry(0.34, 22, 10, 0, 7, 0, 1.571), '#8fe6ff', 0, 0.14, 0); for (let i = 0; i < 8; i++) k.add(new THREE.TorusGeometry(0.343, 0.01, 5, 14, 1.571), '#ffffff', 0, 0.14, 0, 0, i * 0.785, 0); k.cyl(0.08, 0.05, 0.62, '#ffffff', 0, 0.4, 0, 12).cyl(0.1, 0.2, 0.06, '#ffffff', 0, 1, 0, 20).cyl(0.2, 0.2, 0.05, '#7a5cff', 0, 1.06, 0, 20).cyl(0.2, 0.04, 0.08, '#ffffff', 0, 1.11, 0, 20).cyl(0.012, 0.004, 0.2, '#2a2f4f', 0, 1.19, 0, 6).ball(0.025, '#ff6fae', 0, 1.4, 0); k.box(0.2, 0.2, 0.1, '#ffffff', 0, 0.1, 0.36).box(0.12, 0.15, 0.02, '#7a5cff', 0, 0.1, 0.415); return k.geo(); },
 };
 const STYLES = [steam, timber, brick, plaster, panel, auto, micro, atomic, green, cosmic], made = [];
-/** Моделі міста для епохи n. Складаємо лише тоді, коли вони потрібні, і один раз. */
+/** Стиль міста t: за рівнем, а в творчому режимі з вибраною епохою стиль цієї епохи. */
+export const styleOf = (sim, t) => (sim.free && sim.era?.pick ? sim.era.n : Math.max(0, (t?.level || 1) - 1));
+/** Скільки веж і багатоповерхівок від центра має місто кожного рівня. */
+const TOWERS = [0, 0, 0, 3, 6, 9, 13, 18, 24, 32], FLATS = [0, 0, 7, 8, 9, 13, 17, 22, 28, 40];
+/** Висота i-го будинку міста рівня level: 0 хата, 1 багатоповерхівка, 2 вежа. */
+export const tallOf = (level, i) => { const n = Math.min(10, level) - 1; return i <= TOWERS[n] ? 2 : i <= TOWERS[n] + FLATS[n] ? 1 : 0; };
+/** Моделі міста для стилю n. Складаємо лише тоді, коли вони потрібні, і один раз. */
 export function homesOf(n) {
 	const q = Math.max(0, Math.min(STYLES.length - 1, n)); return made[q] ||= Object.fromEntries(Object.entries(STYLES[q]).map(([k, v]) => [k, typeof v === 'function' ? v() : v.map(f => f())]));
 }
