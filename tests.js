@@ -2,7 +2,7 @@
 import { Sim, CARGO, CARS, ECO, MONTH, LANDS, SITES, LOCOS, SHIPS, PLANES, AIR_CARGO, GOALS, N, DX, DZ, id, cx, cz, trainLength, LENGTHS, wagonsAt, CULTURE, DECOR, bend, bitsOf, opp8, RAILS, ROADS, DOCKS, TOWN_LEVELS, townLevel } from './js/sim.js';
 import { ALL_NAMES } from './js/names.js';
 import { ERAS } from './js/ages.js';
-import { NODES, TOOL_NODE, nodeOf, siteNode } from './js/tree.js';
+import { EARLY, NODES, TOOL_NODE, nodeOf, siteNode } from './js/tree.js';
 import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.js';
 import { hasScene, scenery } from './js/scenes.js';
 import { tallOf } from './js/homes.js';
@@ -958,6 +958,9 @@ export function tree() {
 	const s = fresh(), before = q => { const l = new Set(q.up); for (const k of l) for (const u of nodeOf(k).up) l.add(u); return l; }, makers = c => Object.keys(SITES).filter(k => SITES[k].turn === c || c in SITES[k].make);
 	ok('one tree: places do not clash', new Set(NODES.map(q => `${q.x} ${q.y}`)).size === NODES.length && new Set(NODES.map(q => q.tab)).size === 5);
 	ok('one root, and every line goes to the right', NODES.filter(q => !q.up.length).map(q => q.id).join() === 'road0' && NODES.every(q => q.up.every(k => nodeOf(k).x < q.x) && NODES.every(p => p.t >= q.t || p.x < q.x)));
+	{ // гілки не перетинаються, не лягають одна на одну й не йдуть крізь картки
+		const at = new Set(NODES.map(q => `${q.x} ${q.y}`)), H = [], V = [], bad = []; for (const q of NODES.filter(k => k.up.length)) { const p = nodeOf(q.up[0]), g = EARLY.has(q.id) ? p.x + 1 : q.x; for (let x = p.x + 1; x < q.x; x++) if (at.has(`${x} ${x < g ? p.y : q.y}`)) bad.push(q.id); for (let x = p.x + 1; x <= q.x; x++) if (x === g && p.y !== q.y) V.push([x, p.id, Math.min(p.y, q.y), Math.max(p.y, q.y)]); else H.push([x, p.id, x < g ? p.y : q.y]); }
+		for (const v of V) { for (const w of V) if (v[0] === w[0] && v[1] !== w[1] && v[2] <= w[3] && w[2] <= v[3]) bad.push(v[1] + w[1]); for (const w of H) if (v[0] === w[0] && v[1] !== w[1] && w[2] >= v[2] && w[2] <= v[3]) bad.push(v[1] + w[1]); } for (const v of H) for (const w of H) if (v[0] === w[0] && v[1] !== w[1] && v[2] === w[2]) bad.push(v[1] + w[1]); ok(`branches never cross ${bad}`, !bad.length); }
 	const mixed = NODES.filter(q => q.up.some(k => nodeOf(k).tab !== q.tab)).length; ok(`kinds are mixed (${mixed})`, mixed > 90);
 	ok('names differ and links are real', new Set(NODES.map(q => q.id)).size === NODES.length && NODES.every(q => q.up.every(k => nodeOf(k) && nodeOf(k).t <= q.t)));
 	const hard = []; for (const q of NODES) { const b = before(q), has = k => !siteNode(k) || b.has(siteNode(k)) || !nodeOf(siteNode(k)).price; for (const c in q.make) if (!makers(c).some(has) && !(q.tab !== 'work' && makers(c).some(k => nodeOf(siteNode(k))?.t <= q.t))) hard.push(q.id + ':' + c); } ok(`every task uses goods one already has ${hard}`, !hard.length);
