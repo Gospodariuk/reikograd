@@ -1,6 +1,7 @@
 // Маленькі сцени для меню: рельєфи, міста, економіка, правила. Складені з тих самих моделей, що й острів; фотографує їх pictures.js.
 import * as THREE from 'three';
-import { Kit, trees, houses, blocks, townHall, site, loco, wagon, car, ship, plane, shed, mast, dwarf, platform, port, pier, airport, halt, dock, wing, depot, lightPole } from './models.js';
+import { Kit, trees, houses, blocks, townHall, loco, wagon, car, ship, plane, shed, mast, dwarf, platform, port, pier, airport, halt, dock, wing, depot, lightPole } from './models.js';
+import { site } from './plots.js';
 import { homesOf } from './homes.js';
 import { pylon } from './pylons.js';
 

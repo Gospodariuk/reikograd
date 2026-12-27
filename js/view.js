@@ -2,8 +2,10 @@
 import * as THREE from 'three';
 import { N, SITES, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
 import { POLES } from './grid.js';
+import { base, loading, annex } from './plots.js';
+import { trades } from './gates.js';
 import { pylon } from './pylons.js';
-import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, site, extras, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
+import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods } from './people.js';
 import { ghostMethods, cityHouse } from './ghost.js';
@@ -220,11 +222,29 @@ export class View {
 	building(s) {
 			const m = (s.size - 1) / 2, x = s.x + m, z = s.z + m, y = this.sim.ground(x, z);
 			if (s.kind === 'town') { this.town(s); return; }
-			const d = site(s.kind), g = new THREE.Group(); g.position.set(x, y, z); g.add(solid(d.geo, 0.018));
-			const f = new Kit().box(s.size * 0.96, 0.8, s.size * 0.96, '#c9b48a', 0, -0.8).geo(); g.add(new THREE.Mesh(f, toon));
-			for (const q of d.spin) { const w = solid(q.geo, 0.012); w.position.set(...q.pos); g.add(w); this.spins.push({ w, q, s }); }
-			for (const v of d.smoke) this.vents.push({ s, x: x + v[0], y: y + v[1], z: z + v[2], white: v[3], t: Math.random() });
-			this.siteMesh.set(s.id, g); this.world.add(g); this.upgrade(s);
+			const g = new THREE.Group(), n = s.size, big = n / 3, gates = this.sim.gatesAt(s), doors = this.doorsOf(s, gates), [ry, off] = doors[0], at = !trades(s) ? null : n > 2 ? Math.round(off) : off < 0 ? -1 : 1; g.position.set(x, y, z);
+			const add = (key, make, turn, scale, px = 0, pz = 0) => {
+				const d = this.plotPart(key, make); if (!d) return; const q = new THREE.Group(), sin = Math.sin(turn), cos = Math.cos(turn), place = (u, w) => [(px + u * scale) * cos + (pz + w * scale) * sin, (pz + w * scale) * cos - (px + u * scale) * sin]; q.position.set(px * cos + pz * sin, 0, pz * cos - px * sin); q.rotation.y = turn; q.scale.setScalar(scale); q.add(this.keptSolid(d.geo, 0.016)); g.add(q);
+				for (const o of d.spin) { const w = this.keptSolid(o.geo, 0.012); w.position.set(...o.pos); q.add(w); this.spins.push({ w, q: o, s }); }
+				for (const v of d.smoke) { const [u, w] = place(v[0], v[2]); this.vents.push({ s, x: x + u, y: y + v[1] * scale, z: z + w, white: v[3], t: Math.random() }); }
+			};
+			add(`base:${s.kind}:${at}`, () => base(s.kind, at), ry, big); const u = s.up || {}, lvl = SITES[s.kind].plant ? u.quality || 0 : u.store || 0;
+			if (at !== null) for (const [turn, o, straight] of doors) add(`load:${s.kind}:${straight}:${n}:${Math.min(2, lvl)}`, () => loading(s.kind, straight ? 0.13 : 0.22, n > 2 ? 1 : 0.7, lvl), turn, 1, o, (n - 1) / 2);
+			add(`annex:${s.kind}:${at}:${u.store || 0}${u.speed || 0}${u.quality || 0}`, () => annex(s.kind, at, u), ry, big);
+			const f = new THREE.Mesh(this.footing ||= (() => { const q = new THREE.BoxGeometry(1, 0.8, 1); q.keep = true; return q; })(), this.footLook ||= new THREE.MeshToonMaterial({ color: '#b8a57c' })); f.scale.set(n * 0.985, 1, n * 0.985); f.position.y = -0.43; g.add(f);
+			this.siteMesh.set(s.id, g); this.world.add(g);
+	}
+	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається]. Доки воріт немає, дивимося на найближчу дорогу. */
+	doorsOf(s, gates) {
+		const m = (s.size - 1) / 2, at = (c, side, straight) => { const f = opp(side), ry = Math.atan2(DX[f], DZ[f]); return [ry, (cx(c) - s.x - m) * Math.cos(ry) - (cz(c) - s.z - m) * Math.sin(ry), straight]; };
+		if (gates.length) return gates.map(q => at(q.cells[0], q.side, this.sim.headOn(q))); const p = trades(s) && this.sim.planGate(s); if (p?.stop) return [at(p.stop.cells[0], p.stop.side, this.sim.headOn(p.stop))]; return [[0, s.size > 2 ? 0 : 0.5, false]];
+	}
+	/** Частини заводів однакові для однакових заводів, тож складаємо кожну раз. */
+	plotPart(key, make) { const all = this.plots ||= new Map(); if (!all.has(key)) { const d = make(); if (d) for (const g of [d.geo, ...d.spin.map(q => q.geo)]) g.keep = true; all.set(key, d); } return all.get(key); }
+	keptSolid(geo, t) { const m = new THREE.Mesh(geo, roof), line = geo.outline ||= shell(geo, t); line.keep = true; m.castShadow = m.receiveShadow = true; m.add(new THREE.Mesh(line, ink)); return m; }
+	/** Завод змінився: інші ворота або добудова. */
+	resite(s) {
+		const old = this.siteMesh.get(s.id); if (!old) return; this.world.remove(old); this.siteMesh.delete(s.id); this.spins = this.spins.filter(q => q.s !== s); this.vents = this.vents.filter(v => v.s !== s); if (!s.dead && !s.veil) { this.building(s); this.siteMesh.get(s.id).scale.copy(old.scale); }
 	}
 	/** Нові заводи виростають із землі один за одним. Поки hold, чекають: вікно нової епохи ще відкрите. */
 	rise(list, hold = false) {
@@ -238,13 +258,7 @@ export class View {
 		if (!this.risers?.length || this.hold) return;
 		this.risers = this.risers.filter(r => { const was = r.t; r.t += dt; if (r.t < 0) return true; if (was < 0) r.s.cells.forEach(c => this.burst(c)); const t = Math.min(1, r.t / 0.9), k = 1 + Math.pow(2, -9 * t) * Math.sin((t * 9 - 0.75) * 2.1); r.g.scale.set(Math.max(0.001, Math.min(1.15, t * 4) * (t < 1 ? 1 + (k - 1) * 0.3 : 1)), Math.max(0.001, t < 1 ? k : 1), Math.max(0.001, Math.min(1.15, t * 4) * (t < 1 ? 1 + (k - 1) * 0.3 : 1))); if (t < 1) return true; r.g.scale.setScalar(1); return false; });
 	}
-	/** Прибудови, що показують покращення виробництва. */
-	upgrade(s) {
-		if (this.big && !this.siteMesh.has(s.id)) return;
-		const old = this.addons.get(s.id); if (old) { this.world.remove(old); old.geometry.dispose(); old.children[0].geometry.dispose(); }
-		const geo = extras(s.up, s.size / 2), m = (s.size - 1) / 2; if (!geo) return;
-		const g = solid(geo, 0.012); g.position.set(s.x + m, this.sim.ground(s.x + m, s.z + m), s.z + m); this.addons.set(s.id, g); this.world.add(g);
-	}
+	upgrade(s) { this.resite(s); }
 	/** Чи нерівна земля навколо клітинки. */
 	tilted(c) { const H = this.sim.H, h = Math.max(DECK, H[c]), x = cx(c), z = cz(c); for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) if (x + a >= 0 && z + b >= 0 && x + a < N && z + b < N && Math.abs(Math.max(DECK, H[id(x + a, z + b)]) - h) > 0.02) return true; return false; }
 	town(s, still = false) {

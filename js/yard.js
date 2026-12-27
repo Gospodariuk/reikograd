@@ -17,15 +17,22 @@ export const yardMethods = {
 	/** Клітинки дороги перед воротами станції q. */
 	gatesOf(q) { return [q.cells[0], ...(q.wing || []).filter((_, i) => i % 2 === 0)]; },
 	/** Скільки місць за одними воротами станції st. */
-	baysOf(st) { return Math.ceil(BAYS * ((st.size || 0) + 1) / this.gatesOf(st).length); },
+	baysOf(st) { return Math.ceil(BAYS * (this.sizeOf(st) + 1) / this.gatesOf(st).length); },
 	/** Як ворота в клітинці c видно з курсу h: u вбік до складу, w уздовж дороги, way 1 або -1, lane: де смуга. */
 	yardFrame(st, c, h) {
 		const u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], way = DX[h] * w[0] + DZ[h] * w[1], lane = ROAD_LANE * (-DZ[h] * u[0] + DX[h] * u[1]);
+		if (this.headOn(st)) return { straight: true, way: 1, lane: ROAD_LANE, put: (a, b) => [cx(c) + u[0] * a + w[0] * b, cz(c) + u[1] * a + w[1] * b], door: -0.45 }; // дорога впирається в завод: заїжджаємо прямо
 		return { way, lane, put: (a, b) => [cx(c) + u[0] * a + w[0] * b * way, cz(c) + u[1] * a + w[1] * b * way], door: DOOR * way }; // b рахуємо вздовж курсу
 	},
+	/** Як глибоко стає вантажівка: у заводі вона спершу перетинає двір. */
+	deepOf(st) { return st.gate === undefined ? DEEP : this.sites[st.gate].size > 2 ? 1.5 : 1.2; },
 	/** Точки заїзду (into) або виїзду. Повертає [[точка, далі середини]…] і номер, де починається чи кінчається поворот. */
 	yardLine(c, h, into, first) {
-		const f = this.yardFrame(this.yardOf(c), c, h), out = []; let mark = 0; const add = (a, b) => out.push([f.put(a, b), b > 0 ? 1 : 0]);
+		const st = this.yardOf(c), f = this.yardFrame(st, c, h), DEEP = this.deepOf(st), out = []; let mark = 0; const add = (a, b) => out.push([f.put(a, b), b > 0 ? 1 : 0]);
+		if (f.straight) {
+			const n = Math.round((DEEP + 0.5) / 0.1), L = ROAD_LANE; for (let i = into && !first ? 1 : 0; i <= n; i++) { const a = -0.5 + (DEEP + 0.5) * (into ? i : n - i) / n; if (into && a <= 0.01) mark = out.length; out.push([f.put(a, into ? L : -L), (into ? a > 0 : a < 0) ? 1 : 0]); }
+			return { pts: out, mark: into ? mark : out.length, far: false };
+		}
 		if (into) {
 			const b0 = -f.door - R; if (first) add(f.lane, -0.5); const n = Math.max(1, Math.round((b0 + 0.5) / 0.1)); for (let i = 1; i <= n; i++) add(f.lane, -0.5 + (b0 + 0.5) * i / n); mark = out.length;
 			for (let i = 1; i <= 8; i++) { const a = Math.PI * i / 16; add(f.lane + R * (1 - Math.cos(a)), b0 + R * Math.sin(a)); } for (let i = 1; i <= 6; i++) add(f.lane + R + (DEEP - f.lane - R) * i / 6, -f.door);
@@ -46,7 +53,7 @@ export const yardMethods = {
 		const low = Math.min(...n.values()); return all.filter(c => n.get(c) === low);
 	},
 	/** Скільки вантажівок у гаражах станції та скільки місць. */
-	bays(st) { const g = this.gatesOf(st); return [this.cars.filter(t => t.state !== 'depot' && this.indoors(t) && g.includes((t.path.yard & 2 && t.s > t.path.in1 ? t.path.states[t.path.states.length - 1] : t.path.states[0]) >> 2)).length, BAYS * ((st.size || 0) + 1)]; },
+	bays(st) { const g = this.gatesOf(st); return [this.cars.filter(t => t.state !== 'depot' && this.indoors(t) && g.includes((t.path.yard & 2 && t.s > t.path.in1 ? t.path.states[t.path.states.length - 1] : t.path.states[0]) >> 2)).length, BAYS * (this.sizeOf(st) + 1)]; },
 	/** Хто зараз у яких гаражах і хто саме проїжджає ворота. */
 	countBays() {
 		const map = this.yards = new Map(), at = c => { let b = map.get(c); if (!b) map.set(c, b = { n: 0, into: null, out: null, first: null }); return b; }; this.passing = new Set();
@@ -90,7 +97,7 @@ export const yardMethods = {
 	},
 	/** Друга перевірка просто перед чужою смугою: за час, поки вантажівка до неї доїхала, там міг хтось з'явитися. Повертає, скільки лишилося до місця, де треба стати, або null. */
 	yieldAt(t) {
-		const p = t.path, out = p.yard & 1 && t.s <= 0.6, at = out ? 0.6 : p.arc; if (!out && !(p.yard & 2 && p.farIn && t.s > p.in && t.s <= at) || at - t.s > 0.1 + t.v * t.v / 10) return null;
+		const p = t.path, edge = p.brink ?? 0.6, out = p.yard & 1 && t.s <= edge, at = out ? edge : p.arc; if (!out && !(p.yard & 2 && p.farIn && t.s > p.in && t.s <= at) || at - t.s > 0.1 + t.v * t.v / 10) return null;
 		const k = out ? p.states[0] : p.states[p.states.length - 1], c = k >> 2, h = out ? p.turn : k & 3, st = this.yardOf(c), b = this.yards.get(c); if (!st) return null; const f = this.yardFrame(st, c, h);
 		return (out ? this.crossOut(t, c, h, f, b?.into?.id) : t.hold > 40 || this.laneClear(t, c, opp(h), f.door, !(t.hold > 5), b?.out?.id)) ? null : at - t.s;
 	},

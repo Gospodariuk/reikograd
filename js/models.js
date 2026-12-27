@@ -1,7 +1,7 @@
 // Мультяшні моделі: усе складено з простих форм у коді, без зовнішніх файлів.
 import * as THREE from 'three';
 import { CARGO, random } from './sim.js';
-import { works, engine, freight } from './works.js';
+import { engine, freight } from './works.js';
 import { lateLoco, lateCar, lateShip, dart } from './rides.js';
 import { newLoco, newCar, newShip, newPlane } from './fleet.js';
 
@@ -166,83 +166,8 @@ export function townHall() {
 }
 
 // --- Виробництва: {geo, spin:[{geo, pos, axis}], smoke:[[x,y,z,колір]]} -------------
-export function site(kind) {
-	const k = new Kit(), out = { spin: [], smoke: [] };
-	const pad = (s, c) => k.box(s, 0.05, s, c, 0, -0.01);
-	if (kind === 'coalmine' || kind === 'ironmine') {
-		const coal = kind === 'coalmine', ore = coal ? '#3b3f52' : '#c65a3c', ore2 = coal ? '#565b73' : '#e07a52';
-		pad(1.92, coal ? '#b9a98c' : '#d9a274');
-		for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) k.box(0.07, 1.25, 0.07, '#c0473c', -0.4 + x * 0.2, 0, -0.35 + z * 0.2, 0, z * -0.1, x * 0.1);
-		k.box(0.36, 0.06, 0.36, '#8f3730', -0.4, 1.12, -0.35).box(0.5, 0.36, 0.5, '#ffe3b0', 0.45, 0.03, -0.5).roof(0.62, 0.22, 0.6, coal ? '#4a6fa5' : '#3f9d8f', 0.45, 0.39, -0.5);
-		k.box(0.12, 0.05, 0.9, '#8a8fa8', -0.1, 0.42, 0.15, 0, 0.5).cyl(0.36, 0.05, 0.36, ore, -0.1, 0.03, 0.62, 7).cyl(0.26, 0.04, 0.24, ore2, 0.4, 0.03, 0.62, 6).cyl(0.18, 0.03, 0.18, ore, 0.68, 0.03, 0.3, 6);
-		const w = new Kit(); w.add(new THREE.TorusGeometry(0.17, 0.028, 5, 12), '#2a2f4f'); for (let i = 0; i < 3; i++) w.add(new THREE.BoxGeometry(0.33, 0.025, 0.025), '#ffc83d', 0, 0, 0, 0, 0, i * Math.PI / 3);
-		out.spin.push({ geo: w.geo(), pos: [-0.4, 1.32, -0.35], axis: 'z', speed: 2 });
-	} else if (kind === 'power') {
-		pad(1.92, '#c9ccd6');
-		k.box(0.85, 0.55, 0.7, '#f4f1e6', -0.4, 0.03, 0.4).box(0.9, 0.06, 0.75, '#ff5a4e', -0.4, 0.58, 0.4).box(0.3, 0.3, 0.45, '#8fa3bf', 0.25, 0.03, 0.55);
-		for (const [x, z] of [[-0.45, -0.45], [0.42, -0.35]]) k.cyl(0.36, 0.23, 0.5, '#eef1f6', x, 0.03, z, 14).cyl(0.23, 0.29, 0.38, '#dfe5ee', x, 0.53, z, 14).cyl(0.3, 0.3, 0.06, '#ff5a4e', x, 0.87, z, 14);
-		k.cyl(0.07, 0.05, 1.15, '#c0473c', 0.68, 0.03, 0.62, 8).cyl(0.075, 0.075, 0.1, '#ffffff', 0.68, 0.85, 0.62, 8);
-		for (let i = 0; i < 4; i++) k.box(0.1, 0.12, 0.02, '#ffd95a', -0.7 + i * 0.2, 0.28, 0.755);
-		out.smoke.push([-0.45, 1, -0.45, 1], [0.42, 1, -0.35, 1], [0.68, 1.25, 0.62, 0]);
-	} else if (kind === 'lumber' || kind === 'sawmill') {
-		pad(1.92, '#cfae7c');
-		const log = (x, y, z, l) => { k.tube(0.09, l, '#9a6038', x, y, z, true, 8); for (const s of [-1, 1]) k.tube(0.07, 0.01, '#f0c98d', x + s * l / 2, y, z, true, 8); };
-		for (const [y, n] of [[0.12, 3], [0.27, 2], [0.42, 1]]) for (let i = 0; i < n; i++) log(-0.35, y, 0.45 + (i - (n - 1) / 2) * 0.18, 0.85);
-		if (kind === 'lumber') {
-			k.box(0.6, 0.32, 0.5, '#b5713f', 0.45, 0.03, -0.45).roof(0.76, 0.3, 0.64, '#3aa368', 0.45, 0.35, -0.45).box(0.12, 0.2, 0.02, '#5a3524', 0.45, 0.03, -0.19);
-			for (const [x, z] of [[-0.6, -0.55], [-0.2, -0.7], [0.65, 0.3]]) k.cyl(0.1, 0.09, 0.12, '#a8683a', x, 0.03, z, 7).cyl(0.075, 0.075, 0.01, '#f0c98d', x, 0.15, z, 7);
-		} else {
-			k.box(1.3, 0.42, 0.6, '#ffd28a', 0, 0.03, -0.45).roof(0.76, 0.28, 1.42, '#e0533d', 0, 0.45, -0.45, Math.PI / 2);
-			for (let i = 0; i < 4; i++) k.box(0.5, 0.05, 0.34, i % 2 ? '#f5c27a' : '#e8a55c', 0.55, 0.03 + i * 0.055, 0.45);
-			const w = new Kit(); w.add(new THREE.CylinderGeometry(0.2, 0.2, 0.02, 14), '#c7d3e0', 0, 0, 0, Math.PI / 2); w.box(0.3, 0.05, 0.03, '#8fa3bf', 0, -0.025); out.spin.push({ geo: w.geo(), pos: [0.1, 0.22, -0.1], axis: 'z', speed: 6 });
-		}
-	} else if (kind === 'farm') {
-		pad(2.9, '#d9b86c');
-		k.box(0.8, 0.5, 0.95, '#e0453d', -0.8, 0.03, -0.75).roof(1, 0.42, 1.08, '#fff3d6', -0.8, 0.53, -0.75).box(0.34, 0.34, 0.02, '#ffffff', -0.8, 0.03, -0.27);
-		k.cyl(0.24, 0.24, 0.95, '#dfe5ee', 0.02, 0.03, -0.95, 12).add(new THREE.SphereGeometry(0.25, 12, 6, 0, 7, 0, 1.57), '#3f8fd9', 0.02, 0.98, -0.95);
-		for (let r = 0; r < 5; r++) { k.box(2.5, 0.05, 0.2, '#a8763f', 0, 0.03, 0.05 + r * 0.29); for (let i = 0; i < 12; i++) k.box(0.1, 0.17 + (i * 7 + r * 5) % 3 * 0.03, 0.12, (i + r) % 2 ? '#ffc83d' : '#f2a922', -1.16 + i * 0.21, 0.07, 0.05 + r * 0.29); }
-		k.cyl(0.17, 0.1, 0.8, '#fff3d6', 0.95, 0.03, -0.8, 8).cyl(0.15, 0, 0.2, '#e0453d', 0.95, 0.83, -0.8, 8);
-		const w = new Kit(); for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; w.add(new THREE.BoxGeometry(0.13, 0.5, 0.02), '#ffffff', -Math.sin(a) * 0.3, Math.cos(a) * 0.3, 0, 0, 0, a); } w.ball(0.05, '#e0453d', 0, 0, 0);
-		out.spin.push({ geo: w.geo(), pos: [0.95, 0.82, -0.62], axis: 'z', speed: 1 });
-	} else if (kind === 'bakery') {
-		pad(1.92, '#e6d3b0');
-		k.box(1.3, 0.55, 0.8, '#ffe3b0', 0, 0.03, -0.3).roof(0.96, 0.32, 1.42, '#d9782b', 0, 0.58, -0.3, Math.PI / 2).box(0.16, 0.75, 0.16, '#c0573f', -0.45, 0.45, -0.45).box(1.1, 0.24, 0.03, '#a8e3f7', 0, 0.16, 0.1);
-		for (let i = 0; i < 8; i++) k.box(0.162, 0.04, 0.24, i % 2 ? '#ffffff' : '#ff9f3f', -0.57 + i * 0.162, 0.38, 0.2, 0, 0.35);
-		k.add(new THREE.SphereGeometry(0.2, 10, 7).scale(1.5, 0.75, 0.9), '#d98a2b', 0.25, 1.02, -0.3); for (let i = -1; i < 2; i++) k.box(0.03, 0.02, 0.2, '#ffd98a', 0.25 + i * 0.12, 1.15, -0.3, 0.5);
-		k.cyl(0.18, 0.18, 0.5, '#f4f1e6', 0.6, 0.03, 0.5, 10).cyl(0.19, 0, 0.16, '#d9782b', 0.6, 0.53, 0.5, 10).box(0.3, 0.16, 0.3, '#f2bd2c', -0.5, 0.03, 0.55);
-		out.smoke.push([-0.45, 1.25, -0.45, 1]);
-	} else if (kind === 'steelworks') {
-		pad(1.92, '#a9adbb');
-		k.box(1.4, 0.5, 0.75, '#6f86a6', -0.1, 0.03, 0.35); for (let i = 0; i < 4; i++) k.roof(0.36, 0.2, 0.78, '#4a5f80', -0.62 + i * 0.35, 0.53, 0.35);
-		k.cyl(0.3, 0.2, 0.75, '#c0573f', -0.4, 0.03, -0.5, 10).cyl(0.2, 0.26, 0.22, '#8f3730', -0.4, 0.78, -0.5, 10).cyl(0.2, 0.2, 0.02, '#ffb02e', -0.4, 0.995, -0.5, 10);
-		for (const x of [0.25, 0.6]) k.cyl(0.09, 0.07, 1.2, '#d9dee8', x, 0.03, -0.55, 8).cyl(0.085, 0.085, 0.1, '#ff5a4e', x, 1.08, -0.55, 8);
-		for (let i = 0; i < 4; i++) k.box(0.18, 0.16, 0.02, '#ffb02e', -0.62 + i * 0.33, 0.14, 0.73);
-		out.smoke.push([0.25, 1.3, -0.55, 0], [0.6, 1.3, -0.55, 0], [-0.4, 1.05, -0.5, 1]);
-	} else if (kind === 'toyfactory') {
-		pad(1.92, '#ffd9ec');
-		k.box(1.2, 0.5, 0.75, '#8a5cf0', 0, 0.03, -0.3).box(1.28, 0.08, 0.83, '#ffc83d', 0, 0.53, -0.3).box(0.26, 0.3, 0.02, '#ff5a4e', 0, 0.03, 0.085);
-		for (const x of [-0.4, 0.4]) k.box(0.2, 0.18, 0.02, '#a8e3f7', x, 0.2, 0.085);
-		k.box(0.26, 0.26, 0.26, '#ff5a4e', -0.35, 0.61, -0.3).box(0.26, 0.26, 0.26, '#2fb5a5', -0.05, 0.61, -0.3).box(0.26, 0.26, 0.26, '#3f8fd9', -0.2, 0.87, -0.3, 0.3).ball(0.17, '#ff7aa8', 0.38, 0.78, -0.3, 2);
-		k.add(new THREE.ConeGeometry(0.16, 0.5, 10), '#ff7aa8', 0.6, 0.28, 0.5).add(new THREE.ConeGeometry(0.16, 0.5, 10), '#ffc83d', -0.6, 0.28, 0.5);
-		const w = new Kit(); w.add(new THREE.TorusGeometry(0.2, 0.05, 5, 8), '#ffc83d'); for (let i = 0; i < 8; i++) w.add(new THREE.BoxGeometry(0.07, 0.09, 0.09), '#ffc83d', Math.cos(i * Math.PI / 4) * 0.27, Math.sin(i * Math.PI / 4) * 0.27, 0, 0, 0, i * Math.PI / 4);
-		out.spin.push({ geo: w.geo(), pos: [0.38, 0.32, 0.12], axis: 'z', speed: 1.2 });
-	} else works(kind, k, out);
-	out.geo = k.geo(); return out;
-}
-
-/** Видимі сліди покращень: ящики й бочки складу, генератори верстатів, прапор якості. h = половина майданчика. */
-export function extras(up, h) {
-	const k = new Kit(), e = h - 0.13;
-	for (let i = 0; i < up.store; i++) k.box(0.2, 0.18, 0.2, i % 2 ? '#e8a55c' : '#c98544', e, 0.03, e - i * 0.24, i * 0.2).box(0.21, 0.03, 0.21, '#7a4c34', e, 0.1, e - i * 0.24, i * 0.2);
-	if (up.store > 2) k.box(0.18, 0.16, 0.18, '#f5c27a', e, 0.21, e - 0.12, 0.5);
-	for (let i = 0; i < up.speed; i++) { const x = -e + i * 0.24; k.box(0.18, 0.16, 0.16, '#3f8fd9', x, 0.03, e).box(0.19, 0.035, 0.17, '#ffc83d', x, 0.19, e).cyl(0.03, 0.022, 0.14, '#454b66', x, 0.22, e, 6); }
-	if (up.quality) {
-		k.cyl(0.02, 0.015, 1.25, '#ffffff', -e, 0, -e, 6).ball(0.035, '#ffc83d', -e, 1.27, -e);
-		for (let i = 0; i < up.quality; i++) k.box(0.3, 0.13, 0.015, ['#ff5a4e', '#ffc83d', '#2fb5a5'][i], -e + 0.16, 1.08 - i * 0.16, -e);
-	}
-	return k.p.length ? k.geo() : null;
-}
-
+/** Під'їзд до воріт заводу: асфальт від дороги (вона вздовж осі z) до огорожі з боку +x. */
+export function apron() { const k = new Kit().box(0.3, 0.045, 0.84, '#868ca3', 0.37, -0.012); for (const z of [-0.36, 0.36]) k.cyl(0.05, 0.03, 0.1, '#ff8a2b', 0.44, 0.03, z, 8); return k.geo(); }
 /** Зупинка машин: дорога вздовж осі z, майданчики обабіч. */
 export function halt() {
 	const k = new Kit();

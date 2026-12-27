@@ -2,7 +2,7 @@
 // Частина споруди: { key, make, x, y, z, ry, rx, lift } — назва моделі, як її скласти та де поставити.
 import * as THREE from 'three';
 import { DX, DZ, opp8, bitsOf, railPoint, cx, cz } from './sim.js';
-import { toon, platform, trackbed, roadbed, halt, dock, wing, depot, shed, mast, dwarf, port, pier, airport, lightPole } from './models.js';
+import { toon, platform, trackbed, roadbed, halt, apron, dock, wing, depot, shed, mast, dwarf, port, pier, airport, lightPole } from './models.js';
 import { civicHouse } from './people.js';
 import { cultureHouse } from './homes.js';
 
@@ -29,6 +29,7 @@ export const ghostMethods = {
 		const s = this.sim, u = q.up || ZERO, side = Math.atan2(-DZ[q.side], DX[q.side]);
 		if (q.air) return [{ ...this.part(`air:${u.speed}${u.pack}${u.reach}:${q.len || 6}:${q.strips || 1}`, () => airport(u, q.len || 6, q.strips || 1), q.cells[0], Math.atan2(DX[q.side], DZ[q.side])), x: q.mid[0], y: (q.level !== undefined ? q.level + 0.05 : s.fieldY(q)) - 0.012, z: q.mid[1] }];
 		if (q.port) return [this.part(`port:${u.pack}${u.reach}`, () => port(u), q.cells[0], side), { ...this.part(`pier:${u.speed}`, () => pier(u), q.yard, side), y: 0 }];
+		if (q.gate !== undefined) return s.headOn(q) ? [] : [this.part('apron', apron, q.cells[0], side, 0.03)];
 		if (!q.cargo) return [this.part('halt', halt, q.cells[0], q.axis ? HALF : 0, 0.03)];
 		const yard = q.yard >= 0, ry = yard ? side : q.axis ? HALF : 0, tall = yard ? Math.max(0, (q.size || 0) - (q.wing || []).length / 2) : 0, out = [this.part(`dock:${yard}:${u.speed}${u.pack}${u.reach}${tall || ''}`, () => dock(yard, u, tall), q.cells[0], ry, 0.03)];
 		(q.wing || []).forEach((c, i) => { if (i % 2 === 0) { const n = i / 2 % 2; out.push(this.part(`wing:${n}${u.speed}`, () => wing(n, u), c, ry, 0.03)); } }); return out;

@@ -15,6 +15,7 @@ const stat = () => ({ income: 0, prize: 0, build: 0, trains: 0, fuel: 0, upkeep:
 const CMD = {
 	rail(a, b, k) { return this.buildRail(a, b, k); }, road(a, b, k) { return this.buildRoad(a, b, k); },
 	station(c, axis, len, k, n) { return this.buildStation(c, axis, len, k, n); }, halt(c, axis, k) { return this.buildHalt(c, axis, k); }, dock(c, dir, k, size) { return this.buildDock(c, dir, k, size); },
+	gate(c, i) { return this.buildGate(c, i); },
 	dockup(i, size) { return this.growDock(this.stop(i), size); },
 	depot(c, dir) { return this.buildDepot(c, dir); }, shed(c, dir) { return this.buildShed(c, dir); }, port(c, dir) { return this.buildPort(c, dir); }, airport(c, dir, len, strips) { return this.buildAirport(c, dir, len, strips); },
 	signal(c, look) { return this.buildSignal(c, look); }, way(c) { return this.buildWay(c); }, light(c) { return this.buildLight(c); }, unsign(c) { return this.signalOn(c) ? this.removeSignal(c) : false; },

@@ -21,7 +21,7 @@ let base = null; // останній збудований великий ост�
 
 export const worldMethods = {
 	generateWide() {
-		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern, this.varied].join();
+		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern, this.varied, this.opts.works === 'l'].join();
 		if (base?.key === key) {
 			this.H = base.H.slice(); this.H0 = base.H; this.tree = base.tree.slice(); this.tree0 = base.tree; this.lane0 = base.lane; this.crater = base.crater; this.sites = JSON.parse(base.sites);
 			for (const s of this.sites) for (const c of s.cells) this.siteAt[c] = s.id; for (const [c, v] of base.lane) { this.road[c] = v & 15; this.roadKind[c] = v >> 4; } return;
@@ -51,7 +51,7 @@ export const worldMethods = {
 		const level = (x, z, size, R, tol) => { let min = 9, max = -9, sum = 0, k = 0; for (let b = -R; b < size + R; b++) for (let a = -R; a < size + R; a++) { const h = H[(z + b) * N + x + a]; if (h < 0.3) return -1; if (h < min) min = h; if (h > max) max = h; sum += h; k++; } return max - min > tol ? -1 : sum / k; };
 		const free = (x, z, size, r) => { for (let b = -r; b < size + r; b++) for (let a = -r; a < size + r; a++) { const u = x + a, v = z + b; if (u >= 0 && v >= 0 && u < N && v < N && this.siteAt[v * N + u] >= 0) return false; } return true; };
 		const put = (kind, x0, z0, lo, hi, tries = 90) => {
-			const size = SITES[kind].size, R = kind === 'town' ? 3 : 2;
+			const size = this.plotOf(kind), R = kind === 'town' ? 3 : 2;
 			for (let i = 0; i < tries; i++) {
 				const a = rnd() * 6.283, d = (lo + (hi - lo) * rnd()) * (1 + i / tries * 0.5), x = Math.round(x0 + Exact.cos(a) * d), z = Math.round(z0 + Exact.sin(a) * d); if (x < 7 || z < 7 || x > N - 8 - size || z > N - 8 - size) continue;
 				const avg = level(x, z, size, R, 0.45 + i / tries * 0.7); if (avg < 0 || !free(x, z, size, kind === 'town' ? 6 : 4)) continue;

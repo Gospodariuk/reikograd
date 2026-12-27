@@ -72,7 +72,7 @@ export class Room {
 	/** Дораховує острів до місця, де зупинився попередній ведучий, і веде далі. */
 	async takeOver() {
 		const [log, pulse] = await Promise.all([this.db.get(this.path('log')), this.db.get(this.path('pulse'))]), fresh = !this.sim || this.waiting;
-		if (fresh) { const s = await this.db.get(this.path('snap')); this.sim = Sim.load(s.text); this.tick = s.t; this.done = this.reach = s.n; this.log.clear(); }
+		if (fresh) { const s = await this.db.get(this.path('snap')); this.sim = Sim.open(s.text); this.tick = s.t; this.done = this.reach = s.n; this.log.clear(); }
 		for (const [k, v] of Object.entries(log || {})) if (v && +k > this.done) this.log.set(+k, v); this.reach = this.done; while (this.log.has(this.reach + 1)) this.reach++;
 		const end = Math.max(pulse?.t || 0, this.log.get(this.reach)?.t || 0); this.waiting = false;
 		for (let i = 1; !this.closed; i++) { this.applyReady(); if (this.tick >= end) break; this.sim.step(STEP); this.tick++; if (i % 200 === 0) await new Promise(r => setTimeout(r)); }
@@ -106,7 +106,7 @@ export class Room {
 	async fetchSnap(key, n0) {
 		for (let i = 0; i < 12 && this.waiting && !this.closed && key === this.helloKey; i++) {
 			const v = await this.db.get(this.path('snap')).catch(() => null);
-			if (v?.who && v.n >= n0 && this.waiting) { this.sim = Sim.load(v.text); this.tick = v.t; this.done = v.n; for (const n of [...this.log.keys()]) if (n <= v.n) this.log.delete(n); this.reach = this.done; while (this.log.has(this.reach + 1)) this.reach++; this.waiting = false; this.on.sim(this.sim, !this.shown); this.shown = true; return; }
+			if (v?.who && v.n >= n0 && this.waiting) { this.sim = Sim.open(v.text); this.tick = v.t; this.done = v.n; for (const n of [...this.log.keys()]) if (n <= v.n) this.log.delete(n); this.reach = this.done; while (this.log.has(this.reach + 1)) this.reach++; this.waiting = false; this.on.sim(this.sim, !this.shown); this.shown = true; return; }
 			await new Promise(r => setTimeout(r, 400));
 		}
 	}

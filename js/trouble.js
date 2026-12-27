@@ -95,7 +95,7 @@ export const troubleMethods = {
 		if (kind === 'car') {
 			const block = this.trains.find(q => { if (q.state === 'depot') return false; for (let k = 0; k < trainLength(q.cars.length) + 0.3; k += 0.3) { const [x, z] = this.at(q.path, q.s - k); if (Math.hypot(x - pos[0], z - pos[1]) < 1.6) return true; } return false; });
 			if (block && block.state !== 'run') return { brief: 'переїзд зайнятий', why: `На переїзді стоїть потяг «${block.name}».`, fix: block.state === 'lost' ? 'Спершу полагодьте колію цього потяга.' : 'Відсуньте переїзд далі від станції.', at: pos };
-			if (t.hold) return { brief: 'чекає місця на складі', why: `Гаражі станції «${this.stop(t.stops[t.next])?.name}» зайняті.`, fix: 'Поставте більшу вантажну станцію або ще одну поруч', at: pos };
+			if (t.hold) return { brief: 'чекає місця на складі', why: `Усі місця для вантажівок зайняті: «${this.stop(t.stops[t.next])?.name}».`, fix: this.stop(t.stops[t.next])?.gate === undefined ? 'Зробіть склад більшим або поставте ще один поруч' : 'Покращте склад заводу: місць для вантажівок стане більше', at: pos };
 			return { brief: 'стоїть у заторі', why: 'Попереду довга черга машин.', fix: 'Поставте другу зупинку, світлофор на перехресті або зменште кількість машин.', at: pos };
 		}
 		const block = t.block && this.train(t.block), ring = this.knot(t);

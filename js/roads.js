@@ -50,7 +50,7 @@ export const ROADS = [
 /** Скільки місць у депо на кожному рівні та скільки коштує наступний рівень. Те саме для машин і потягів. */
 export const SLOTS = [8, 12, 18, 26], SLOT_PRICE = [500, 1200, 2500];
 /** Розміри вантажних станцій. cells: скільки клітинок уздовж дороги, fast: у скільки разів швидше вантажить, reach: на скільки клітинок далі дістає. */
-export const DOCKS = [{ name: 'Мала', cells: 1, price: 180, fast: 1, reach: 0 }, { name: 'Середня', cells: 2, price: 420, fast: 1.8, reach: 0 }, { name: 'Велика', cells: 3, price: 800, fast: 3, reach: 1 }];
+export const DOCKS = [{ name: 'Малий', cells: 1, price: 180, fast: 1, reach: 0 }, { name: 'Середній', cells: 2, price: 420, fast: 1.8, reach: 0 }, { name: 'Великий', cells: 3, price: 800, fast: 3, reach: 1 }];
 const WINGS = [[[]], [[1], [-1]], [[1, -1], [1, 2], [-1, -2]]]; // де вздовж дороги стають решта секцій
 const STOP_AT = 0.62, HOME_AT = 0.5; // де машина стає в клітинці
 
@@ -82,7 +82,12 @@ export const roadMethods = {
 		if (b < 0 || !this.roadFree(a, d) || !this.roadFree(b, opp(d))) return -1;
 		return Math.abs(Math.max(DECK, this.H[a]) - Math.max(DECK, this.H[b])) > 0.5 ? -1 : b;
 	},
-	planRoad(a, b, kind = 0) { return this.planPath(a, b, kind); },
+	/** Дорога від a до b. Кінець на території заводу означає: підвести впритул до нього. */
+	planRoad(a, b, kind = 0) {
+		const A = this.worksAt(a), B = this.worksAt(b); if (!A && !B) return this.planPath(a, b, kind); if (A === B) return null;
+		const ends = (s, c, to) => { if (!s) return [c]; const x = to ? to.x + to.size / 2 - 0.5 : cx(c === a ? b : a), z = to ? to.z + to.size / 2 - 0.5 : cz(c === a ? b : a); return this.rimOf(s).filter(([k]) => this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && !this.shedAt[k] && !this.stationAt[k] && this.H[k] >= 0.1 && Math.abs(this.H[k] - this.H[s.cells[0]]) <= 0.5).map(([k, , far]) => [k, Math.abs(cx(k) - x) + Math.abs(cz(k) - z) + far * 0.6]).sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, 2).map(q => q[0]); };
+		let best = null; for (const p of ends(A, a, B)) for (const q of ends(B, b, A)) { const w = p !== q && this.planPath(p, q, kind); if (w && (!best || w.cost < best.cost)) best = w; } return best;
+	},
 	/** Стелить на клітинках дорогу виду kind. Кращу не псує. Викликати до linkRoad. */
 	pave(cells, kind) { for (const c of cells) this.roadKind[c] = this.hasRoad(c) ? Math.max(this.roadKind[c], kind) : kind; },
 	/** Усі клітинки, якими їздять машини маршруту, гірші за kind: {cells, cost}. */
@@ -131,7 +136,7 @@ export const roadMethods = {
 	/** Чи стоїть у клітинці c склад станції st, а не її дорога. */
 	yardAt(st, c) { return st.yard === c || (st.wing ? st.wing.indexOf(c) % 2 === 1 : false); },
 	/** Усі клітинки зупинки: дорога, склад та додаткові секції (st.wing: дорога, склад, дорога, склад…). */
-	landOf(st) { return st.air || !(st.yard >= 0) ? st.cells : [st.cells[0], st.yard, ...(st.wing || [])]; },
+	landOf(st) { return st.air || st.gate !== undefined || !(st.yard >= 0) ? st.cells : [st.cells[0], st.yard, ...(st.wing || [])]; },
 	/** Клітинка за n кроків від c уздовж дороги з віссю ax. */
 	along(c, ax, n) { const e = ax ? 1 : 2, to = n < 0 ? opp(e) : e; for (let i = Math.abs(n); i > 0 && c >= 0; i--) c = this.next(c, to); return c; },
 	/** Чи вільна клітинка k під склад станції, дорога якої в c. */
@@ -144,7 +149,7 @@ export const roadMethods = {
 	/** Більший розмір для станції st на тому самому місці. Нові гаражі стають уздовж дороги, а коли місця немає, вищим стає той, що є. */
 	planGrow(st, size) {
 		const out = { grow: st?.id, cells: st ? this.landOf(st) : [], wing: [], more: [], sites: [], size, cost: 0, side: st?.side, axis: st?.axis, yard: st?.yard, why: '' };
-		if (!st || !st.cargo || st.port || st.air || !(st.yard >= 0) || !DOCKS[size]) return { ...out, why: 'Цю станцію не можна покращити' }; if (size <= (st.size || 0)) return { ...out, why: 'Ця станція вже такого розміру або більша' };
+		if (!st || !st.cargo || st.port || st.air || st.gate !== undefined || !(st.yard >= 0) || !DOCKS[size]) return { ...out, why: 'Цю станцію не можна покращити' }; if (size <= (st.size || 0)) return { ...out, why: 'Ця станція вже такого розміру або більша' };
 		const c = st.cells[0], have = this.gatesOf(st).slice(1).map(k => (cx(k) - cx(c)) + (cz(k) - cz(c))); let add = [];
 		for (const l of WINGS[size]) if (have.every(n => l.includes(n))) { const more = []; for (const n of l) if (!have.includes(n)) { const k = this.wingAt(c, st.axis, n, st.side), near = Math.abs(n) < 2 || have.includes(n / 2) || more.includes(n / 2); if (k >= 0 && near) more.push(n); else if (l[0] * l[1] > 0) break; } if (more.length > add.length) add = more; }
 		out.more = add.flatMap(n => { const k = this.along(c, st.axis, n); return [k, this.next(k, st.side)]; }); out.wing = [...(st.wing || []), ...out.more]; out.cells = [...out.cells, ...out.more]; out.sites = this.near(out.cells, 2 + DOCKS[size].reach + (st.up?.reach || 0));
@@ -208,10 +213,10 @@ export const roadMethods = {
 			if (this.cars.some(t => t.stops.includes(halt))) { this.listen('note', 'Зупинкою користується машина. Спершу продайте її'); return false; }
 			if (this.ships.some(t => t.stops.includes(halt))) { this.listen('note', 'Портом користується корабель. Спершу продайте його'); return false; }
 			if (this.planes.some(t => t.stops.includes(halt) || t.park === halt || t.trip?.a === halt || t.trip?.b === halt)) { this.listen('note', 'Аеропортом користується літак. Спершу продайте його'); return false; }
-			if (!this.pay(this.stop(halt).air ? DOZER.airport : this.stop(halt).port ? DOZER.port : this.stop(halt).cargo ? DOZER.dock * DOCKS[this.stop(halt).size || 0].cells : DOZER.halt, 'build')) return false;
-			const cells = this.landOf(this.stop(halt)), air = this.stop(halt).air;
+			if (!this.pay(this.stop(halt).air ? DOZER.airport : this.stop(halt).port ? DOZER.port : this.stop(halt).gate === undefined && this.stop(halt).cargo ? DOZER.dock * DOCKS[this.stop(halt).size || 0].cells : DOZER.halt, 'build')) return false;
+			const cells = this.landOf(this.stop(halt)), air = this.stop(halt).air, own = this.sites[this.stop(halt).gate];
 			for (const k of cells) this.haltAt[k] = 0; this.halts = this.halts.filter(q => q.id !== halt); this.forgetStop(halt);
-			if (air) this.listen('soil', cells); this.listen('station', null); this.listen('rail', cells); this.seaChanged(); return true;
+			if (air) this.listen('soil', cells); this.listen('station', null); if (own) this.listen('gate', own); this.listen('rail', cells); this.seaChanged(); return true;
 		}
 		if (depot) {
 			if (this.cars.some(t => t.depot === depot)) { this.listen('note', 'До депо приписано машини. Спершу продайте їх'); return false; }
@@ -241,7 +246,7 @@ export const roadMethods = {
 	},
 
 	// --- Машини -----------------------------------------------------------------------
-	goalsOf(q, cells) { return q.halt ? (cells || (q.cargo && !q.port && !q.air ? this.gatesOf(q) : [q.cells[0]])).flatMap(c => (q.axis ? [1, 3] : [0, 2]).map(h => c * 4 + h)) : [q.cell * 4 + opp(q.dir)]; },
+	goalsOf(q, cells) { if (q.gate !== undefined && this.headOn(q)) return [q.cells[0] * 4 + q.side]; return q.halt ? (cells || (q.cargo && !q.port && !q.air ? this.gatesOf(q) : [q.cells[0]])).flatMap(c => (q.axis ? [1, 3] : [0, 2]).map(h => c * 4 + h)) : [q.cell * 4 + opp(q.dir)]; },
 	roadRoute(state, q, cells) {
 		const out = Object.values(this.leg(state >> 2, state & 3, this.goalsOf(q, cells), this.road));
 		return out.length ? out.reduce((a, b) => (b.cost < a.cost ? b : a)) : null;
@@ -250,7 +255,7 @@ export const roadMethods = {
 	carStart(stops, type = 0) {
 		const st = stops.map(i => this.stop(i));
 		if (st.length < 2 || st.some(q => !q?.halt || q.port || q.air)) return 'Виберіть дві зупинки';
-		if (!CARS[type].bus && st.some(q => !q.cargo)) return 'Вантажівка зупиняється лише на вантажних станціях';
+		if (!CARS[type].bus && st.some(q => !q.cargo)) return 'Вантажівка заїжджає лише на заводи й міські склади';
 		for (let i = 0; i < st.length; i++) if (!this.roadRoute(this.goalsOf(st[i])[0], st[(i + 1) % st.length])) return 'Ці зупинки не з\'єднані дорогою';
 		if (!this.depots.length) return 'Потрібне депо: поставте його біля дороги';
 		let best = null, full = false;
@@ -319,7 +324,7 @@ export const roadMethods = {
 			const c = k >> 2, h = k & 3, last = i === states.length - 1, d = last ? h : states[i + 1] & 3, key = (e, half) => c * 8 + e * 2 + half; marks.push(len);
 			if ((yard & 1 && !i) || (yard & 2 && last)) {
 				const into = i > 0 || !(yard & 1), g = into ? h : d, q = this.yardLine(c, g, into, !i); q.pts.forEach(([pt, half], n) => { if (into && n === q.mark) { more.arc = len; more.farIn = q.far; let j = i; const st = this.yardOf(c); while (j > (yard & 1) && this.yardOf(states[j - 1] >> 2) === st) j--; const own = j; while (j > (yard & 1) && this.cross(this.road, states[j - 1] >> 2)) j--; more.in = Math.max((more.out || 0) + 0.02, marks[j] - (j < own || q.far ? 0.24 : 0.14)); } /* чекаємо до станції, а коли перед нею перехрестя, то до перехрестя */ add(pt, key(g, half)); if (!into && n === q.mark - 1) more.out = len; });
-				if (into) { more.in1 = len - 0.5; more.dark = len - 0.08; } else { more.out0 = 0.5; more.turn = g; more.farOut = q.far; }
+				if (into) { more.in1 = len - 0.5; more.dark = len - 0.08; } else { more.out0 = 0.5; more.brink = this.deepOf(this.yardOf(c)) - 0.54; more.turn = g; more.farOut = q.far; }
 			} else if (d === opp(h)) {
 				const mx = cx(c) + DX[h] * 0.22, mz = cz(c) + DZ[h] * 0.22;
 				for (let t = 0; t <= 4; t++) add(trackPoint(c, h, h, 0.72 * t / 4, L), key(h, t > 2 ? 1 : 0)); (more.turns ||= []).push([len, c * 4 + d]);
@@ -386,7 +391,7 @@ export const roadMethods = {
 		if (door) { // ворота попереду: чекаємо, доки звільняться місце й смуга
 			if (gate.wait && p.arc - p.in > 1.3 || full) { stay = true; t.hold = (t.hold || 0) + dt; top = Math.min(top, Math.sqrt(12 * (p.in - t.s))); } else if (!(t.hold > 0.5) || t.v > 0.3) delete t.hold;
 		}
-		const back = this.turnAt(t), line = back ?? (p.yard ? this.yieldAt(t) : null); if (line !== null) { top = Math.min(top, Math.sqrt(10 * line)); if (t.v < 0.1) { if (back !== null || p.yard & 1 && t.s <= 0.6) t.stuck += dt; else t.hold = (t.hold || 0) + dt; } } else if (p.yard & 2 && t.s > p.in && t.v > 0.3) delete t.hold;
+		const back = this.turnAt(t), line = back ?? (p.yard ? this.yieldAt(t) : null); if (line !== null) { top = Math.min(top, Math.sqrt(10 * line)); if (t.v < 0.1) { if (back !== null || p.yard & 1 && t.s <= p.brink) t.stuck += dt; else t.hold = (t.hold || 0) + dt; } } else if (p.yard & 2 && t.s > p.in && t.v > 0.3) delete t.hold;
 		t.v = top < t.v ? Math.max(top, t.v - 7 * dt) : Math.min(top, t.v + 1.8 * dt);
 		this.burn(t, CARS[t.type], Math.min(t.v * dt, left), t.cars[0].n / CARS[t.type].cap, climb);
 		if (line !== null && t.v * dt >= line) { t.s += line; t.v = 0; return; }

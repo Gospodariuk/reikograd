@@ -74,24 +74,24 @@ export const ageMethods = {
 			const o = k ? towns[rnd() * towns.length | 0] : hub, mine = {}; if (!o) break;
 			for (const [kind, by, lo, hi] of plan) {
 				let near = mine[by]; if (!near) { let far = this.vast ? 90 * 90 : 1e9; near = o; for (const s of this.sites) if (s.kind === by && !s.dead && !s.veil) { const d = (s.x - o.x) * (s.x - o.x) + (s.z - o.z) * (s.z - o.z); if (d < far) { far = d; near = s; } } }
-				const at = spot(near, lo, hi, SITES[kind].size); if (!at) continue; const s = this.raise(kind, at[0], at[1]); let sum = 0; for (const c of s.cells) sum += this.H[c]; const level = Math.round(sum / s.cells.length * 100) / 100; for (const c of s.cells) this.H[c] = level;
+				const at = spot(near, lo, hi, this.roomOf(kind)); if (!at) continue; const s = this.raise(kind, at[0], at[1]); let sum = 0; for (const c of s.cells) sum += this.H[c]; const level = Math.round(sum / s.cells.length * 100) / 100; for (const c of s.cells) this.H[c] = level;
 				for (const c in SITES[kind].make) if (this.vast) s.stock[c] = Math.round(this.capacity(s) / 2); mine[kind] = s; out.push(s);
 			}
 		}
 		return out;
 	},
 	/** Додає об'єкт у кінець списку, щоб номери решти не змінилися. */
-	raise(kind, x, z, dead) {
-		const k = SITES[kind], same = this.sites.reduce((n, s) => n + (s.kind === kind), 0), s = { id: this.sites.length, kind, x, z, size: k.size, name: k.name + (same ? ' ' + (same + 1) : ''), stock: {}, level: 1, taken: 0, cells: [], up: { speed: 0, store: 0, quality: 0 } };
-		this.sites.push(s); if (!dead) for (let b = 0; b < k.size; b++) for (let a = 0; a < k.size; a++) this.claim(s, id(x + a, z + b)); return s;
+	raise(kind, x, z, dead, size = this.roomOf(kind)) {
+		const k = SITES[kind], same = this.sites.reduce((n, s) => n + (s.kind === kind), 0), s = { id: this.sites.length, kind, x, z, size, name: k.name + (same ? ' ' + (same + 1) : ''), stock: {}, level: 1, taken: 0, cells: [], up: { speed: 0, store: 0, quality: 0 } };
+		this.sites.push(s); if (!dead) for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) this.claim(s, id(x + a, z + b)); return s;
 	},
 	/** Творчий режим: заводи всіх епох одразу. */
 	spawnAll() { for (let n = 0; n < ERAS.length; n++) this.spawnAge(n); },
 	/** Для збереження: заводи, що з'явилися вже під час гри. */
-	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => [s.kind, s.x, s.z]) } : {}; },
+	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => (s.size === SITES[s.kind].size ? [s.kind, s.x, s.z] : [s.kind, s.x, s.z, s.size])) } : {}; },
 	loadGrown(d) {
 		const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = this.free && this.era?.pick && new Set(d.shown);
-		for (const [kind, x, z] of d.grown || []) { const i = this.sites.length, veil = shown && this.shut({ kind }) && !shown.has(i) && !gone.has(i), s = this.raise(kind, x, z, veil || gone.has(i)); if (veil) s.veil = true; }
+		for (const [kind, x, z, size] of d.grown || []) { const i = this.sites.length, veil = shown && this.shut({ kind }) && !shown.has(i) && !gone.has(i), s = this.raise(kind, x, z, veil || gone.has(i), size ?? SITES[kind].size); if (veil) s.veil = true; }
 	},
 	/** Творчий режим: переходить в епоху n, наче острів дожив до неї. n поза списком: знову всі епохи разом. Заводи пізніших епох ховаються, крім тих, біля яких уже є станція чи дроти. */
 	setAge(n) {

@@ -867,8 +867,8 @@ export async function undos() {
 export async function lessons() {
 	const { makeLesson } = await import('./js/lesson.js'), out = [];
 	for (const [size, land] of [['s', 'm'], ['m', 'm'], ['m', 'peaks'], ['m', 'isles'], ['l', 'lakes'], ['l', 'volcano'], ['250', 'm']]) for (const seed of [3, 11, 29, 42]) for (const shed of ['y', 'n']) {
-		const s = new Sim(seed, { rules: 'easy', spin: 'n', back: 'n', shed, era: 'y', fuel: 'norm', plan: 'y', size, land }), name = `lesson ${size} ${land} ${seed} depot ${shed}`; let rev = 0, saved = null;
-		const L = makeLesson({ btn: () => '', esc: t => t, sim: () => s, rev: () => rev, run: (n, a) => { rev++; return s.act(0, n, a); }, look: () => ({ x: 48, z: 48 }), fly() {}, moved: () => true, save: q => { saved = q; } });
+		const s = new Sim(seed, { rules: 'easy', spin: 'n', back: 'n', shed, era: 'y', fuel: 'norm', plan: 'y', size, land, ...(seed % 2 && shed === 'y' ? { works: 'l' } : {}) }), name = `lesson ${size} ${land} ${seed} depot ${shed}`; let rev = 0, saved = null;
+		const L = makeLesson({ btn: () => '', esc: t => t, sim: () => s, rev: () => rev, run: (n, a, f) => { rev++; const g = s.act(0, n, a); if (f) f(g); return g; }, look: () => ({ x: 48, z: 48 }), fly() {}, moved: () => true, save: q => { saved = q; } });
 		if (!L.start()) { out.push(`FAIL  ${name}: no route`); continue; } const start = s.money; L.next(); let stuck = ''; for (let i = 0; i < 9 && L.step < L.count() - 2; i++) { const was = L.step; L.html(); L.marks(); if (!L.go()) { stuck = `step ${was}`; break; } L.tick(); if (L.step === was) { stuck = `no tick ${was}`; break; } }
 		const left = s.money; for (let i = 0; i < 20000 && L.step < L.count() - 1; i++) { s.step(0.05); L.tick(); } if (L.step < L.count() - 1 && !stuck) stuck = 'no money';
 		if (!stuck) { L.back(); if (!L.had) stuck = 'back'; else L.next(); L.next(); if (L.on || saved) stuck = 'finish'; } out.push(`${stuck ? 'FAIL' : 'ok'}  ${name} ${stuck} spent ${Math.round(start - left)}`);
@@ -1003,6 +1003,46 @@ export function yards() {
 		const q = yardField(1, 8, 0, [2, 0]), s = q.s, r = s.routes.find(r => r.stops.includes(q.a.id)), c = s.buildDock(q.C(1), 0, 1, 0); let k = 1; const w = watch(q, 400, i => { if (i % 31) return; k = (k * 1103515245 + 12345) % 2147483648; const t = s.cars[k % s.cars.length], f = (k >> 8) % 3; if (f === 0) s.act(0, 'home', [t.id]); else if (f === 1) s.act(0, 'restop', [r.id, k >> 12 & 1 ? [q.a.id, q.b.id] : [q.a.id, c.id, q.b.id]]); else t.full = !t.full; });
 		ok(`any command at any moment ${JSON.stringify(w)}`, c && !w.full && !w.road && !w.jump && s.cars.every(t => t.state !== 'lost')); for (const t of s.cars) if (!t.home) s.act(0, 'home', [t.id]); for (let i = 0; i < 6000; i++) s.step(0.05); ok('all of them come home', s.cars.every(t => t.state === 'depot'));
 		for (const t of [...s.cars]) s.act(0, 'sell', [t.id]); s.step(0.05); ok('empty garage can be removed', s.bays(q.a)[0] === 0 && s.act(0, 'raze', [q.a.cells[0]]) !== false && !s.stop(q.a.id)); }
+	return out;
+}
+/** Рівне поле, два заводи 3 на 3 і дорога між ними. way: side вздовж стіни, head впирається в завод. */
+export function worksField(way, n, size = 0, turn = 0) {
+	const s = new Sim(7, { rules: 'easy', spin: 'y', back: 'y', shed: 'n', era: 'n', fuel: 'norm' }); Object.assign(s, { nextCall: 1e9, money: 1e8, total: 1e6 }); s.H.fill(0.4); s.tree.fill(0); s.road.fill(0); s.rail.fill(0); s.siteAt.fill(-1); for (const q of s.sites) { q.cells = []; q.dead = true; }
+	const C = (u, v) => (turn ? id(20 + v, 10 + u) : id(10 + u, 20 + v)), m = s.sites.find(q => q.kind === 'coalmine'), p = s.sites.find(q => q.kind === 'power'), put = (q, u, v) => { q.dead = false; [q.x, q.z] = turn ? [20 + v, 10 + u] : [10 + u, 20 + v]; s.occupyLand(q, 3); q.up.store = q.up.quality = size; };
+	put(m, 0, 0); put(p, 26, way === 'side' ? 0 : 0); if (way === 'side') { for (const [a, b] of [[C(-2, 3), C(31, 3)]]) s.buildRoad(a, b, 1); } else s.act(0, 'road', [m.cells[4], p.cells[4], 1]);
+	const g = s.planGate(m), a = g.c !== undefined && s.act(0, 'gate', [g.c, m.id]), h = a && s.planGate(p, a), b = h && h.c !== undefined && s.act(0, 'gate', [h.c, p.id]); if (!b) return { s, m, p, g, h };
+	const mid = way === 'side' ? 3 : 1; for (let i = 0; i < Math.ceil(n / 8); i++) { s.buildDepot(C(8 + i * 3, mid + 1), turn ? 1 : 0); } s.depots.forEach(d => { d.lvl = 1; }); for (let i = 0; i < n; i++) s.act(0, 'car', [i % 3 ? 1 : 0 + 1, [a.id, b.id]]); return { s, m, p, a, b };
+}
+/** Заводи з власними воротами й більша територія. */
+export function gates() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'gates: ' + n), same = s => Sim.load(s.save()).save() === s.save();
+	for (const [way, n, size, turn] of [['side', 8, 0, 0], ['head', 8, 0, 0], ['side', 16, 2, 1], ['head', 16, 2, 1]]) {
+		const q = worksField(way, n, size, turn), s = q.s, name = `${way}, ${n} trucks, store ${size}`; if (!q.b || s.cars.length !== n) { ok(`${name}: built ${s.cars.length} ${q.g?.why} ${q.h?.why}`, false); continue; }
+		ok(`${name}: gate drives ${way === 'head' ? 'straight in' : 'in from the side'}`, s.headOn(q.a) === (way === 'head') && s.serves(q.a).length === 1 && s.serves(q.a)[0] === q.m && s.bays(q.a)[1] === 4 * (size + 1));
+		const w = new Map(), r = { still: 0, hit: 0, jump: 0, full: 0, road: 0 }, last = new Map(); let mid = true, seen = 0;
+		for (let i = 0; i < 240 * 20; i++) { q.m.stock.coal = 200; s.step(0.05); const on = s.cars.filter(t => t.path && t.state !== 'depot' && !s.indoors(t)).map(t => [t, ...s.at(t.path, t.s)]);
+			for (const [t, x, z] of on) { const v = t.v < 0.02 && t.state === 'run' ? (w.get(t.id) || 0) + 0.05 : 0; w.set(t.id, v); r.still = Math.max(r.still, v); if (t.state === 'load') r.road++; const l = last.get(t.id); if (l && Math.hypot(l[0] - x, l[1] - z) > 0.4) r.jump++; last.set(t.id, [x, z]); } for (const t of s.cars) if (s.indoors(t) || t.state === 'depot') last.delete(t.id);
+			for (let a = 0; a < on.length; a++) for (let b = 0; b < a; b++) if (Math.hypot(on[a][1] - on[b][1], on[a][2] - on[b][2]) < 0.14 && on[a][0].s > 1.2 && on[b][0].s > 1.2) r.hit++; for (const g of [q.a, q.b]) { const [k, m] = s.bays(g); if (k > m) r.full++; }
+			if (i % 397 === 0) { seen++; mid &&= same(s); } }
+		ok(`${name}: loads inside, no jams ${JSON.stringify(r)}, coal ${s.done.coal | 0}`, !r.road && !r.hit && !r.jump && !r.full && r.still < 32 && s.done.coal > 45 * n && s.cars.every(t => t.earned > 0)); ok(`${name}: saves in ${seen} moments`, mid);
+		if (size) continue; ok(`${name}: used works stay`, !s.act(0, 'raze', [q.m.cells[0]]) && !q.m.dead); for (const t of [...s.cars]) s.act(0, 'sell', [t.id]); ok(`${name}: gates go with the works`, s.act(0, 'raze', [q.m.cells[0]]) !== false && q.m.dead && !s.gatesAt(q.m).length && !s.haltAt[q.a.cells[0]] && same(s));
+		ok(`${name}: gate alone can be removed`, !!s.act(0, 'raze', [q.b.cells[0]]) && !s.gatesAt(q.p).length && !q.p.dead && s.road[q.b.cells[0]] > 0);
+	}
+	{ // старі острови: територія росте лише туди, де вільно
+		for (const [seed, o] of [[7, {}], [11, { era: 'y', plan: 'y' }], [29, { era: 'y', plan: 'y', land: 'peaks', size: 'l' }], [5, { era: 'y', plan: 'y', mode: 'y' }], [3, { era: 'y', plan: 'y', size: '250' }]]) {
+			const old = new Sim(seed, { rules: 'easy', spin: 'n', back: 'n', shed: 'n', fuel: 'norm', ...o }); old.money = 1e7; const l = old.sites.filter(q => q.kind !== 'town' && !q.veil); connectRoad(old, l[0], l[1]); const road = old.road.slice(), text = old.save(), s = Sim.open(text), big = s.sites.filter(q => q.kind !== 'town' && !q.dead), wide = big.filter(q => q.size === 3).length, name = `old island ${seed} ${o.size || 'm'}`;
+			const clean = big.every(q => q.veil || (q.cells.length === q.size * q.size && q.cells.every(c => s.siteAt[c] === q.id && !s.road[c] && !s.rail[c]))); ok(`${name}: ${wide} of ${big.length} grew`, wide > big.length * 0.6 && clean && road.every((v, c) => v === s.road[c])); ok(`${name}: saved the same`, same(s) && Sim.open(s.save()).save() === s.save() && Sim.open(text).save() === s.save());
+			for (let i = 0; i < 100; i++) s.step(0.05); ok(`${name}: goes on`, same(s));
+		}
+	}
+	for (const size of ['s', 'm', 'l', '250']) for (const land of size === '250' ? ['m'] : ['m', 'peaks', 'isles', 'volcano']) { // нові острови
+		const make = w => new Sim(13, { era: 'y', plan: 'y', size, land, ...w }), a = make({}), b = make({ works: 'l' }), count = s => s.sites.filter(q => q.kind !== 'town').length, t = s => s.sites.filter(q => q.kind === 'town').length;
+		const kinds = new Set(b.sites.map(q => q.kind)), all = Object.keys(SITES).filter(k => !SITES[k].age || SITES[k].age < 1); ok(`new island ${size} ${land}: works ${count(b)} (was ${count(a)}), towns ${t(b)} (${t(a)})`, count(b) >= count(a) * 0.75 && t(b) >= t(a) * 0.7 && b.sites.every(q => q.kind === 'town' || q.size === 3) && all.every(k => kinds.has(k)));
+		ok(`new island ${size} ${land}: saved the same`, same(b));
+	}
+	{ const s = new Sim(13, { era: 'y', plan: 'y', mode: 'y', works: 'l' }); ok(`all eras stand: ${s.sites.length}`, Object.keys(SITES).every(k => s.sites.some(q => q.kind === k && q.cells.length)) && same(s)); }
+	{ // спільна гра й скасування
+		const q = worksField('side', 0), s = q.s; for (const g of [q.a, q.b]) s.act(0, 'raze', [g.cells[0]]); s.startTeam('a', 'А', {}); s.joinTeam('b', 'Б'); const p = s.planGate(q.m), was = s.money, g = s.act(1, 'gate', [p.c, q.m.id]); ok('team: gate has an owner', g && g.own === 1); ok('team: second click finds the same gate', s.act(0, 'gate', [p.c, q.m.id]) === g); s.team.players[0].tape = []; ok('team: gate is undone', s.act(1, 'undo', []) && !s.gatesAt(q.m).length && Math.abs(s.money - was) < 1); ok('town has no gates', !s.act(0, 'gate', [p.c, s.sites.find(k => k.kind === 'town').id])); }
 	return out;
 }
 /** Станція між поворотом і світлофором, вантажівки їдуть із трьох боків. */
