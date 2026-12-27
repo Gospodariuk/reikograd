@@ -166,8 +166,6 @@ export function townHall() {
 }
 
 // --- Виробництва: {geo, spin:[{geo, pos, axis}], smoke:[[x,y,z,колір]]} -------------
-/** Під'їзд до воріт заводу: асфальт від дороги (вона вздовж осі z) до огорожі з боку +x. */
-export function apron() { const k = new Kit().box(0.3, 0.045, 0.84, '#868ca3', 0.37, -0.012); for (const z of [-0.36, 0.36]) k.cyl(0.05, 0.03, 0.1, '#ff8a2b', 0.44, 0.03, z, 8); return k.geo(); }
 /** Зупинка машин: дорога вздовж осі z, майданчики обабіч. */
 export function halt() {
 	const k = new Kit();

@@ -75,6 +75,6 @@ export function makeFinance(kit) {
 	};
 	F.all = () => { const l = F.tips(); return `<p class="muted">Поради рахуються з ваших маршрутів, цін і дерева розвитку та змінюються разом з островом.</p>` + (l.map(tip).join('') || card('', '<p><b>Усе гаразд!</b></p><p class="muted">Збитків немає, вантаж не застоюється. Будуйте далі.</p>')); };
 	/** Скільки порад про втрати: число на вкладці. */
-	F.count = () => F.tips().filter(q => q.tone !== 'plan').length;
+	F.face = FACE; F.count = () => F.tips().filter(q => q.tone !== 'plan').length;
 	return F;
 }

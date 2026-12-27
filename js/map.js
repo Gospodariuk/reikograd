@@ -48,6 +48,6 @@ export function grabMap(canvas, e, view) {
 export function dragMap(e, view) {
 	if (!grip) return false; if (!grip.canvas.isConnected) { grip = null; return false; } const [x, z] = spotOn(grip.canvas, e), fit = v => Math.max(0, Math.min(N - 1, v)); view.jump(fit(x + grip.dx), fit(z + grip.dz)); return true;
 }
-export const dropMap = () => { grip = null; };
+export const dropMap = () => { const had = !!grip; grip = null; return had; };
 /** Клітинка під точкою мапи. */
 export const spotOn = (canvas, e) => { const b = canvas.getBoundingClientRect(); return [win.x + (e.clientX - b.left) / b.width * win.w, win.z + (e.clientY - b.top) / b.height * win.w]; };

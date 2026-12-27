@@ -7,6 +7,7 @@ import { FEATS, award, collect, mergeBooks, readBook, totals } from './js/feats.
 import { hasScene, scenery } from './js/scenes.js';
 import { POLES } from './js/grid.js';
 import { between, partners, search } from './js/chains.js';
+import { advice, flowsOf, stateOf, worth, yearOf } from './js/factory.js';
 
 const BASIC = Object.keys(SITES).filter(k => !SITES[k].mod); // без заводів, що бувають лише на островах з епохами
 /** Найближче місце станції біля об'єкта site, якомога ближче до target. */
@@ -1044,6 +1045,21 @@ export function gates() {
 	{ // спільна гра й скасування
 		const q = worksField('side', 0), s = q.s; for (const g of [q.a, q.b]) s.act(0, 'raze', [g.cells[0]]); s.startTeam('a', 'А', {}); s.joinTeam('b', 'Б'); const p = s.planGate(q.m), was = s.money, g = s.act(1, 'gate', [p.c, q.m.id]); ok('team: gate has an owner', g && g.own === 1); ok('team: second click finds the same gate', s.act(0, 'gate', [p.c, q.m.id]) === g); s.team.players[0].tape = []; ok('team: gate is undone', s.act(1, 'undo', []) && !s.gatesAt(q.m).length && Math.abs(s.money - was) < 1); ok('town has no gates', !s.act(0, 'gate', [p.c, s.sites.find(k => k.kind === 'town').id])); }
 	return out;
+}
+/** Щоденник заводу та поради. */
+export function factory() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'factory: ' + n), same = s => Sim.load(s.save()).save() === s.save(), near = (a, b) => Math.abs(a - b) <= 0.02 * Math.max(1, a, b);
+	const { s, m, p, a, b } = worksField('side', 4), keys = q => advice(s, q).map(k => k.key); ok('no book before the first trip', !m.book && !JSON.parse(s.save()).sites.some(q => q.book) && s.pagesOf(m).length === 0 && yearOf(s, m).made === 0);
+	ok('works with trucks are not lonely', stateOf(s, m) !== 'idle' && flowsOf(s, m).out.coal?.length === 4 && flowsOf(s, p).got.coal?.length === 4 && !keys(m).includes('lonely')); ok('plant without coal asks for fuel', stateOf(s, p) === 'calm' && keys(p)[0] === 'fuel');
+	let income = 0; const earn = s.earn; s.earn = function (n, k) { if (!k) income += n; return earn.call(this, n, k); }; const taken = () => s.cars.reduce((n, t) => n + t.cars[0].n, 0); for (let i = 0; i < 20 * MONTH * 8; i++) s.step(0.05);
+	const y = yearOf(s, m), z = yearOf(s, p); ok(`coal out ${y.out | 0} = brought ${z.got | 0} + on the road ${taken() | 0}`, y.out > 40 && Math.abs(y.out - z.got - taken()) < 5); ok(`earned ${y.cash | 0} of ${income}`, near(y.cash, income) && near(z.cash, income)); ok(`made ${y.made | 0}, ${y.months} months`, y.made > 0 && y.months >= 7 && y.months <= 10);
+	ok('book is saved the same', same(s) && JSON.parse(s.save()).sites.some(q => q.book?.length === m.book.length)); const w = worth(s, m, 'quality'); ok(`quality pays back in ${w.back.toFixed(1)} years`, w.gain > 0 && w.back > 0 && worth(s, m, 'store').gain === 0);
+	const other = Sim.load(s.save()), one = Sim.load(s.save()); for (let i = 0; i < 2000; i++) { other.step(0.05); one.step(0.05); } ok('two players count the same', one.save() === other.save());
+	for (const t of [...s.cars]) s.act(0, 'sell', [t.id]); ok('nobody carries: advice tells where to', stateOf(s, m) === 'idle' && keys(m)[0] === 'lonely' && advice(s, m)[0].to === partners(s, m, 'coal', true, 1)[0]);
+	for (let i = 0; i < 20 * MONTH * 14; i++) s.step(0.05); ok('a year later the book is not longer than 12 months', m.book.length <= 12 && s.pagesOf(m).length === 12 && yearOf(s, m).out === 0 && s.pagesOf(p).every(r => r.length === 4) && yearOf(s, p).got === 0 && same(s));
+	const old = JSON.parse(s.save()); old.sites.forEach(q => { delete q.book; delete q.month; }); const back = Sim.load(JSON.stringify(old)); for (let i = 0; i < 200; i++) back.step(0.05); ok('old islands open without a book', same(back) && back.sites.every(q => !q.book));
+	let n = 0; for (const seed of [3, 7, 11]) for (const mode of ['y', undefined]) { const q = new Sim(seed, { era: 'y', plan: 'y', works: 'l', ...(mode ? { mode } : {}) }); for (const c of q.sites) if (c.kind !== 'town' && !c.veil && !c.dead && !q.shut(c)) { n++; const l = advice(q, c); if (!stateOf(q, c) || l.some(k => k.price === undefined && k.key === 'grow')) ok(`advice for ${c.kind}`, false); } }
+	ok(`advice for ${n} works of every kind`, n > 60); return out;
 }
 /** Станція між поворотом і світлофором, вантажівки їдуть із трьох боків. */
 export function corner(side, n, light = true, size = 0, full = false) {

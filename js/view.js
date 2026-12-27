@@ -87,7 +87,7 @@ export class View {
 		this.sim = sim; this.calm = false; sim.wake(); this.big = sim.vast; this.K = Math.ceil(N / CH); this.scene.fog.near = 60 * N / 64; this.scene.fog.far = 150 * N / 64; this.lines = null; this.follow = null; this.cab = false; this.ghost(null);
 		if (this.world) { this.scene.remove(this.world); this.world.traverse(o => { if (o.geometry && !o.geometry.keep) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); }); }
 		this.world = new THREE.Group(); this.scene.add(this.world);
-		this.soils = []; this.siteMesh = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = []; this.risers = []; this.hold = false; this.chain = null;
+		this.soils = []; this.siteMesh = new Map(); this.fronts = new Map(); this.chunks = []; this.spins = []; this.vents = []; this.trainMeshes = new Map(); this.homes = new Map(); this.addons = new Map(); this.pop = null; this.stops = null; this.smoke = []; this.risers = []; this.hold = false; this.chain = null;
 		this.dirty = new Set(this.big ? [] : Array(this.K ** 2).keys()); this.terrain(); this.water(); this.shores(); if (this.big) this.openTiles(); else this.forest(); this.buildings(); this.sky();
 		this.stationsDirty = true; this.resetPeople();
 	}
@@ -232,7 +232,7 @@ export class View {
 			if (at !== null) for (const [turn, o, straight] of doors) add(`load:${s.kind}:${straight}:${n}:${Math.min(2, lvl)}`, () => loading(s.kind, straight ? 0.13 : 0.22, n > 2 ? 1 : 0.7, lvl), turn, 1, o, (n - 1) / 2);
 			add(`annex:${s.kind}:${at}:${u.store || 0}${u.speed || 0}${u.quality || 0}`, () => annex(s.kind, at, u), ry, big);
 			const f = new THREE.Mesh(this.footing ||= (() => { const q = new THREE.BoxGeometry(1, 0.8, 1); q.keep = true; return q; })(), this.footLook ||= new THREE.MeshToonMaterial({ color: '#b8a57c' })); f.scale.set(n * 0.985, 1, n * 0.985); f.position.y = -0.43; g.add(f);
-			this.siteMesh.set(s.id, g); this.world.add(g);
+			this.siteMesh.set(s.id, g); this.world.add(g); const front = this.frontOf(s), key = front ? front.cells[0] * 8 + front.side * 2 + front.axis : -1, was = this.fronts.get(s.id); this.fronts.set(s.id, key); if (was !== undefined && was !== key) for (const q of [was, key]) if (q >= 0) this.dirty.add((cz(q >> 3) / CH | 0) * this.K + (cx(q >> 3) / CH | 0));
 	}
 	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається]. Доки воріт немає, дивимося на найближчу дорогу. */
 	doorsOf(s, gates) {
@@ -293,7 +293,7 @@ export class View {
 	railsChanged(cells) {
 		this.walkRev++; if (cells.length < 400) cells = [...new Set(cells.flatMap(c => [c, ...[0, 1, 2, 3].map(d => this.sim.next(c, d)).filter(e => e >= 0)]))].filter(c => cells.includes(c) || this.sim.road[c]);
 		for (const c of cells) { this.dirty.add((cz(c) / CH | 0) * this.K + (cx(c) / CH | 0)); if (this.tilted(c)) for (let b = -1; b <= 1; b++) for (let a = -1; a <= 1; a++) this.soilDirty.add((clamp(cz(c) + b, 0, N - 1) / CH | 0) * this.K + (clamp(cx(c) + a, 0, N - 1) / CH | 0)); }
-		this.clearTrees(cells);
+		this.clearTrees(cells); if (cells.length < 400) this.reface(cells);
 	}
 	slab(k, c, h, d, t0, t1, o0, o1, y, depth, color, segs, point = trackPoint) {
 		const s = this.sim, P = (t, o, e) => { const [x, z] = point(c, h, d, t, o); return [x, s.deck(x, z) + e, z]; };
@@ -326,10 +326,36 @@ export class View {
 			if (ds.length < 3 && !rail && kind === 2) for (const a of [0.08, 0.42, 0.76]) if (a >= t0) S(a, a + 0.16, -0.013, 0.013, this.hill ? 0.068 : 0.06, 0.012, '#ffffff', h !== d ? 2 : 1);
 		}
 		const tone = !rail && !st && pairs.length === 1 && this.tone(c); if (tone) for (const o of bridge ? [-0.33, 0.29] : [-0.3, 0.262]) this.slab(k, c, pairs[0][0], pairs[0][1], pairs[0][2], 1, o, o + (bridge ? 0.04 : 0.038), bridge ? 0.152 : 0.05, 0.03, tone, pairs[0][0] !== pairs[0][1] ? 7 : 2); // бордюр кольору власника
+		if (m && !rail && !bridge) for (const st of this.doorAt(c)) this.mouth(k, c, st, x, z, ['#c2a878', '#cfc4ae', '#efe6cf', '#dfe5ee', '#c9d6f2'][kind], ['#b3885a', '#8d8886', '#7a809c', '#5b6280', '#3a4268'][kind]);
 		if (bridge) { const y = s.deck(x, z); for (const [a, b] of [[-0.2, -0.2], [0.2, 0.2], [-0.2, 0.2], [0.2, -0.2]]) k.box(0.1, y + 2, 0.1, '#a9b1c6', x + a, -2.05, z + b); }
 		if (rail) for (const e of [-1, 1]) { // переїзд: знаки перед коліями
 			const d = m & 2 ? 1 : 2, px = x + DX[d] * e * 0.46 - DZ[d] * e * 0.33, pz = z + DZ[d] * e * 0.46 + DX[d] * e * 0.33, y = s.deck(px, pz);
 			k.box(0.025, 0.36, 0.025, '#ffffff', px, y, pz).box(d & 1 ? 0.02 : 0.17, 0.035, d & 1 ? 0.17 : 0.02, '#ff5a4e', px, y + 0.31, pz, 0, d & 1 ? 0.7 : 0, d & 1 ? 0 : 0.7).box(d & 1 ? 0.02 : 0.17, 0.035, d & 1 ? 0.17 : 0.02, '#ff5a4e', px, y + 0.31, pz, 0, d & 1 ? -0.7 : 0, d & 1 ? 0 : -0.7);
+		}
+	}
+	/** Ворота, які виходять на дорогу c: справжні або ті, що відкриються тут, коли приїде перша вантажівка. */
+	doorAt(c) {
+		const s = this.sim, st = s.haltAt[c] && s.stop(s.haltAt[c]); if (st) return st.gate !== undefined ? [st] : []; const out = []; for (let d = 0; d < 4; d++) { const q = s.worksAt(s.next(c, d)); if (q && !out.some(o => o.gate === q.id)) { const f = this.frontOf(q); if (f?.cells[0] === c) out.push(f); } }
+		return out;
+	}
+	/** Куди виходить завод без воріт. */
+	frontOf(q) { return trades(q) && !this.sim.gatesAt(q).length ? this.sim.planGate(q)?.stop || null : null; }
+	/** Дороги змінилися: завод без воріт повертається до найзручнішої з них, а з'їзд переїжджає разом із ним. */
+	reface(cells) {
+		const s = this.sim, seen = new Set();
+		for (const c of cells) for (let d = 0; d < 4; d++) { const n = s.next(c, d), q = n >= 0 ? s.worksAt(n) : null; if (!q || seen.has(q)) continue; seen.add(q); const f = this.frontOf(q), key = f ? f.cells[0] * 8 + f.side * 2 + f.axis : -1, was = this.fronts.get(q.id) ?? -1; if (key !== was && this.siteMesh.get(q.id)) this.resite(q); }
+	}
+	/** З'їзд із дороги у ворота заводу: асфальт розширюється заокругленими краями й сходиться з двором без проміжку. edge, top: кольори узбіччя та покриття. */
+	mouth(k, c, st, x, z, edge, top) {
+		const s = this.sim, q = s.sites[st.gate], m = (q.size - 1) / 2, yard = s.ground(q.x + m, q.z + m), u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], head = s.headOn(st), from = head ? 0 : 0.205, N = 9;
+		const free = e => { if (head) return 1; const d = [0, 1, 2, 3].find(i => DX[i] === w[0] * e && DZ[i] === w[1] * e), o = id(x + DX[d], z + DZ[d]), r = s.road[o]; return s.road[c] >> d & 1 && r >> d & 1 && r >> opp(d) & 1 && !s.rail[o] ? 1 : 0.35; }, side = [free(-1), free(1)]; // на повороті чи в кінці дороги заокруглення вужче
+		/* край на відстані a від осі дороги: grow робить його ширшим для узбіччя */
+		const half = (a, grow, i) => (head ? 0.24 + grow + 0.1 * (t => t * t * (3 - 2 * t))(Math.min(1, a / 0.5)) : (t => 0.4 + grow + (0.27 - grow) * side[i] * (1 - Math.sqrt(Math.max(0, 1 - t * t))))(Math.min(1, Math.max(0, (0.5 - a) / (0.26 - grow)))));
+		const P = (a, b, y) => { const X = x + u[0] * a + w[0] * b, Z = z + u[1] * a + w[1] * b, t = Math.min(1, Math.max(0, (a - 0.24) / 0.26)); return [X, (s.deck(x + u[0] * Math.min(a, 0.3) + w[0] * b, z + u[1] * Math.min(a, 0.3) + w[1] * b) + 0.063) * (1 - t) + (yard + 0.036) * t + y, Z]; };
+		for (const [grow, y, col] of [[0.06, -0.012, edge], [0, 0, top]]) for (let i = 0; i < N; i++) {
+			const at = n => { const t = n / N, a0 = from + (head ? 0 : grow); return n === N ? 0.53 : a0 + (0.5 - a0) * (head ? t : 1 - Math.cos(t * Math.PI / 2)); }, a = at(i), b = at(i + 1), l0 = -half(a, grow, 0), r0 = half(a, grow, 1), l1 = -half(b, grow, 0), r1 = half(b, grow, 1);
+			k.quad(P(a, l0, y), P(a, r0, y), P(b, r1, y), P(b, l1, y), col); if (!grow) continue;
+			k.quad(P(a, r0, y), P(a, r0, y - 0.3), P(b, r1, y - 0.3), P(b, r1, y), edge).quad(P(a, l0, y - 0.3), P(a, l0, y), P(b, l1, y), P(b, l1, y - 0.3), edge);
 		}
 	}
 	/** Одна колія: баласт, шпали, рейки; стрілка складається з накладених шляхів. */
