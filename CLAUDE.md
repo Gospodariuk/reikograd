@@ -9,8 +9,8 @@
 - Гілка main одразу стає сайтом: надсилайте туди лише перевірене.
 - Перед надсиланням: у консолі сторінки `const T = await import('/tests.js'); [...T.run().flat(), ...T.civic(), ...T.ages()].filter(x => x.startsWith('FAIL'))` має дати порожній список, а гра має відкриватися без помилок і на ширині телефона 375 px.
 - Також без `FAIL` мають пройти спільна гра `T.team()` і кімнати `await T.rooms((await import('/js/net.js')).Room)` (до хвилини), великий спільний острів `await T.wide(Room)`, а також `T.eras()`, `T.fleet5()`, `T.feats()` і `await T.sizes()`.
-- Також `await T.charts()`, `T.towns()`, `T.owners()`, `T.pylons()`, `T.glut()`, `T.pads()`, `T.tree()`, `T.detour()`, `T.yards()`, `T.grows()`, `T.gates()`, `T.factory()`, `await T.routes()`, `await T.undos()`, `await T.lessons()` і `await T.langs()`. Новий напис в інтерфейсі треба додати в усі словники `lang/*.json`: `lang/collect.ps1 -Miss en` покаже, чого бракує. Російську мову не додавати.
-- Новий завод: рядок у `SITES`, кольори в `TONE` і корпуси в `MAIN` у `js/plots.js`.
+- Також `await T.charts()`, `T.towns()`, `T.owners()`, `T.pylons()`, `T.glut()`, `T.pads()`, `T.tree()`, `T.detour()`, `T.yards()`, `T.grows()`, `T.gates()`, `T.plots()`, `T.factory()`, `await T.routes()`, `await T.undos()`, `await T.lessons()` і `await T.langs()`. Новий напис в інтерфейсі треба додати в усі словники `lang/*.json`: `lang/collect.ps1 -Miss en` покаже, чого бракує. Російську мову не додавати.
+- Новий завод: рядок у `SITES`, кольори в `TONE`, корпуси в `MAIN` і прибудови в `PLAN` у `js/plots.js`, найбільший розмір території в `LOOK` у `js/gates.js`.
 - Острів змінюйте лише командами з `js/team.js`, інакше в інших гравців зміна не з'явиться.
 - Старі збереження мають відкриватися. Нові поля збереження робіть необов'язковими, номери об'єктів не зсувайте.
 - Кожне оновлення: новий запис на початку `VERSIONS` у `js/versions.js` (з нього гравці бачать вікно оновлення).

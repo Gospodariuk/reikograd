@@ -4,6 +4,7 @@ import { N, SITES, SIZES, RAILS, ROADS, LOCOS, CARS, SHIPS, PLANES, CARGO, DX, D
 import { LATE } from './eras.js';
 import { NODES, TOOL_NODE, nodeOf, siteNode } from './tree.js';
 import { Exact } from './exact.js';
+import { longOf } from './gates.js';
 
 export const ERAS = [
 	{
@@ -30,20 +31,20 @@ export const ageMethods = {
 	hide(s) { for (const c of s.cells) this.siteAt[c] = -1; s.cells = []; s.veil = true; },
 	hideLater() { if (this.era && !this.free) for (const s of this.sites) if (this.shut(s)) this.hide(s); },
 	/** Чи стане об'єкт розміром size лівим верхнім кутом у клітинку x, z. */
-	fits(x, z, size) {
-		let min = 9, max = -9; if (x < 4 || z < 4 || x + size > N - 4 || z + size > N - 4) return false;
-		for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) { const c = id(x + a, z + b), h = this.H[c]; if (this.busy(c) || this.stationAt[c] || this.shedAt[c] || this.poles.has(c) || h < 0.25) return false; if (h < min) min = h; if (h > max) max = h; }
+	fits(x, z, size, long = size) {
+		let min = 9, max = -9; if (x < 4 || z < 4 || x + size > N - 4 || z + long > N - 4) return false;
+		for (let b = 0; b < long; b++) for (let a = 0; a < size; a++) { const c = id(x + a, z + b), h = this.H[c]; if (this.busy(c) || this.stationAt[c] || this.shedAt[c] || this.poles.has(c) || h < 0.25) return false; if (h < min) min = h; if (h > max) max = h; }
 		return max - min <= 0.6;
 	},
 	/** Ставить прихований об'єкт: на його місце, а коли там уже щось збудовано, то якнайближче. */
 	reveal(s) {
-		const n = s.size, roomy = (x, z) => { if (!this.fits(x, z, n)) return false; for (let b = -1; b <= n; b++) for (let a = -1; a <= n; a++) if (this.busy(id(x + a, z + b))) return false; return true; };
-		let at = this.fits(s.x, s.z, n) ? [s.x, s.z] : null;
-		for (const good of [roomy, (x, z) => this.fits(x, z, n)]) for (let r = 1; r < N && !at; r++) for (let b = -r; b <= r && !at; b++) for (let a = -r; a <= r; a += Math.abs(b) === r ? 1 : 2 * r) if (good(s.x + a, s.z + b)) { at = [s.x + a, s.z + b]; break; }
+		const n = s.size, h = longOf(s), roomy = (x, z) => { if (!this.fits(x, z, n, h)) return false; for (let b = -1; b <= h; b++) for (let a = -1; a <= n; a++) if (this.busy(id(x + a, z + b))) return false; return true; };
+		let at = this.fits(s.x, s.z, n, h) ? [s.x, s.z] : null;
+		for (const good of [roomy, (x, z) => this.fits(x, z, n, h)]) for (let r = 1; r < N && !at; r++) for (let b = -r; b <= r && !at; b++) for (let a = -r; a <= r; a += Math.abs(b) === r ? 1 : 2 * r) if (good(s.x + a, s.z + b)) { at = [s.x + a, s.z + b]; break; }
 		delete s.veil; if (!at) { this.vanish(s); return false; }
-		if (at[0] !== s.x || at[1] !== s.z) { [s.x, s.z] = at; s.moved = true; } let sum = 0; const cells = []; for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) { const c = id(s.x + a, s.z + b); cells.push(c); sum += this.H[c]; }
+		if (at[0] !== s.x || at[1] !== s.z) { [s.x, s.z] = at; s.moved = true; } let sum = 0; const cells = []; for (let b = 0; b < h; b++) for (let a = 0; a < n; a++) { const c = id(s.x + a, s.z + b); cells.push(c); sum += this.H[c]; }
 		const level = Math.round(sum / cells.length * 100) / 100; if (cells.some(c => Math.abs(this.H[c] - level) > 0.03)) for (const c of cells) this.H[c] = level;
-		for (const c of cells) this.claim(s, c); return true;
+		for (const c of cells) this.claim(s, c); this.enlarge(s); return true;
 	},
 	/** Клітинки, до яких можна дістатися колією чи мостом від першого міста: нові заводи ставимо лише там. Великий острів цілком не обходимо. */
 	mainland() {
@@ -88,7 +89,7 @@ export const ageMethods = {
 	/** Творчий режим: заводи всіх епох одразу. */
 	spawnAll() { for (let n = 0; n < ERAS.length; n++) this.spawnAge(n); },
 	/** Для збереження: заводи, що з'явилися вже під час гри. */
-	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => (s.size === SITES[s.kind].size ? [s.kind, s.x, s.z] : [s.kind, s.x, s.z, s.size])) } : {}; },
+	saveGrown() { return this.sites.length > this.born ? { grown: this.sites.slice(this.born).map(s => (s.grew ? [s.kind, s.x, s.z, 2] : s.size === SITES[s.kind].size ? [s.kind, s.x, s.z] : [s.kind, s.x, s.z, s.size])) } : {}; },
 	loadGrown(d) {
 		const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = this.free && this.era?.pick && new Set(d.shown);
 		for (const [kind, x, z, size] of d.grown || []) { const i = this.sites.length, veil = shown && this.shut({ kind }) && !shown.has(i) && !gone.has(i), s = this.raise(kind, x, z, veil || gone.has(i), size ?? SITES[kind].size); if (veil) s.veil = true; }
@@ -109,7 +110,7 @@ export const ageMethods = {
 		if (!this.era || (this.free && !this.era.pick && !d.moved)) return; if (this.free) { const m = new Set((d.moved || []).filter((v, i) => i % 3 === 0)); for (const s of this.sites) if (m.has(s.id) || (this.era.pick && this.shut(s))) this.hide(s); }
 		const gone = new Set(d.sites.flatMap((q, i) => (q.dead ? [q.n ?? i] : []))), shown = d.shown && new Set(d.shown), moved = d.moved || [];
 		for (let i = 0; i < moved.length; i += 3) { const s = this.sites[moved[i]]; s.x = moved[i + 1]; s.z = moved[i + 2]; s.moved = true; }
-		for (const s of this.sites) if (s.veil && (!shown || !this.shut(s) || shown.has(s.id))) { delete s.veil; if (gone.has(s.id)) continue; for (let b = 0; b < s.size; b++) for (let a = 0; a < s.size; a++) this.claim(s, id(s.x + a, s.z + b)); }
+		for (const s of this.sites) if (s.veil && (!shown || !this.shut(s) || shown.has(s.id))) { delete s.veil; if (gone.has(s.id)) continue; for (const c of this.block(s.x, s.z, s.size, longOf(s))) this.claim(s, c); }
 	},
 	/** Номери об'єктів, біля яких уже є станція чи дроти. */
 	usedSites() { const used = new Set(); for (const st of [...this.stations, ...this.halts]) for (const s of this.serves(st)) used.add(s.id); for (const c of this.poles.keys()) for (const i of this.wired5(c)) used.add(i); return used; },

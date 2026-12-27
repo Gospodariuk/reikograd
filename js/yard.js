@@ -25,7 +25,7 @@ export const yardMethods = {
 		return { way, lane, put: (a, b) => [cx(c) + u[0] * a + w[0] * b * way, cz(c) + u[1] * a + w[1] * b * way], door: DOOR * way }; // b рахуємо вздовж курсу
 	},
 	/** Як глибоко стає вантажівка: у заводі вона спершу перетинає двір. */
-	deepOf(st) { return st.gate === undefined ? DEEP : this.sites[st.gate].size > 2 ? 1.5 : 1.2; },
+	deepOf(st) { return st.gate === undefined ? DEEP : (s => ((s.grew ? s.slim : s.size <= 2) ? 1.2 : 1.5))(this.sites[st.gate]); },
 	/** Точки заїзду (into) або виїзду. Повертає [[точка, далі середини]…] і номер, де починається чи кінчається поворот. */
 	yardLine(c, h, into, first) {
 		const st = this.yardOf(c), f = this.yardFrame(st, c, h), DEEP = this.deepOf(st), out = []; let mark = 0; const add = (a, b) => out.push([f.put(a, b), b > 0 ? 1 : 0]);

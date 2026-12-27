@@ -12,7 +12,7 @@ export function makeLesson(kit) {
 	const S = () => { const s = kit.sim(); if (s !== own) { own = s; if (L.a) { L.a = s.sites[L.a.id]; L.b = s.sites[L.b.id]; } } return s; }; // після скасування острів відкривається зі знімка, тож об'єкти вже інші
 	const P = () => S().planGate(L.a).stop, Q = () => S().planGate(L.b, P()).stop, linked = (a, b) => !!S().roadRoute(S().goalsOf(a)[0], b), joined = () => { const p = P(), q = p && Q(); return !!q && linked(p, q) && linked(q, p); };
 	const depot = () => { if (!joined()) return false; const p = P(); return S().depots.some(q => S().roadRoute(S().goalsOf(q)[0], p)); }, by = (t, s) => t.stops.some(i => S().stop(i)?.gate === s.id), mine = () => S().cars.find(t => by(t, L.a) && by(t, L.b)), c = s => [s.x + (s.size - 1) / 2, s.z + (s.size - 1) / 2];
-	const all5 = () => { const p = c(L.a), q = c(L.b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(p[0] - q[0], p[1] - q[1]) * 1.7]; }, cell = s => id(s.x + (s.size >> 1), s.z + (s.size >> 1));
+	const all5 = () => { const p = c(L.a), q = c(L.b); return [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, Math.hypot(p[0] - q[0], p[1] - q[1]) * 1.7]; }, cell = s => s.cells[s.cells.length >> 1];
 	/** Кроки: заголовок, пояснення, чи зроблено, що підсвітити, куди показати, як зробити за гравця. */
 	const STEPS = [
 		{ name: 'Огляньте острів', text: () => 'Тягніть острів мишею або пальцем. Коліщатко чи два пальці наближають, права кнопка миші повертає камеру.', done: () => kit.moved(), free: true, at: () => [] },
@@ -30,7 +30,7 @@ export function makeLesson(kit) {
 	/** Обирає для навчання найпростішу пару: шахту й того, кому везти. */
 	L.pick = () => {
 		const s = S(), at = kit.look(), list = [], tried = new Set(); for (const cargo of ['coal', 'wood', 'iron', 'grain']) for (const a of s.sites) { if (a.dead || a.veil || s.shut(a) || !gives(a.kind, cargo)) continue; const b = partners(s, a, cargo, true, 1)[0]; if (!b) continue; const d = Math.hypot(a.x - b.x, a.z - b.z); if (d < 9 || d > 42 || tried.has(a.id + ',' + b.id)) continue; tried.add(a.id + ',' + b.id); list.push([Math.abs(d - 15) + Math.hypot(a.x - at.x, a.z - at.z) * 0.2 + (cargo === 'coal' ? 0 : 5), a, b, cargo]); }
-		let spare = null; for (const [, a, b, cargo] of list.sort((p, q) => p[0] - q[0]).slice(0, 14)) { const m = q => id(q.x + (q.size >> 1), q.z + (q.size >> 1)), r = track(s, m(a), m(b)); if (!r) continue; const all = r[2] + 1200; if (!spare || all < spare[0]) spare = [all, a, b, cargo]; if (all < s.money * 0.55) { spare = [all, a, b, cargo]; break; } }
+		let spare = null; for (const [, a, b, cargo] of list.sort((p, q) => p[0] - q[0]).slice(0, 14)) { const m = q => q.cells[q.cells.length >> 1], r = track(s, m(a), m(b)); if (!r) continue; const all = r[2] + 1200; if (!spare || all < spare[0]) spare = [all, a, b, cargo]; if (all < s.money * 0.55) { spare = [all, a, b, cargo]; break; } }
 		if (!spare) return false; [, L.a, L.b, L.cargo] = spare; return true;
 	};
 	const enter = i => { L.step = Math.max(0, Math.min(STEPS.length - 1, i)); kit.reset?.(); L.had = STEPS[L.step].done(); const q = STEPS[L.step]; kit.save(L); if (q.see) kit.fly(...q.see()); };

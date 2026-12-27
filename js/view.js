@@ -2,8 +2,8 @@
 import * as THREE from 'three';
 import { N, SITES, MONTH, DX, DZ, DECK, WAGON_CAP, opp, id, cx, cz, mid, trackPoint, carOffset, pushOffset, random, bend, bitsOf, opp8, railPoint } from './sim.js';
 import { POLES } from './grid.js';
-import { base, loading, annex } from './plots.js';
-import { trades } from './gates.js';
+import { base, loading, annex, compact, outskirts, frame } from './plots.js';
+import { trades, midOf, longOf } from './gates.js';
 import { pylon } from './pylons.js';
 import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, houses, townHall, blocks, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
@@ -220,24 +220,31 @@ export class View {
 	/** Переліт: далеко одразу, поруч плавно. */
 	jump(x, z, dist) { this.focus(x, z, dist); if (this.big && Math.hypot(x - this.look.x, z - this.look.z) > 90) { this.look.copy(this.goal); this.fresh = true; } }
 	building(s) {
-			const m = (s.size - 1) / 2, x = s.x + m, z = s.z + m, y = this.sim.ground(x, z);
+			const [x, z] = midOf(s), y = this.sim.ground(cx(s.cells[0]), cz(s.cells[0]));
 			if (s.kind === 'town') { this.town(s); return; }
-			const g = new THREE.Group(), n = s.size, big = n / 3, gates = this.sim.gatesAt(s), doors = this.doorsOf(s, gates), [ry, off] = doors[0], at = !trades(s) ? null : n > 2 ? Math.round(off) : off < 0 ? -1 : 1; g.position.set(x, y, z);
+			const g = new THREE.Group(), gates = this.sim.gatesAt(s), doors = this.doorsOf(s, gates), [ry, off, , W, D] = doors[0], at = trades(s) ? off : null, small = Math.min(W, D) < 3; g.position.set(x, y, z);
 			const add = (key, make, turn, scale, px = 0, pz = 0) => {
 				const d = this.plotPart(key, make); if (!d) return; const q = new THREE.Group(), sin = Math.sin(turn), cos = Math.cos(turn), place = (u, w) => [(px + u * scale) * cos + (pz + w * scale) * sin, (pz + w * scale) * cos - (px + u * scale) * sin]; q.position.set(px * cos + pz * sin, 0, pz * cos - px * sin); q.rotation.y = turn; q.scale.setScalar(scale); q.add(this.keptSolid(d.geo, 0.016)); g.add(q);
 				for (const o of d.spin) { const w = this.keptSolid(o.geo, 0.012); w.position.set(...o.pos); q.add(w); this.spins.push({ w, q: o, s }); }
 				for (const v of d.smoke) { const [u, w] = place(v[0], v[2]); this.vents.push({ s, x: x + u, y: y + v[1] * scale, z: z + w, white: v[3], t: Math.random() }); }
 			};
-			add(`base:${s.kind}:${at}`, () => base(s.kind, at), ry, big); const u = s.up || {}, lvl = SITES[s.kind].plant ? u.quality || 0 : u.store || 0;
-			if (at !== null) for (const [turn, o, straight] of doors) add(`load:${s.kind}:${straight}:${n}:${Math.min(2, lvl)}`, () => loading(s.kind, straight ? 0.13 : 0.22, n > 2 ? 1 : 0.7, lvl), turn, 1, o, (n - 1) / 2);
-			add(`annex:${s.kind}:${at}:${u.store || 0}${u.speed || 0}${u.quality || 0}`, () => annex(s.kind, at, u), ry, big);
-			const f = new THREE.Mesh(this.footing ||= (() => { const q = new THREE.BoxGeometry(1, 0.8, 1); q.keep = true; return q; })(), this.footLook ||= new THREE.MeshToonMaterial({ color: '#b8a57c' })); f.scale.set(n * 0.985, 1, n * 0.985); f.position.y = -0.43; g.add(f);
+			const u = s.up || {}, ups = `${u.store || 0}${u.speed || 0}${u.quality || 0}`, lvl = SITES[s.kind].plant ? u.quality || 0 : u.store || 0, short = this.sim.deepOf({ gate: s.id }) - 0.5;
+			const holes = at === null ? [] : doors.map(([turn, o, , , d]) => { const q = turn - ry, r = (d - 1) / 2, sin = Math.sin(q), cos = Math.cos(q); return [Math.round((o * cos + r * sin) * 2) / 2, Math.round((r * cos - o * sin) * 2) / 2, Math.round(sin), Math.round(cos)]; }), sort = `${W}:${D}:${holes.join('_')}`; // двері в системі головних воріт: клітинка й куди виходять
+			add(`frame:${s.kind}:${sort}`, () => frame(s.kind, W, D, holes), ry, 1);
+			if (small) add(`small:${s.kind}:${W}:${D}:${at}:${ups}`, () => compact(s.kind, W, D, at, u), ry, 1);
+			else {
+				const room = (W - 3) / 2, ox = at === null ? -room : Math.abs(at + room) <= 1 ? -room : Math.abs(at - room) <= 1 ? room : at, oz = (D - 3) / 2, in3 = at === null ? null : Math.round(at - ox); // серце заводу 3 на 3 стоїть біля воріт, решту займають прибудови
+				add(`base:${s.kind}:${in3}`, () => base(s.kind, in3), ry, 1, ox, oz); add(`annex:${s.kind}:${in3}:${ups}`, () => annex(s.kind, in3, u), ry, 1, ox, oz);
+				if (W * D > 9) add(`more:${s.kind}:${ox}:${sort}`, () => outskirts(s.kind, W, D, ox, holes), ry, 1);
+			}
+			if (at !== null) for (const [turn, o, straight, , d] of doors) add(`load:${s.kind}:${straight}:${short}:${Math.min(2, lvl)}`, () => loading(s.kind, straight ? 0.13 : 0.22, short, lvl), turn, 1, o, (d - 1) / 2);
+			const f = new THREE.Mesh(this.footing ||= (() => { const q = new THREE.BoxGeometry(1, 0.8, 1); q.keep = true; return q; })(), this.footLook ||= new THREE.MeshToonMaterial({ color: '#b8a57c' })); f.scale.set(s.size - 0.03, 1, longOf(s) - 0.03); f.position.y = -0.43; g.add(f);
 			this.siteMesh.set(s.id, g); this.world.add(g); const front = this.frontOf(s), key = front ? front.cells[0] * 8 + front.side * 2 + front.axis : -1, was = this.fronts.get(s.id); this.fronts.set(s.id, key); if (was !== undefined && was !== key) for (const q of [was, key]) if (q >= 0) this.dirty.add((cz(q >> 3) / CH | 0) * this.K + (cx(q >> 3) / CH | 0));
 	}
-	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається]. Доки воріт немає, дивимося на найближчу дорогу. */
+	/** Куди дивляться ворота заводу: [поворот, зсув уздовж стіни, чи дорога впирається, ширина вздовж воріт, глибина]. Доки воріт немає, дивимося на найближчу дорогу. */
 	doorsOf(s, gates) {
-		const m = (s.size - 1) / 2, at = (c, side, straight) => { const f = opp(side), ry = Math.atan2(DX[f], DZ[f]); return [ry, (cx(c) - s.x - m) * Math.cos(ry) - (cz(c) - s.z - m) * Math.sin(ry), straight]; };
-		if (gates.length) return gates.map(q => at(q.cells[0], q.side, this.sim.headOn(q))); const p = trades(s) && this.sim.planGate(s); if (p?.stop) return [at(p.stop.cells[0], p.stop.side, this.sim.headOn(p.stop))]; return [[0, s.size > 2 ? 0 : 0.5, false]];
+		const [mx, mz] = midOf(s), size = (side, turn, o, straight) => [turn, o, straight, side & 1 ? longOf(s) : s.size, side & 1 ? s.size : longOf(s)], at = (c, side, straight) => { const f = opp(side), ry = Math.atan2(DX[f], DZ[f]); return size(DX[side] ? 1 : 0, ry, Math.round(((cx(c) - mx) * Math.cos(ry) - (cz(c) - mz) * Math.sin(ry)) * 2) / 2, straight); };
+		if (gates.length) return gates.map(q => at(q.cells[0], q.side, this.sim.headOn(q))); const p = trades(s) && this.sim.planGate(s); if (p?.stop) return [at(p.stop.cells[0], p.stop.side, this.sim.headOn(p.stop))]; return [size(0, 0, s.size & 1 ? 0 : 0.5, false)];
 	}
 	/** Частини заводів однакові для однакових заводів, тож складаємо кожну раз. */
 	plotPart(key, make) { const all = this.plots ||= new Map(); if (!all.has(key)) { const d = make(); if (d) for (const g of [d.geo, ...d.spin.map(q => q.geo)]) g.keep = true; all.set(key, d); } return all.get(key); }
@@ -245,6 +252,11 @@ export class View {
 	/** Завод змінився: інші ворота або добудова. */
 	resite(s) {
 		const old = this.siteMesh.get(s.id); if (!old) return; this.world.remove(old); this.siteMesh.delete(s.id); this.spins = this.spins.filter(q => q.s !== s); this.vents = this.vents.filter(v => v.s !== s); if (!s.dead && !s.veil) { this.building(s); this.siteMesh.get(s.id).scale.copy(old.scale); }
+	}
+	/** Територія заводу s виросла на клітинки fresh: рівняємо землю, прибираємо дерева й перебудовуємо. */
+	spread(s, fresh) {
+		this.soilChanged(s.cells); if (this.big) { for (const l of this.siteIn.values()) { const k = l.indexOf(s); if (k >= 0) l.splice(k, 1); } const q = this.tileOf(s.x, s.z), l = this.siteIn.get(q); if (l) l.push(s); else this.siteIn.set(q, [s]); if (this.live.has(q) && !this.siteMesh.get(s.id)) this.building(s); }
+		this.resite(s); for (const c of fresh) this.burst(c);
 	}
 	/** Нові заводи виростають із землі один за одним. Поки hold, чекають: вікно нової епохи ще відкрите. */
 	rise(list, hold = false) {
@@ -347,7 +359,7 @@ export class View {
 	}
 	/** З'їзд із дороги у ворота заводу: асфальт розширюється заокругленими краями й сходиться з двором без проміжку. edge, top: кольори узбіччя та покриття. */
 	mouth(k, c, st, x, z, edge, top) {
-		const s = this.sim, q = s.sites[st.gate], m = (q.size - 1) / 2, yard = s.ground(q.x + m, q.z + m), u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], head = s.headOn(st), from = head ? 0 : 0.205, N = 9;
+		const s = this.sim, q = s.sites[st.gate], yard = s.ground(cx(q.cells[0]), cz(q.cells[0])), u = [DX[st.side], DZ[st.side]], w = [-u[1], u[0]], head = s.headOn(st), from = head ? 0 : 0.205, N = 9;
 		const free = e => { if (head) return 1; const d = [0, 1, 2, 3].find(i => DX[i] === w[0] * e && DZ[i] === w[1] * e), o = id(x + DX[d], z + DZ[d]), r = s.road[o]; return s.road[c] >> d & 1 && r >> d & 1 && r >> opp(d) & 1 && !s.rail[o] ? 1 : 0.35; }, side = [free(-1), free(1)]; // на повороті чи в кінці дороги заокруглення вужче
 		/* край на відстані a від осі дороги: grow робить його ширшим для узбіччя */
 		const half = (a, grow, i) => (head ? 0.24 + grow + 0.1 * (t => t * t * (3 - 2 * t))(Math.min(1, a / 0.5)) : (t => 0.4 + grow + (0.27 - grow) * side[i] * (1 - Math.sqrt(Math.max(0, 1 - t * t))))(Math.min(1, Math.max(0, (0.5 - a) / (0.26 - grow)))));

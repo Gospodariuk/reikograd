@@ -2,6 +2,7 @@
 import { PLANES, AIR_CARGO } from './air.js';
 import { DX, DZ, DECK, PRICE, DOZER, opp, id, cx, cz, trackPoint, resample } from './sim.js';
 import { Exact as Math } from './exact.js';
+import { midOf } from './gates.js';
 
 export const ROAD_LANE = 0.13;
 /** Наскільки половина довгої машини (len) довша за звичайну: на стільки більша дистанція в черзі. */
@@ -85,7 +86,7 @@ export const roadMethods = {
 	/** Дорога від a до b. Кінець на території заводу означає: підвести впритул до нього. */
 	planRoad(a, b, kind = 0) {
 		const A = this.worksAt(a), B = this.worksAt(b); if (!A && !B) return this.planPath(a, b, kind); if (A === B) return null;
-		const ends = (s, c, to) => { if (!s) return [c]; const x = to ? to.x + to.size / 2 - 0.5 : cx(c === a ? b : a), z = to ? to.z + to.size / 2 - 0.5 : cz(c === a ? b : a); return this.rimOf(s).filter(([k]) => this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && !this.shedAt[k] && !this.stationAt[k] && this.H[k] >= 0.1 && Math.abs(this.H[k] - this.H[s.cells[0]]) <= 0.5).map(([k, , far]) => [k, Math.abs(cx(k) - x) + Math.abs(cz(k) - z) + far * 0.6]).sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, 2).map(q => q[0]); };
+		const ends = (s, c, to) => { if (!s) return [c]; const [x, z] = to ? midOf(to) : [cx(c === a ? b : a), cz(c === a ? b : a)]; return this.rimOf(s).filter(([k]) => this.siteAt[k] < 0 && !this.rail[k] && !this.hasRoad(k) && !this.shedAt[k] && !this.stationAt[k] && this.H[k] >= 0.1 && Math.abs(this.H[k] - this.H[s.cells[0]]) <= 0.5).map(([k, , far]) => [k, Math.abs(cx(k) - x) + Math.abs(cz(k) - z) + far * 0.6]).sort((p, q) => p[1] - q[1] || p[0] - q[0]).slice(0, 2).map(q => q[0]); };
 		let best = null; for (const p of ends(A, a, B)) for (const q of ends(B, b, A)) { const w = p !== q && this.planPath(p, q, kind); if (w && (!best || w.cost < best.cost)) best = w; } return best;
 	},
 	/** Стелить на клітинках дорогу виду kind. Кращу не псує. Викликати до linkRoad. */

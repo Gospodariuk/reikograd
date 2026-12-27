@@ -21,7 +21,7 @@ let base = null; // останній збудований великий ост�
 
 export const worldMethods = {
 	generateWide() {
-		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern, this.varied, this.opts.works === 'l'].join();
+		const key = [this.seed, this.opts.size, this.opts.towns, this.opts.sites, this.opts.land, this.modern, this.varied, this.opts.works].join();
 		if (base?.key === key) {
 			this.H = base.H.slice(); this.H0 = base.H; this.tree = base.tree.slice(); this.tree0 = base.tree; this.lane0 = base.lane; this.crater = base.crater; this.sites = JSON.parse(base.sites);
 			for (const s of this.sites) for (const c of s.cells) this.siteAt[c] = s.id; for (const [c, v] of base.lane) { this.road[c] = v & 15; this.roadKind[c] = v >> 4; } return;

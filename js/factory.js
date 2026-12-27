@@ -1,7 +1,7 @@
 // Велике вікно заводу: огляд, статистика за рік і поради. Тут же щоденник заводу (s.book), який веде sim.js.
 import { CARGO, SITES, MONTH, UPGRADES, UPGRADE_PRICE } from './sim.js';
 import { partners, between, gives } from './chains.js';
-import { trades } from './gates.js';
+import { trades, longOf } from './gates.js';
 
 const ROWS = 12;
 /** Щоденник: останні дванадцять місяців, перший поточний, у кожному [вироблено, вивезено, привезено, заробіток]. З'являється з першим перевезенням, тож у збереженні лише заводи, які працюють. */
@@ -59,6 +59,7 @@ export function advice(sim, s, mine = () => true) {
 	const best = [starved && worth(sim, s, 'speed', y), worth(sim, s, 'quality', y)].filter(q => q && q.gain > 0 && q.back < 6).sort((a, b) => a.back - b.back)[0]; if (best) add('grow', 'good', best); else if (starved && s.up.speed < 3) add('slow', 'good', { price: UPGRADE_PRICE[s.up.speed] });
 	if (k.boost && sim.trades(k.boost) && !sim.shut({ kind: Object.keys(SITES).find(q => SITES[q].turn === k.boost) }) && !(s.fed > 0)) { const from = partners(sim, s, k.boost, false, 1)[0]; if (from) add('boost', 'good', { cargo: k.boost, from }); }
 	if (!k.volt && !k.plant && wire && f.all.length) add('wire', 'plan');
+	const next = sim.nextShape(s); if (next && !next[1]) add('tight', 'good', { shape: next[0] });
 	if (s.level < 5 && !k.plant && f.all.length) add('level', 'plan', { left: Math.max(1, Math.ceil(160 * s.level - s.taken)), part: Math.min(1, s.taken / (160 * s.level)) });
 	const rank = { bad: 0, good: 1, plan: 2 }; return out.map((q, i) => [q, i]).sort((a, b) => rank[a[0].tone] - rank[b[0].tone] || a[1] - b[1]).map(q => q[0]);
 }
@@ -82,6 +83,7 @@ export function makeFactory(kit) {
 		grow: () => [`Найвигідніше зараз: ${low(UPGRADES[q.u].name)}`, `Додасть приблизно ${fmt(q.gain)} на рік. Окупиться за такий час: ${year(q.back)}.`, buy(s, q.u)],
 		slow: () => ['Завод не встигає', 'Транспорт вивозить усе, що є. Потужніші верстати дадуть більше вантажу.', buy(s, 'speed')],
 		boost: () => [`Подвойте видобуток: ${CARGO[q.cargo].name}`, `Привезіть сюди цей вантаж, і виробництво зросте вдвічі. Найближче джерело: ${q.from.name}.`, show(q.from, s), ic(q.cargo)],
+		tight: () => ['Заводу тісно', `Покращень уже досить для території ${q.shape[0]} на ${q.shape[1]}. Звільніть поруч рівну землю, і завод виросте сам.`, btn(`visit9 ${s.id}`, 'Показати')],
 		wire: () => ['Струм пришвидшить роботу', 'З повним струмом завод працює в півтора раза швидше.', line()],
 		level: () => [`До рівня ${s.level + 1} лишилося вивезти ${fmt(q.left)}`, `Кожен рівень додає 25% швидкості${SITES[s.kind].turn ? '' : ' і 40 місць на складі'}.`, ''],
 	})[q.key]();
@@ -95,6 +97,7 @@ export function makeFactory(kit) {
 	const now = (s, u, n) => ({ speed: () => (SITES[s.kind].plant ? `${Math.round(SITES[s.kind].plant * (1 + 0.35 * n) * (0.75 + 0.25 * s.level))}` : `${fmt(S().paceOf(s) * (1 + 0.35 * n) / (1 + 0.35 * s.up.speed))}/хв`), store: () => fmt(S().capacity(s) + 80 * (n - s.up.store)), quality: () => `+${10 * n}%` })[u]();
 	const WHAT = { speed: 'Швидкість роботи', store: 'Місця на складі', quality: 'Доплата за вантаж' };
 	const upgrades = s => S().upgrades(s).map(u => { const n = s.up[u], p = UPGRADE_PRICE[n]; return `<div class="up8"><div><b>${UPGRADES[u].name}</b><p class="muted">${WHAT[u]}: <b>${now(s, u, n)}</b>${p ? ` → <b class="good">${now(s, u, n + 1)}</b>` : ''}</p>${steps(n, 3)}</div>${p ? btn(`up ${u}`, fmt(p), 'main', S().money < p) : '<b class="done8">✓ готово</b>'}</div>`; }).join('');
+	const land = s => { const n = S().nextShape(s), w = s.size, h = longOf(s), max = Math.max(w, h, n ? n[0][0] : 0, 3), [a, b] = n ? n[0] : [w, h], turn = (a < w || b < h) || (h > w && a !== b), W = turn ? b : a, H = turn ? a : b; return `<div class="land9"><svg viewBox="-0.1 -0.1 ${max + 0.2} ${max + 0.2}" aria-hidden="true">${Array.from({ length: W * H }, (_, i) => `<rect x="${i % W + 0.05}" y="${(i / W | 0) + 0.05}" width="0.9" height="0.9" rx="0.16" class="${i % W < w && (i / W | 0) < h ? 'on' : ''}"/>`).join('')}</svg><div><b>Територія ${Math.max(w, h)} на ${Math.min(w, h)}</b><p class="muted">${!n ? 'Найбільша для цього заводу' : n[1] ? `Виросте до ${a} на ${b}, лишилося покращень: ${n[1]}` : `Поруч тісно: для ${a} на ${b} потрібна вільна рівна земля`}</p></div></div>`; };
 	function top(s) {
 		const sim = S(), k = SITES[s.kind], st = STATE[stateOf(sim, s)], part = s.taken / (160 * s.level); return `<section class="hero8"><i class="pic ${vista('site-' + s.kind)}" aria-hidden="true"></i><div><div class="row"><span class="state8 ${st[1]}">${st[0]}</span>${s.volt > 0 ? `<span class="state8 volt">${kit.bolt}${pct(s.volt)}%</span>` : ''}${s.fed > 0 ? '<span class="state8 ok">×2</span>' : ''}</div>${recipe(s)}`
 			+ (k.plant ? '' : `<div class="lvl8"><b>Рівень ${s.level} із 5</b><span class="muted">${s.level < 5 ? `до наступного вивезти ще ${fmt(Math.max(1, Math.ceil(160 * s.level - s.taken)))}` : 'найвищий'}</span></div><u><i style="width:${s.level < 5 ? 100 * Math.min(1, part) : 100}%"></i></u>`) + '</div></section>';
@@ -109,7 +112,7 @@ export function makeFactory(kit) {
 		const goods = sim.offers(s).map(c => tank(s, c, s.stock[c] || 0, cap, kit.price(c), true)).join(''), raw = k.take.filter(kit.found).map(c => tank(s, c, k.turn ? s.stock[c] || 0 : 0, k.turn ? 300 + 80 * s.up.store : 0, kit.low(s, c), false)).join('');
 		const boost = k.boost && kit.found(k.boost) ? card('Подвоєння видобутку', `<p>${s.fed > 0 ? `Працює вдвічі швидше, вистачить на ${Math.ceil(s.fed / 0.2 / MONTH)} міс.` : 'Привезіть цей вантаж сюди, і виробництво зросте вдвічі.'}</p>` + tank(s, k.boost, 0, 0, '', false)) : '', power = kit.power(s);
 		return top(s) + tiles(s) + (l.length ? card('', tip(s, l[0]) + (l.length > 1 ? btn('plant tips', `Усі поради: ${l.length}`) : ''), 'first9') : '')
-			+ `<div class="cols9"><div>${goods ? card('Готовий товар', goods) : ''}${raw ? card(k.plant ? 'Паливо' : 'Сировина', raw) : ''}${boost}${card(routes ? '' : 'Маршрути', routes || '<p class="muted">Звідси ще нічого не возять.</p>')}</div><div>${card('Покращення', upgrades(s))}${trades(s) ? card('', kit.doors(s)) : ''}${power ? card('', power) : ''}${card('Станції поруч', near.length ? `<div class="wrap">${near.map(q => btn('station ' + q.id, esc(q.name))).join('')}</div>` : '<p class="muted">Потяги, кораблі й літаки сюди ще не доїдуть.</p>' + btn('tool station', 'Поставити станцію'))}${card('', `<div class="wrap foot8">${btn('seek ' + s.id, 'Показати на острові')}${kit.raze(s)}</div>`)}</div></div>`;
+			+ `<div class="cols9"><div>${goods ? card('Готовий товар', goods) : ''}${raw ? card(k.plant ? 'Паливо' : 'Сировина', raw) : ''}${boost}${card(routes ? '' : 'Маршрути', routes || '<p class="muted">Звідси ще нічого не возять.</p>')}</div><div>${card('Покращення', land(s) + upgrades(s))}${trades(s) ? card('', kit.doors(s)) : ''}${power ? card('', power) : ''}${card('Станції поруч', near.length ? `<div class="wrap">${near.map(q => btn('station ' + q.id, esc(q.name))).join('')}</div>` : '<p class="muted">Потяги, кораблі й літаки сюди ще не доїдуть.</p>' + btn('tool station', 'Поставити станцію'))}${card('', `<div class="wrap foot8">${btn('seek ' + s.id, 'Показати на острові')}${kit.raze(s)}</div>`)}</div></div>`;
 	}
 	/** Стовпчики за місяцями: один показник, підпис найбільшого, решта підказкою. */
 	function bars(title, rows, k, color, unit) {

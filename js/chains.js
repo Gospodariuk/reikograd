@@ -2,8 +2,9 @@
 import * as THREE from 'three';
 import { SITES } from './sim.js';
 import { wants } from './ages.js';
+import { midOf } from './gates.js';
 
-const far = (a, b) => Math.hypot(a.x + a.size / 2 - b.x - b.size / 2, a.z + a.size / 2 - b.z - b.size / 2), here = (sim, s) => !s.dead && !s.veil && !sim.shut(s);
+const far = (a, b) => Math.hypot(midOf(a)[0] - midOf(b)[0], midOf(a)[1] - midOf(b)[1]), here = (sim, s) => !s.dead && !s.veil && !sim.shut(s);
 /** Скільки клітинок між двома об'єктами. */
 export const between = (a, b) => Math.round(far(a, b));
 export const gives = (kind, c) => SITES[kind].turn === c || c in SITES[kind].make;
@@ -30,7 +31,7 @@ export const chainMethods = {
 			const g = new THREE.ConeGeometry(0.5, 1.25, 7); this.darts = [['#ffffff', 7, 1.5], ['#ffffff', 8, 1]].map(([color, order, k]) => { const m = new THREE.InstancedMesh(g, new THREE.MeshBasicMaterial({ color, depthTest: false, transparent: true, fog: false }), MOST); m.frustumCulled = false; m.renderOrder = order; m.count = 0; m.k = k; this.scene.add(m); return m; });
 			for (let i = 0; i < MOST; i++) this.darts[0].setColorAt(i, new THREE.Color('#ffffff'));
 		}
-		const mid = s => new THREE.Vector3(s.x + (s.size - 1) / 2, Math.max(0, this.sim.ground(s.x + (s.size - 1) / 2, s.z + (s.size - 1) / 2)) + 0.9, s.z + (s.size - 1) / 2);
+		const mid = s => { const [x, z] = midOf(s); return new THREE.Vector3(x, Math.max(0, this.sim.ground(x, z)) + 0.9, z); };
 		this.chain = { key, links: list.map(q => { const a = mid(q.a), b = mid(q.b), len = a.distanceTo(b); return { a, b, len, top: 0.8 + len * 0.14, color: new THREE.Color(q.color).lerp(new THREE.Color('#ffffff'), 0.12) }; }) };
 	},
 	stepChain() {

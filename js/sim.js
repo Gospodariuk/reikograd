@@ -322,7 +322,7 @@ export class Sim {
 		this.opts = { size: 'm', towns: 'm', sites: 'm', land: 'm', fuel: 'free', era: 'n', plan: 'n', mode: 'n', eco: 'norm', next: 'auto', ...opts }; // острови до версії 1.6 палива не платили, до 4.0 не мали епох, а до 4.1 міста мали однакові вулиці (plan) і не було творчого режиму (mode)
 		if (!Object.hasOwn(FUEL, this.opts.fuel)) this.opts.fuel = 'free';
 		for (const k in RULES) if (!RULES[k].includes(this.opts[k])) this.opts[k] = RULES[k][0]; // острови до версії 1.9 їздять за старими правилами
-		const o = this.opts; for (const k of ['era', 'plan', 'mode']) if (o[k] !== 'y') o[k] = 'n'; if (!Object.hasOwn(SIZES, o.size)) o.size = 'm'; if (!LANDS.includes(o.land)) o.land = 'm'; for (const k of ['towns', 'sites']) if (!['s', 'm', 'l'].includes(o[k])) o[k] = 'm'; if (!Object.hasOwn(ECO, o.eco)) o.eco = 'norm'; if (o.works !== 'm' && o.works !== 'l') delete o.works; this.eco = ECO[o.eco]; delete o.next; // до версії 5.0 економіка була одна; next: як починалися епохи до версії 6.1
+		const o = this.opts; for (const k of ['era', 'plan', 'mode']) if (o[k] !== 'y') o[k] = 'n'; if (!Object.hasOwn(SIZES, o.size)) o.size = 'm'; if (!LANDS.includes(o.land)) o.land = 'm'; for (const k of ['towns', 'sites']) if (!['s', 'm', 'l'].includes(o[k])) o[k] = 'm'; if (!Object.hasOwn(ECO, o.eco)) o.eco = 'norm'; if (!['m', 'l', 'g'].includes(o.works)) delete o.works; this.eco = ECO[o.eco]; delete o.next; // до версії 5.0 економіка була одна; next: як починалися епохи до версії 6.1
 		this.modern = o.era === 'y'; this.free = o.mode === 'y'; this.varied = o.plan === 'y'; this.era = this.modern ? { n: this.free ? ERAS.length - 1 : 0, done: [], ...(this.free ? {} : { tree: [], made: {} }) } : null; this.vast = SIZES[o.size] >= 100;
 		this.deeds = {}; this.purse = this.common = {}; this.team = null; this.me = this.now = 0; this.by = -1; this.chron = {}; this.hand = this.sums = this.freshStat(); // спільна гра: team.js
 		this.fuelRate = 0; this.plain = Object.entries(this.opts).every(([k, v]) => k === 'fuel' || k === 'mode' || k === 'eco' || k === 'next' || RULES[k] || v === (k === 'era' || k === 'plan' ? 'n' : 'm')); // звичайний острів має лишатися таким, як у версії 1.0
@@ -741,7 +741,7 @@ export class Sim {
 	upgrades(s) { return s.kind === 'town' ? [] : SITES[s.kind].plant ? SITES[s.kind].wind ? ['speed'] : ['quality'] : ['speed', 'store', 'quality']; }
 	upgrade(s, k) {
 		const n = s.up?.[k]; if (n === undefined || n >= UPGRADE_PRICE.length || !this.upgrades(s).includes(k) || !this.pay(UPGRADE_PRICE[n], 'build')) return false;
-		s.up[k]++; s.live = true; this.listen('upgrade', s); return true;
+		s.up[k]++; s.live = true; this.listen('upgrade', s); this.enlarge(s); return true;
 	}
 
 	visit(t, dt) { // стоянка на станції або зупинці
@@ -808,7 +808,7 @@ export class Sim {
 	}
 
 	step(dt) {
-		this.time += dt; this.stir(dt); if (this.poles.size) this.stepGrid(dt);
+		const moon = Math.floor(this.time / MONTH); this.time += dt; if (Math.floor(this.time / MONTH) > moon) this.enlargeAll(); this.stir(dt); if (this.poles.size) this.stepGrid(dt);
 		for (const s of this.sites) {
 			if (s.dead || (this.vast && !s.live) || (this.era && this.shut(s))) continue;
 			if (s.glut) this.eat(s, dt); const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
@@ -842,7 +842,7 @@ export class Sim {
 		each(this.road, (c, m) => { if (!lane?.has(c)) road.push(c, m); }); each(this.roadKind, (c, m) => { if (!lane?.has(c) && this.hasRoad(c)) roadKind.push(c, m); });
 		if (lane) for (const [c, v] of lane) { if (this.road[c] !== (v & 15)) road.push(c, this.road[c]); if (this.roadKind[c] !== v >> 4) roadKind.push(c, this.roadKind[c]); } // вулиці великого острова будуються разом із ним: пишемо лише зміни
 		return JSON.stringify({
-			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveWide(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
+			deeds: this.deeds, ...this.saveTeam(), ...this.saveChron(), ...this.saveGrid(), era: this.era || undefined, ...this.saveVeil(), ...this.saveWide(), ...this.savePlots(), ...this.saveGrown(), v: 1, soil, cut, opts: this.opts, routes: this.routes, seed, money, loan, time, nextId, done, total, goal, year, lastYear, recent,
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
 			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, glut: s.glut && Object.keys(s.glut).length ? s.glut : undefined, book: s.book, month: s.book ? s.month : undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
@@ -851,8 +851,8 @@ export class Sim {
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
 		});
 	}
-	/** Відкриває збереження й дає старому острову більші території заводів. */
-	static open(text) { const s = Sim.load(text); s.widen(); return s; }
+	/** Відкриває збереження й переводить старий острів на території, які ростуть. */
+	static open(text) { const s = Sim.load(text); s.modernize(); return s; }
 	static load(text) {
 		const d = JSON.parse(text);
 		if (d.v !== 1) throw new Error('unknown save');
@@ -861,7 +861,7 @@ export class Sim {
 		s.recent = d.recent || []; s.year.fuel ??= 0; s.loadChron(d); s.loadTeam(d);
 		const soil = d.soil || []; for (let i = 0; i < soil.length; i += 2) s.H[soil[i]] = soil[i + 1] / 100;
 		for (const c of d.cut || []) s.tree[c] = 0;
-		if (d.era && s.era) s.era = d.era; s.recallDeeds(d); if (s.free && s.era && !s.era.pick) s.era.n = ERAS.length - 1; s.plant(); s.loadWide(d); s.loadVeil(d); s.loadGrown(d);
+		if (d.era && s.era) s.era = d.era; s.recallDeeds(d); if (s.free && s.era && !s.era.pick) s.era.n = ERAS.length - 1; s.plant(); s.loadWide(d); s.loadPlots(d, 0, s.born); s.loadVeil(d); s.loadGrown(d); s.loadPlots(d, s.born, 1e9);
 		if (d.road && !s.vast) { s.road.fill(0); s.roadKind.fill(d.roadKind ? 0 : 2); } // до версії 2.1 усі дороги були асфальтові; у збереженні є всі вулиці, разом із тими, що лишилися від знесених міст
 		for (let i = 0; i < d.rail.length; i += 2) { s.rail[d.rail[i]] = d.rail[i + 1]; s.tree[d.rail[i]] = 0; }
 		for (const st of s.stations) for (const c of st.cells) s.stationAt[c] = st.id;

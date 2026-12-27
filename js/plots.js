@@ -1,4 +1,4 @@
-// Заводи, шахти й електростанції. Територія 3 на 3 клітинки, ворота для вантажівок із боку +z.
+// Заводи, шахти й електростанції. Ворота для вантажівок із боку +z. Маленький завод малює compact, від 3 на 3 клітинок: серце base і прибудови outskirts, у кожного виду свої. Огорожу дає frame.
 // Спереду одну клітинку займає вантажний корпус (loading), дві інші лишаються складу та лабораторії; праворуч ззаду місце для нових цехів. Їх добудовують покращення (annex).
 import * as THREE from 'three';
 import { Kit } from './models.js';
@@ -150,9 +150,9 @@ const STOCK = { lumber: 'wood', sawmill: 'planks', furniture: 'planks', autowork
 const slots = at => { const l = [-1, 0, 1].filter(q => q !== at); return at < 1 ? { store: l[1], lab: l[0] } : { store: l[0], lab: l[1] }; };
 
 /** Постійна частина заводу: огорожа, двір, головний корпус. at: клітинка вантажного корпусу або null, коли вантажівок не буває. */
-export function base(kind, at) {
+export function base(kind, at, fence = false) {
 	const k = new Kit(), out = { spin: [], smoke: [] }, P = parts(k, out), t = tone(kind), gate = at !== null, { store, lab } = slots(at ?? 1), wind = kind === 'windfarm';
-	k.box(2.96, 0.05, 2.96, t[0], 0, -0.03);
+	if (fence) k.box(2.96, 0.05, 2.96, t[0], 0, -0.03);
 	if (gate) { // асфальт від воріт до корпусів, розмітка
 		k.box(0.86, 0.012, 1.5, '#868ca3', at, 0.018, 0.72).box(2.84, 0.01, 0.34, '#8f95aa', 0, 0.018, 0.02);
 		for (const x of [store - 0.41, store + 0.41]) k.box(0.014, 0.008, 1.25, '#ffffff', x, 0.02, 0.78);
@@ -163,11 +163,97 @@ export function base(kind, at) {
 		k.box(0.56, 0.012, 1.36, '#b9b4a6', 1.12, 0.018, -0.7); for (const z of [-1.14, -0.7, -0.26]) k.box(0.5, 0.008, 0.012, '#ffffff', 1.12, 0.026, z + 0.22);
 	}
 	if (gate) { const y = STOCK[kind] || (/mine$|bauxite|quarry|sandpit/.test(kind) ? 'heap' : 'crates'); YARD[y](P, store, 1.24, /drums/.test(y) ? t[3] === INK ? LANE : t[3] : t[3]); if (kind === 'power') { P.heap(0.34, store, 0.55, '#3b3f52', '#565b73'); } }
-	const cols = c => { for (const [x, z] of [[-1.46, -1.46], [1.46, -1.46], [-1.46, 1.46], [1.46, 1.46]]) k.box(0.05, 0.17, 0.05, c, x, 0.02, z); };
-	cols(IRON); const F = '#c9cfdb', rail = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 0.36)); if (l < 0.05) return; k.box(x1 - x0 || 0.012, 0.075, z1 - z0 || 0.012, F, (x0 + x1) / 2, 0.045, (z0 + z1) / 2).box(x1 - x0 || 0.02, 0.012, z1 - z0 || 0.02, IRON, (x0 + x1) / 2, 0.12, (z0 + z1) / 2); for (let i = 0; i <= n; i++) k.box(0.02, 0.13, 0.02, IRON, x0 + (x1 - x0) * i / n, 0.02, z0 + (z1 - z0) * i / n); };
-	rail(-1.46, -1.46, 1.46, -1.46); rail(-1.46, -1.46, -1.46, 1.46); rail(1.46, -1.46, 1.46, 1.46);
-	if (gate) { rail(-1.46, 1.46, Math.max(-1.46, at - 0.45), 1.46); rail(Math.min(1.46, at + 0.45), 1.46, 1.46, 1.46); } else rail(-1.46, 1.46, 1.46, 1.46);
+	if (fence) hedge(k, 3, 3, gate ? [[at, 1, 0, 1]] : []);
 	(MAIN[kind] || ((q, p, c) => p.hall(1.6, 0.5, 0.8, c[1], c[2], MX, MZ)))(k, P, t); out.geo = k.geo(); return out;
+}
+
+/** Огорожа довкола території W на D; holes: клітинки воріт [x, z, куди виходять x, z]. */
+function hedge(k, W, D, holes) {
+	const X = W / 2 - 0.04, Z = D / 2 - 0.04, F = '#c9cfdb'; for (const [x, z] of [[-X, -Z], [X, -Z], [-X, Z], [X, Z]]) k.box(0.05, 0.17, 0.05, IRON, x, 0.02, z);
+	const rail = (x0, z0, x1, z1) => { const l = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(l / 0.36)); if (l < 0.05) return; k.box(x1 - x0 || 0.012, 0.075, z1 - z0 || 0.012, F, (x0 + x1) / 2, 0.045, (z0 + z1) / 2).box(x1 - x0 || 0.02, 0.012, z1 - z0 || 0.02, IRON, (x0 + x1) / 2, 0.12, (z0 + z1) / 2); for (let i = 0; i <= n; i++) k.box(0.02, 0.13, 0.02, IRON, x0 + (x1 - x0) * i / n, 0.02, z0 + (z1 - z0) * i / n); };
+	for (const s of [-1, 1]) for (const wide of [true, false]) { const E = wide ? X : Z; let from = -E; const cuts = holes.filter(q => (wide ? q[3] : q[2]) === s).map(q => (wide ? q[0] : q[1])).sort((a, b) => a - b), run = to => (wide ? rail(from, s * Z, to, s * Z) : rail(s * X, from, s * X, to)); for (const c of cuts) { run(Math.max(from, c - 0.45)); from = c + 0.45; } if (from < E) run(E); }
+}
+/** Земля та огорожа території W на D. */
+export function frame(kind, W, D, holes) { const k = new Kit(); k.box(W - 0.04, 0.05, D - 0.04, tone(kind)[0], 0, -0.03); hedge(k, W, D, holes); return { geo: k.geo(), spin: [], smoke: [] }; }
+
+/** Переносить готовий малюнок src у k: масштаб s, висота sy, поворот на чверть. */
+function graft(k, out, src, from, x, z, s = 1, sy = s, turn = false) {
+	const p = src.p, c = src.c; for (let i = 0; i < p.length; i += 3) { const u = p[i] * s, w = p[i + 2] * s; k.p.push(x + (turn ? w : u), p[i + 1] * sy, z + (turn ? -u : w)); k.c.push(c[i], c[i + 1], c[i + 2]); }
+	const at = (u, w) => (turn ? [x + w * s, z - u * s] : [x + u * s, z + w * s]); for (const q of from.spin) { const g = q.geo.clone().scale(s, s, s), [u, w] = at(q.pos[0], q.pos[2]); if (turn) g.rotateY(Math.PI / 2); out.spin.push({ ...q, geo: g, pos: [u, q.pos[1] * sy, w], axis: turn ? { x: 'z', z: 'x', y: 'y' }[q.axis] : q.axis }); }
+	for (const [u, y, w, white] of from.smoke) out.smoke.push([...at(u, w).slice(0, 1), y * sy, at(u, w)[1], white]);
+}
+const draw = make => { const k = new Kit(), out = { spin: [], smoke: [] }; make(k, parts(k, out)); return [k, out]; };
+const heart = kind => draw((k, P) => (MAIN[kind] || ((q, p, c) => p.hall(1.6, 0.5, 0.8, c[1], c[2], MX, MZ)))(k, P, tone(kind)));
+
+/** Маленький завод, де одна зі сторін 2 клітинки. at: зсув воріт від середини або null. */
+export function compact(kind, W, D, at, up) {
+	const k = new Kit(), out = { spin: [], smoke: [] }, P = parts(k, out), t = tone(kind), [mk, mo] = heart(kind), s = up.store || 0, v = up.speed || 0, q = up.quality || 0; if (at === null) { graft(k, out, mk, mo, 0, 0, 0.64, 0.8); out.geo = k.geo(); return out; }
+	const deep = D > 2, e = deep ? 0.85 : 0.62, wide = 2.2 * e, right = at > 0 && !deep, x0 = right ? W / 2 - 0.07 - wide : -W / 2 + 0.07, back = -D / 2 + 0.06, front = D / 2 - 0.5; // головний корпус позаду, поруч із ним місце для цехів
+	k.box(0.86, 0.012, 0.95, '#868ca3', at, 0.018, front - 0.02); graft(k, out, mk, mo, x0 + 1.4 * e, back + 1.42 * e, e, e * (deep ? 1 : 1.12));
+	const shop = (x, z, w, d, i) => { const h = 0.3 + i * 0.05; P.hall(w, h, d, t[1], t[2], x, z, { top: 'saw' }); P.stack(0.4 + i * 0.1, x + w * 0.32, z - d * 0.2, t[2], 0.032, 1, h); };
+	if (deep) { const z = back + 1.42 * e + 0.3; k.box(W - 0.2, 0.012, 0.5, '#8f95aa', 0, 0.016, z); for (let i = 0; i < 3; i++) { const x = (i - 1) * 0.62; if (i < v) shop(x, z, 0.5, 0.36, i); else if (i === 2) P.crates(x - 0.14, z - 0.05, t[3], 6); else if (i === 1) P.tipper(x, z, 1.57, t[2], t[3]); } }
+	else { const x = right ? x0 - 0.26 : x0 + wide + 0.25; for (let i = 0; i < 3; i++) if (i < v) shop(x, -0.79 + i * 0.3, 0.38, 0.22, i); if (!v) { P.tank(0.13, 0.34, x, -0.72, WHITE, t[2]); P.trafo(x, -0.36); } }
+	if (!deep && W > 2) { const x = right ? -1 : 1, [ek, eo] = draw((n, p) => module(PLAN[kind]?.[0] || 'hall', n, p, t, 1, 1, kind)); graft(k, out, ek, eo, x, -0.52, 0.9); }
+	const free = []; for (let i = 0; i < W; i++) { const x = i - (W - 1) / 2; if (Math.abs(x - at) > 0.5) free.push(x); } free.sort((a, b) => Math.abs(a - at) - Math.abs(b - at)); const one = free.length < 2;
+	free.forEach((x, i) => {
+		const both = one && s && q, home = i === free.length - 1; k.box(0.86, 0.01, 0.8, home ? '#8fcf5e' : '#a3a8b8', x, 0.016, front + 0.02);
+		if (i === 0 && s) { const w = both ? 0.4 : 0.76, u = x - (both ? 0.21 : 0); for (let j = 0; j < Math.min(2, s); j++) { const h = 0.28 + (s > 2 && !j ? 0.4 : 0), z = front - 0.2 + j * 0.4; k.box(w, h, 0.32, '#dfe3ea', u, 0.03, z).box(w + 0.02, 0.05, 0.34, IRON, u, 0.02, z).roof(0.4, 0.12, w + 0.06, t[2], u, 0.03 + h, z, Math.PI / 2); for (let n = 0; n < 3; n++) k.box(w * 0.2, 0.05, 0.014, PANE, u + (n - 1) * w * 0.3, h * 0.72, z + 0.162); } }
+		else if (i === 0) { const y = STOCK[kind] || (/mine$|bauxite|quarry|sandpit/.test(kind) ? 'heap' : 'crates'); YARD[y](P, x, front - 0.16, /drums/.test(y) && t[3] === INK ? LANE : t[3]); if (kind === 'power') P.heap(0.24, x + 0.1, front + 0.18, '#3b3f52', '#565b73'); else ['#3fb8e8', '#f4f6fb'].forEach((c, n) => P.auto(x - 0.12 + n * 0.24, front + 0.26, c)); }
+		if (home && q) { const w = both ? 0.38 : 0.6, u = x + (both ? 0.21 : 0), h = 0.2 + q * 0.17, z = front - 0.12; k.box(w, h, 0.38, '#eef4fb', u, 0.03, z).box(w + 0.04, 0.035, 0.42, t[2], u, 0.03 + h, z).box(0.12, 0.15, 0.014, DARK, u, 0.03, z + 0.196); for (let n = 0; n < q; n++) k.box(w + 0.01, 0.07, 0.39, '#7cc4e6', u, 0.12 + n * 0.17, z); if (q > 1) k.box(0.02, 0.22, 0.02, IRON, u + w * 0.3, 0.06 + h, z).ball(0.03, '#ff5a4e', u + w * 0.3, 0.3 + h, z); }
+		if (home && !one) { P.tree(x - 0.32, front + 0.28, 0.75); P.tree(x + 0.32, front + 0.28, 0.75); if (!q) { P.tree(x - 0.1, front - 0.2, 1); P.auto(x + 0.2, front - 0.1, '#e8483f'); } }
+	});
+	out.geo = k.geo(); return out;
+}
+
+/** Що виростає на додатковій землі, від найважливішого. Набір у кожного виду свій, тож і великі заводи різні. */
+const PLAN = Object.fromEntries(Object.entries({
+	'coalmine ironmine': 'heaps hall belt silos park', 'uraniummine titanmine': 'heaps hall silos tanks park', 'coppermine bauxite': 'pit heaps belt hall', 'quarry sandpit': 'pit pit heaps belt', quartzmine: 'pit heaps silos hall', lithiummine: 'ponds ponds tanks hall ponds',
+	power: 'tower heaps trafo hall', atomplant: 'tower trafo tanks hall green', windfarm: 'turbine turbine trafo turbine green', lumber: 'woods logs hall woods', sawmill: 'logs hall store', farm: 'field orchard field silos', plantation: 'orchard orchard tanks field',
+	bakery: 'silos hall park', steelworks: 'mill stacks heaps mill', toyfactory: 'mill park green', furniture: 'store logs park', oilwell: 'jacks tanks jacks', refinery: 'tanks columns spheres tanks', gaswell: 'spheres jacks columns', cableworks: 'mill store park', smelter: 'mill trafo stacks', techworks: 'mill green park',
+	cementworks: 'silos stacks heaps belt', glassworks: 'mill silos store', panelworks: 'slabs mill silos', fertworks: 'columns tanks store green', plasticworks: 'columns silos tanks', medworks: 'green hall park', tyreworks: 'mill tanks store', motorworks: 'mill store park', autoworks: 'cars mill cars stacks', chipworks: 'mill tanks green',
+	pcworks: 'mill store green', robotworks: 'mill solar store', enricher: 'mill tanks trafo', scanworks: 'mill green tanks', batteryworks: 'solar mill store', ecarworks: 'cars solar mill', solarworks: 'solar solar mill', alloyworks: 'mill stacks spheres', satworks: 'dishes mill solar', spaceport: 'pad dishes tanks mill pad',
+}).flatMap(([l, q]) => l.split(' ').map(n => [n, q.split(' ')])));
+/** Розміри, у яких буває кожна прибудова, від найбільшого. */
+const SPANS = { pit: [[2, 2], [1, 1]], tower: [[2, 2], [1, 1]], tanks: [[2, 2], [2, 1], [1, 1]], field: [[2, 2], [2, 1], [1, 1]], mill: [[2, 2], [3, 1], [2, 1], [1, 1]], pad: [[2, 2], [1, 1]], orchard: [[2, 2], [2, 1], [1, 1]], hall: [[2, 1], [1, 1]], cars: [[3, 1], [2, 1], [1, 1]], solar: [[2, 1], [1, 1]], ponds: [[2, 2], [2, 1], [1, 1]], heaps: [[2, 1], [1, 1]], logs: [[2, 1], [1, 1]], woods: [[2, 1], [1, 1]] };
+/** Прибудова w на d клітинок із серединою в нулі. */
+function module(name, k, P, t, w, d, kind) {
+	const X = w / 2 - 0.09, Z = d / 2 - 0.09, area = w * d, floor = c => k.box(w - 0.1, 0.012, d - 0.1, c, 0, 0.018, 0), many = (n, f) => { for (let i = 0; i < n; i++) f(i); };
+	({
+		hall: () => { floor('#a3a8b8'); P.hall(w - 0.3, 0.46, 0.56, t[1], t[2], 0, -0.14, { top: 'gable' }); P.crates(-X + 0.12, 0.3, t[3], 5); if (w > 1) P.tipper(0.45, 0.32, 1.57, t[2], t[3]); },
+		store: () => { floor('#a3a8b8'); many(w * 2, i => { const x = (i - w + 0.5) * 0.46; k.box(0.4, 0.3, 0.6, '#dfe3ea', x, 0.03, -0.1).roof(0.44, 0.13, 0.64, t[2], x, 0.33, -0.1).box(0.24, 0.2, 0.014, t[3], x, 0.03, 0.205); }); P.pile(0.1, 0.36, t[3], '#d9a05c', 3, 0.5, 0.14); },
+		mill: () => { floor('#9aa0b2'); P.hall(w - 0.28, d > 1 ? 0.66 : 0.52, d - 0.34, t[1], t[2], 0, -0.06, { top: 'saw', tall: d > 1, glow: /steel|smelter|glass|alloy/.test(kind) ? '#ffb347' : PANE }); P.stack(d > 1 ? 1.25 : 0.95, X - 0.1, -Z + 0.12, t[2], d > 1 ? 0.075 : 0.055, 1); k.box(0.3, 0.26, 0.02, t[3], -X * 0.4, 0.03, d / 2 - 0.22); },
+		stacks: () => { floor('#8f95aa'); k.box(0.62, 0.34, 0.5, t[1], 0, 0.03, 0.02).box(0.66, 0.04, 0.54, t[2], 0, 0.37, 0.02); P.stack(1.75, -0.22, -0.26, '#ff5a4e', 0.08); P.stack(1.45, 0.2, -0.26, '#ff5a4e', 0.07); P.pipe([-0.22, 0.6, -0.26], [0.2, 0.6, -0.26], 0.03, IRON); },
+		heaps: () => { floor('#8f8a80'); many(w, i => { const x = i - (w - 1) / 2; P.heap(0.33 - i * 0.05, x - 0.05, -0.12, t[3], '#8b8794', 0.85); }); P.tipper(-0.1, 0.35, 1.57, LANE, t[3]); if (w > 1) P.digger(0.02, 0.05, 1.2, '#ff8a2b'); },
+		belt: () => { floor('#8f8a80'); P.silo(0.17, 0.5, 0.22, -0.24, WHITE, t[2]); P.belt([-0.36, 0.1, 0.3], [0.18, 0.8, -0.2], t[2]); P.heap(0.2, -0.24, 0.26, t[3]); },
+		silos: () => { floor('#a3a8b8'); for (const [x, z] of [[-0.21, -0.2], [0.21, -0.2], [-0.21, 0.2], [0.21, 0.2]]) P.silo(0.16, 0.62, x, z, '#f1ede2', t[2]); k.box(0.5, 0.03, 0.08, IRON, 0, 0.92, 0); },
+		tanks: () => { floor('#a3a8b8'); if (area > 3) for (const [x, z] of [[-0.45, -0.45], [0.45, -0.45], [-0.45, 0.45], [0.45, 0.45]]) P.tank(0.36, 0.46, x, z, WHITE, t[2]); else many(area, i => P.tank(0.34, 0.5, i - (area - 1) / 2, 0, WHITE, t[2])); if (area > 1) P.rack(-w / 2 + 0.25, w / 2 - 0.25, 0.22, 0, t[3]); },
+		spheres: () => { floor('#a3a8b8'); P.sphere(0.27, -0.12, -0.1, t[2]); P.sphere(0.15, 0.28, 0.28, t[2]); },
+		columns: () => { floor('#a3a8b8'); P.column(0.1, 1.35, -0.25, -0.22, t[2]); P.column(0.13, 1.0, 0.1, -0.22, t[3] === INK ? LANE : t[3]); P.column(0.08, 1.15, 0.36, -0.22, t[2]); P.rack(-0.4, 0.4, 0.34, 0.2, LANE); },
+		pit: () => { const r = area > 1 ? 0.88 : 0.42, a = kind === 'quarry' ? '#e6d9ba' : t[3] === LANE ? '#ecc766' : t[2], b = kind === 'quarry' ? '#fbf4e2' : t[3]; k.box(w - 0.1, 0.012, d - 0.1, t[0], 0, 0.02, 0); P.pit(r, 0, 0, kind === 'quartzmine' ? '#b79bd6' : a, b); P.digger(-r * 0.3, -r * 0.2, 0.9, LANE, 0.13); if (area > 1) { P.tipper(0.35, 0.25, 2.2, '#ff5a4e', a); P.digger(0.3, -0.5, -1.2, '#ff8a2b', 0.12, 0.85); } },
+		ponds: () => { const C = ['#7fe0d6', '#a8efe2', '#e6fbd0', '#5fcfd8']; many(area, i => { const x = i % w - (w - 1) / 2, z = (i / w | 0) - (d - 1) / 2; k.box(0.9, 0.06, 0.9, '#f1efe2', x, 0.01, z).box(0.78, 0.012, 0.78, C[(i + w) % 4], x, 0.066, z); }); },
+		tower: () => { floor('#a3a8b8'); if (area > 1) { P.tower(0.68, 1.75, -0.12, -0.12, kind === 'atomplant' ? '#5fc7e8' : '#ff5a4e'); P.trafo(0.72, 0.72); P.trafo(0.45, 0.76); P.pole(-0.7, 0.72, 0.8); } else P.tower(0.36, 0.95, 0, 0, kind === 'atomplant' ? '#5fc7e8' : '#ff5a4e'); },
+		trafo: () => { floor('#b9bcc7'); for (const [x, z] of [[-0.24, -0.2], [0.06, -0.2], [-0.24, 0.12], [0.06, 0.12]]) P.trafo(x, z); P.pole(0.32, -0.05, 0.95); P.pole(-0.05, 0.36, 0.8); },
+		turbine: () => { const h = 1.6 + (w % 2) * 0.2; k.cyl(0.13, 0.13, 0.05, STEEL, 0, 0.02, 0, 12).cyl(0.05, 0.028, h, WHITE, 0, 0.03, 0, 9).box(0.09, 0.09, 0.24, WHITE, 0, h, -0.02); const q = new k.constructor(); q.ball(0.045, '#dfe5ee', 0, 0, 0.02); many(3, i => { const a = i * 2.094; q.add(new THREE.BoxGeometry(0.06, 0.6, 0.014), WHITE, -Math.sin(a) * 0.32, Math.cos(a) * 0.32, 0, 0, 0.12, a).add(new THREE.BoxGeometry(0.05, 0.09, 0.016), '#ff5a4e', -Math.sin(a) * 0.57, Math.cos(a) * 0.57, 0, 0, 0.12, a); }); P.spin(q, [0, h + 0.045, 0.13], 'z', 1.6); P.tree(-0.32, 0.3, 0.9); },
+		logs: () => { floor('#a98a5c'); many(w, i => { const x = i - (w - 1) / 2; P.logs(x, -0.2, 0.78, 5); P.logs(x, 0.28, 0.72, i ? 3 : 4); }); },
+		woods: () => { many(area * 4, i => P.tree(-X + 0.1 + (i % (w * 2)) * 0.48, -0.24 + (i / (w * 2) | 0) * 0.46, 1.5 + (i % 3) * 0.2, i % 2 ? '#2f8f4e' : '#3fa557')); P.logs(0, 0.02, 0.4, 2); },
+		field: () => { const rows = Math.round(d * 5), n = Math.round(w * 7); for (let r = 0; r < rows; r++) { const z = -Z + 0.05 + r * (2 * Z - 0.1) / (rows - 1); k.box(w - 0.18, 0.04, 0.1, '#a8763f', 0, 0.015, z); many(n, i => k.box(0.055, 0.12 + (i * 7 + r * 5) % 3 * 0.02, 0.06, (i + r) % 2 ? '#ffc83d' : '#e9a61f', -X + 0.05 + i * (2 * X - 0.1) / (n - 1), 0.05, z)); } if (area > 1) { k.box(0.16, 0.12, 0.24, '#e8483f', 0.1, 0.14, 0.05).box(0.4, 0.06, 0.08, LANE, 0.1, 0.12, 0.2); } },
+		orchard: () => { k.box(w - 0.1, 0.012, d - 0.1, '#a5d76a', 0, 0.018, 0); const rub = kind === 'plantation'; for (let z = 0; z < d * 2; z++) for (let x = 0; x < w * 2; x++) { const a = -X + 0.16 + x * (2 * X - 0.32) / (w * 2 - 1), b = -Z + 0.16 + z * (2 * Z - 0.32) / (d * 2 - 1); k.cyl(0.03, 0.022, rub ? 0.3 : 0.16, rub ? '#c9b698' : '#8a5a3c', a, 0.02, b, 6).ball(0.15, (x + z) % 2 ? '#3fa557' : '#55b95f', a, rub ? 0.4 : 0.27, b, 1); if (!rub) for (const [u, v] of [[0.1, 0.06], [-0.06, 0.1], [0.02, -0.12]]) k.ball(0.028, '#ff5a4e', a + u, 0.3, b + v, 0); } },
+		jacks: () => { floor('#a08f6d'); for (const x of [-0.22, 0.22]) { k.box(0.14, 0.04, 0.6, IRON, x, 0.02, 0); for (const e of [-0.08, 0.08]) P.beam([x, 0.05, e], [x, 0.4, 0], 0.035, '#ff5a4e'); P.beam([x, 0.32, -0.28], [x, 0.48, 0.28], 0.05, '#ff5a4e'); k.box(0.06, 0.14, 0.07, DARK, x, 0.38, 0.29).cyl(0.012, 0.012, 0.38, STEEL, x, 0.03, 0.31, 5).box(0.1, 0.12, 0.1, '#3f8fd9', x, 0.05, -0.24); } },
+		slabs: () => { floor('#9aa0b2'); many(6, i => k.box(0.05, 0.34, 0.5, i % 2 ? '#e2d5bd' : '#cdbfa5', -0.3 + i * 0.11, 0.03, -0.02)); P.crane(0.8, 0.7, 0.8, 0, 0, '#ff5a4e'); },
+		cars: () => { floor('#7a809c'); const n = w * 5, C = ['#e8483f', '#3fb8e8', LANE, '#6fd06a', WHITE, '#8a5cf0', '#17b3b0']; for (const z of [-0.24, 0.22]) many(n, i => { const x = -X + 0.08 + i * (2 * X - 0.16) / (n - 1); if ((i * 3 + (z > 0 ? 1 : 0)) % 7) P.auto(x, z, C[(i * 2 + (z > 0 ? 3 : 0)) % 7]); k.box(0.01, 0.006, 0.3, WHITE, x + 0.09, 0.03, z); }); },
+		park: () => { floor('#7a809c'); ['#e8483f', '#3fb8e8', WHITE, LANE].forEach((c, i) => P.auto(-0.3 + i * 0.2, -0.24, c)); many(5, i => k.box(0.01, 0.006, 0.3, WHITE, -0.4 + i * 0.2, 0.03, -0.24)); k.box(0.8, 0.012, 0.36, '#8fcf5e', 0, 0.022, 0.24); P.tree(-0.24, 0.24, 1); P.tree(0.24, 0.24, 1); },
+		green: () => { k.box(w - 0.1, 0.012, d - 0.1, '#8fcf5e', 0, 0.018, 0).cyl(0.2, 0.2, 0.012, '#6cc7ee', 0.08, 0.028, 0.02, 14); for (const [x, z, s] of [[-0.3, -0.28, 1.3], [0.32, -0.3, 1], [-0.32, 0.28, 1], [0.33, 0.3, 1.2]]) P.tree(x, z, s); k.box(0.2, 0.04, 0.07, '#d9782b', -0.24, 0.05, 0.02); },
+		solar: () => { k.box(w - 0.1, 0.012, d - 0.1, '#a5d76a', 0, 0.018, 0); for (const z of [-0.28, 0, 0.28]) many(w * 3, i => { const x = (i - (w * 3 - 1) / 2) * 0.3; k.box(0.02, 0.1, 0.02, IRON, x, 0.02, z).box(0.27, 0.015, 0.2, '#2b4aa8', x, 0.11, z, 0, 0.45).box(0.272, 0.017, 0.01, '#9fb8ff', x, 0.11, z, 0, 0.45); }); },
+		dishes: () => { floor('#b9bcc7'); P.dish(-0.18, 0.03, -0.1, 0.26); P.dish(0.27, 0.03, 0.24, 0.15); k.box(0.24, 0.2, 0.2, t[1], 0.26, 0.03, -0.26).box(0.27, 0.03, 0.23, t[2], 0.26, 0.23, -0.26); },
+		pad: () => { const r = area > 1 ? 0.8 : 0.4; k.cyl(r, r, 0.05, '#8d93a8', 0, 0.02, 0, 22).cyl(r * 0.8, r * 0.8, 0.02, '#d5d9e4', 0, 0.07, 0, 22).cyl(r * 0.28, r * 0.28, 0.02, '#ff5a4e', 0, 0.09, 0, 16); if (area > 1) { k.cyl(0.11, 0.11, 0.55, WHITE, 0, 0.16, 0, 14).cyl(0.11, 0.02, 0.24, t[2], 0, 0.71, 0, 14); many(4, i => { const a = i * 1.571 + 0.785; P.beam([Math.cos(a) * 0.1, 0.26, Math.sin(a) * 0.1], [Math.cos(a) * 0.24, 0.09, Math.sin(a) * 0.24], 0.03, IRON); }); for (const [x, z] of [[-0.8, -0.8], [0.8, -0.8], [-0.8, 0.8], [0.8, 0.8]]) k.box(0.05, 0.4, 0.05, IRON, x, 0.02, z).box(0.12, 0.05, 0.05, LANE, x, 0.42, z); } },
+	})[name]();
+}
+/** Прибудови довкола серця 3 на 3 на території W на D. ox: де серце вздовж воріт. */
+export function outskirts(kind, W, D, ox, holes) {
+	const k = new Kit(), out = { spin: [], smoke: [] }, t = tone(kind), plan = PLAN[kind] || ['hall', 'park'], X = i => i - (W - 1) / 2, Z = j => j - (D - 1) / 2, taken = Array.from({ length: D }, (_, j) => Array.from({ length: W }, (_, i) => (j >= D - 3 && Math.abs(X(i) - ox) < 1.1) || holes.some(q => Math.abs(q[0] - X(i)) < 0.1 && Math.abs(q[1] - Z(j)) < 0.1)));
+	const fits = (i, j, w, d) => { if (i + w > W || j + d > D) return false; for (let b = 0; b < d; b++) for (let a = 0; a < w; a++) if (taken[j + b][i + a]) return false; return true; };
+	const put = name => { for (const [w, d] of SPANS[name] || [[1, 1]]) for (const turn of w === d ? [false] : [false, true]) { const a = turn ? d : w, b = turn ? w : d; for (let j = 0; j < D; j++) for (let i = 0; i < W; i++) if (fits(i, j, a, b)) { for (let q = 0; q < b; q++) for (let p = 0; p < a; p++) taken[j + q][i + p] = true; const [mk, mo] = draw((n, P) => module(name, n, P, t, w, d, kind)); graft(k, out, mk, mo, X(i) + (a - 1) / 2, Z(j) + (b - 1) / 2, 1, 1, turn); return true; } } return false; };
+	for (let i = 0; i < 40 && put(plan[i % plan.length]); i++); out.geo = k.geo(); return out;
 }
 
 /** Вантажний корпус: вантажівки заїжджають праворуч, виїжджають ліворуч. door: відстань воріт від середини, deep: де стоїть вантажівка, лічачи від краю території, lvl: рівень складу. */
@@ -200,6 +286,6 @@ export function annex(kind, at, up) {
 
 /** Завод одним малюнком для карток і заставок: у тому самому масштабі, що й колишній майданчик 2 на 2. */
 export function site(kind) {
-	const s = 0.66, k = new Kit(), at = kind === 'windfarm' ? null : 0, b = base(kind, at), spin = b.spin.map(q => ({ ...q, geo: q.geo.clone().scale(s, s, s), pos: q.pos.map(v => v * s) })), put = (g, x, z) => { const a = g.attributes.position, c = g.attributes.color; for (let i = 0; i < a.count; i++) { k.p.push((a.getX(i) + x) * s, a.getY(i) * s, (a.getZ(i) + z) * s); k.c.push(c.getX(i), c.getY(i), c.getZ(i)); } };
+	const s = 0.66, k = new Kit(), at = kind === 'windfarm' ? null : 0, b = base(kind, at, true), spin = b.spin.map(q => ({ ...q, geo: q.geo.clone().scale(s, s, s), pos: q.pos.map(v => v * s) })), put = (g, x, z) => { const a = g.attributes.position, c = g.attributes.color; for (let i = 0; i < a.count; i++) { k.p.push((a.getX(i) + x) * s, a.getY(i) * s, (a.getZ(i) + z) * s); k.c.push(c.getX(i), c.getY(i), c.getZ(i)); } };
 	put(b.geo, 0, 0); if (at !== null) put(loading(kind).geo, 0, 1); return { geo: k.geo(), spin, smoke: [] };
 }

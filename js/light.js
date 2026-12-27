@@ -1,6 +1,7 @@
 // Якість графіки, час доби у фоторежимі, вогники вночі та знімок екрана. Методи додаються до класу View у кінці view.js.
 import * as THREE from 'three';
 import { N } from './sim.js';
+import { midOf } from './gates.js';
 
 /** Готові набори графіки. res: чіткість, shade: тіні, far: наскільки далеко видно дерева й будинки, fps: межа кадрів (0 без межі). */
 export const GFX = {
@@ -45,7 +46,7 @@ export const lightMethods = {
 		const m = this.beads, P = m.geometry.attributes.position, H = m.geometry.attributes.hue, s = this.sim, key = this.big ? `${this.look.x >> 4},${this.look.z >> 4}` : 'all'; m.visible = true; m.material.uniforms.power.value = power; m.material.uniforms.scale.value = this.canvas.clientHeight * this.gl.getPixelRatio() * 1.45;
 		if (this.beadsFor?.sim !== s || this.beadsFor.key !== key) {
 			let n = 0; const put = (x, y, z, c, r) => { if (n >= LAMPS) return; P.setXYZ(n, x, y, z); H.setXYZW(n, ...c, r); n++; }, up = c => Math.max(0, s.ground(c % N, c / N | 0)), R = this.big ? 60 : 1e9, near = c => Math.abs(c % N - this.look.x) < R && Math.abs((c / N | 0) - this.look.z) < R;
-			for (const q of s.sites) { if (q.dead || q.veil || Math.abs(q.x - this.look.x) > R + 12 || Math.abs(q.z - this.look.z) > R + 12) continue; if (q.homes) for (const c of q.homes) { if (near(c)) { const tall = q.flats?.[c] || 0; for (let i = 0; i <= tall; i++) put(c % N + ((c * 7 + i * 3) % 5 - 2) * 0.09, up(c) + 0.26 + i * 0.36, (c / N | 0) + ((c * 3 + i) % 5 - 2) * 0.09, c % 3 ? [1, 0.72, 0.32] : [1, 0.86, 0.55], 0.62); } } else { const x = q.x + (q.size - 1) / 2, z = q.z + (q.size - 1) / 2, y = up(Math.round(z) * N + Math.round(x)); put(x - 0.4, y + 0.6, z + 0.4, [1, 0.6, 0.25], 1); put(x + 0.5, y + 1.05, z - 0.2, [1, 0.35, 0.25], 0.5); } }
+			for (const q of s.sites) { if (q.dead || q.veil || Math.abs(q.x - this.look.x) > R + 12 || Math.abs(q.z - this.look.z) > R + 12) continue; if (q.homes) for (const c of q.homes) { if (near(c)) { const tall = q.flats?.[c] || 0; for (let i = 0; i <= tall; i++) put(c % N + ((c * 7 + i * 3) % 5 - 2) * 0.09, up(c) + 0.26 + i * 0.36, (c / N | 0) + ((c * 3 + i) % 5 - 2) * 0.09, c % 3 ? [1, 0.72, 0.32] : [1, 0.86, 0.55], 0.62); } } else { const [x, z] = midOf(q), y = up(Math.round(z) * N + Math.round(x)); put(x - 0.4, y + 0.6, z + 0.4, [1, 0.6, 0.25], 1); put(x + 0.5, y + 1.05, z - 0.2, [1, 0.35, 0.25], 0.5); } }
 			for (const q of [...s.stations, ...s.halts]) (q.cells || []).forEach((c, i) => { if (near(c) && i % 2 === 0) put(c % N, up(c) + 0.5, c / N | 0, [1, 0.92, 0.7], 0.75); }); for (let i = n; i < LAMPS; i++) P.setXYZ(i, 0, -90, 0); this.beadsFor = { sim: s, key };
 		}
 		let k = LAMPS; for (const [i, e] of this.trainMeshes) { const L = e.cars[0]; if (!L || !e.g.visible || k >= LAMPS + MOVING) continue; const t = s.mover(i), w = t?.plane !== undefined ? 0.6 : t?.type !== undefined ? 0.2 : 0.42; P.setXYZ(k, L.position.x + Math.sin(L.rotation.y) * w, L.position.y + 0.2, L.position.z + Math.cos(L.rotation.y) * w); H.setXYZW(k, 1, 0.95, 0.75, 0.8); k++; }

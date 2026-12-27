@@ -1,37 +1,87 @@
 // Території заводів і ворота для вантажівок. Методи додаються до класу Sim у кінці sim.js.
-// До версії 7.0 завод займав 2 на 2 клітинки; на старих островах opts.works === 'm' і територію розширено там, де є місце, на нових 'l' і всі заводи великі від початку.
+// opts.works: 'm' і 'l' острови до версії 7.2, де завод займає 3 на 3 клітинки, 'g' нові: усі заводи починають із 2 на 2. opts.grow === 'y': старий острів уже перейшов на нові правила, території ростуть разом із покращеннями.
 import { SITES, DX, DZ, DECK, PRICE, opp, id, cx, cz, N } from './sim.js';
 
-export const PLOT = 3;
+export const PLOT = 3, SMALL = 2;
+/** Як росте територія кожного виду: від 2 на 2 до найбільшої. Поворот вибирає гра, залежно від місця поруч. */
+const GROW = { tiny: [[2, 2], [3, 2], [3, 3]], mid: [[2, 2], [3, 2], [3, 3], [4, 3]], long: [[2, 2], [3, 2], [3, 3], [4, 3], [5, 3]], big: [[2, 2], [3, 2], [3, 3], [4, 3], [4, 4]], wide: [[2, 2], [3, 3], [4, 3], [4, 4], [5, 4]], huge: [[2, 2], [3, 3], [4, 4], [5, 4], [5, 5]] };
+const LOOK = {
+	tiny: 'bakery furniture toyfactory medworks scanworks', mid: 'sawmill gaswell cableworks glassworks techworks chipworks pcworks batteryworks', long: 'smelter panelworks fertworks tyreworks enricher satworks',
+	big: 'coalmine ironmine oilwell plasticworks motorworks robotworks solarworks alloyworks cementworks uraniummine titanmine', wide: 'power refinery steelworks ecarworks lumber coppermine bauxite sandpit quartzmine windfarm', huge: 'farm plantation quarry autoworks atomplant lithiummine spaceport',
+};
+const SHAPE = Object.fromEntries(Object.entries(LOOK).flatMap(([k, l]) => l.split(' ').map(q => [q, GROW[k]])));
+export const shapesOf = kind => SHAPE[kind] || GROW.mid;
+/** Розмір території: size уздовж x, long уздовж z (коли вона не квадратна). */
+export const longOf = s => s.long ?? s.size;
+export const midOf = s => [s.x + (s.size - 1) / 2, s.z + (longOf(s) - 1) / 2];
 /** Чи возять сюди або звідси щось вантажівками. */
 export const trades = s => s.kind !== 'town' && (SITES[s.kind].take.length > 0 || Object.keys(SITES[s.kind].make).length > 0);
 
 export const gateMethods = {
+	/** Чи ростуть на цьому острові території заводів. */
+	spreads() { return this.opts.works === 'g' || this.opts.grow === 'y'; },
 	/** Розмір території виду kind під час створення острова та для заводів, що з'являються пізніше. */
-	plotOf(kind) { return kind !== 'town' && this.opts.works === 'l' ? PLOT : SITES[kind].size; },
-	roomOf(kind) { return kind !== 'town' && this.opts.works ? PLOT : SITES[kind].size; },
-	/** Старий острів: розширює території заводів туди, де ніхто нічого не збудував. Решта лишається, як була. */
-	widen() {
-		if (this.opts.works) return false; this.opts.works = 'm';
+	plotOf(kind) { return kind === 'town' ? SITES[kind].size : this.opts.works === 'l' ? PLOT : this.opts.works === 'g' ? SMALL : SITES[kind].size; },
+	roomOf(kind) { return kind === 'town' ? SITES[kind].size : this.spreads() ? SMALL : this.opts.works ? PLOT : SITES[kind].size; },
+	/** Клітинки прямокутника size на long від кута x, z. */
+	block(x, z, size, long = size) { const l = []; for (let b = 0; b < long; b++) for (let a = 0; a < size; a++) l.push(id(x + a, z + b)); return l; },
+	/** Старий острів переходить на нові правила: заводи, яких ніхто ще не чіпав, стають маленькими, покращені ростуть, решта лишається, як була. */
+	modernize() {
+		if (this.spreads()) return false; this.opts.works ||= 'm'; this.opts.grow = 'y';
 		for (const s of this.sites) {
-			if (s.kind === 'town' || s.dead || s.size >= PLOT) continue; if (s.veil) { s.size = PLOT; continue; }
-			const level = this.H[s.cells[0]], own = new Set(s.cells); let best = null, top = -1;
-			for (const [a, b] of [[0, 0], [-1, 0], [0, -1], [-1, -1]]) {
-				const x = s.x + a, z = s.z + b; if (x < 4 || z < 4 || x + PLOT > N - 4 || z + PLOT > N - 4) continue; let ok = true, n = 0;
-				for (let v = -1; v <= PLOT; v++) for (let u = -1; u <= PLOT; u++) {
-					const c = id(x + u, z + v), inside = u >= 0 && v >= 0 && u < PLOT && v < PLOT; if (!inside) { if (this.road[c] && (u >= 0 && u < PLOT || v >= 0 && v < PLOT)) n++; continue; } if (own.has(c)) continue;
-					if (this.busy(c) || this.siteAt[c] >= 0 || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c] || this.poles.has(c) || this.H[c] < 0.25 || Math.abs(this.H[c] - level) > 0.45) ok = false;
-				}
-				if (ok && n > top) { top = n; best = [x, z]; }
-			}
-			if (!best) continue; [s.x, s.z] = best; this.occupyLand(s, PLOT); for (const c of s.cells) if (!own.has(c)) this.H[c] = level; s.live = true;
+			if (s.kind === 'town' || s.dead || !s.up) continue; if (Object.values(s.up).some(n => n > 0)) { this.enlarge(s); continue; } if (s.size <= SMALL || s.taken > 0 || s.book || s.fed) continue; let calm = true;
+			for (let b = -2; b < s.size + 2 && calm; b++) for (let a = -2; a < s.size + 2; a++) { const x = s.x + a, z = s.z + b, c = id(x, z); if (x < 0 || z < 0 || x >= N || z >= N) continue; if (this.road[c] || this.rail[c] || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c] || this.poles.has(c)) { calm = false; break; } }
+			if (calm) this.occupyLand(s, s.x, s.z, SMALL, SMALL);
 		}
 		return true;
 	},
-	/** Займає для об'єкта s квадрат size на size від його кута. */
-	occupyLand(s, size) { for (const c of s.cells) this.siteAt[c] = -1; s.size = size; s.cells = []; for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) this.claim(s, id(s.x + a, s.z + b)); },
-	saveWide() { if (this.opts.works !== 'm') return {}; return { wide: this.sites.filter(s => s.id < this.born && !s.dead && s.size !== SITES[s.kind].size).flatMap(s => [s.id, s.x, s.z]) }; },
-	loadWide(d) { const l = d.wide || []; for (let i = 0; i < l.length; i += 3) { const s = this.sites[l[i]]; s.x = l[i + 1]; s.z = l[i + 2]; if (s.cells.length) this.occupyLand(s, PLOT); else s.size = PLOT; } },
+	/** Займає для об'єкта s прямокутник size на long. Прихований об'єкт лише запам'ятовує розмір. */
+	occupyLand(s, x, z, size, long) {
+		if (!s.grew) { s.grew = true; s.slim = s.size <= SMALL; } if (s.size > size) s.slim = true; // slim: завод починав маленьким, тож двір вантажівок у нього коротший і лишається таким
+		const was = s.cells; for (const c of was) this.siteAt[c] = -1; s.x = x; s.z = z; s.size = size; if (long === size) delete s.long; else s.long = long; if (!was.length) return; s.cells = []; for (const c of this.block(x, z, size, long)) this.claim(s, c);
+	},
+	/** Якою сходинкою росту вже може бути завод: {n, of}. */
+	stageOf(s) { const l = shapesOf(s.kind), most = 3 * this.upgrades(s).length, n = Object.values(s.up || {}).reduce((a, b) => a + b, 0); return { n: Math.min(l.length - 1, Math.ceil(n / most * (l.length - 1))), of: l.length - 1 }; },
+	/** Якою територія стане з наступними покращеннями: [розміри, скільки ще покращень], або null, коли більшої не буде. */
+	nextShape(s) {
+		if (!this.spreads() || s.kind === 'town') return null; const l = shapesOf(s.kind), most = 3 * this.upgrades(s).length, n = Object.values(s.up).reduce((a, b) => a + b, 0);
+		for (let i = 1; i < l.length; i++) if (l[i][0] * l[i][1] > s.cells.length && this.holds2(s, l[i])) return [l[i], Math.max(0, Math.floor(most * (i - 1) / (l.length - 1)) + 1 - n)]; return null;
+	},
+	/** Чи вміщує форма f теперішню територію хоч в одному повороті. */
+	holds2(s, [a, b]) { const w = s.size, h = longOf(s); return (a >= w && b >= h) || (b >= w && a >= h); },
+	/** Найкраще місце для території w на h, яка вміщує теперішню: лише вільна земля приблизно на тій самій висоті. */
+	landFor(s, w, h) {
+		const W = s.size, H = longOf(s); if (w < W || h < H) return null; const level = this.H[s.cells[0]], gates = this.gatesAt(s).map(q => q.cells[0]); let best = null, top = -1e9;
+		for (let z = s.z + H - h; z <= s.z; z++) for (let x = s.x + W - w; x <= s.x; x++) {
+			if (x < 3 || z < 3 || x + w > N - 3 || z + h > N - 3) continue; let score = 0, ok = true;
+			for (const c of this.block(x, z, w, h)) { if (this.siteAt[c] === s.id) continue; const d = Math.abs(this.H[c] - level); if (this.busy(c) || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c] || this.poles.has(c) || this.H[c] < 0.25 || d > 0.45) { ok = false; break; } score -= d * 4 + (this.tree[c] ? 0.1 : 0); }
+			if (!ok) continue; const mx = x + (w - 1) / 2, mz = z + (h - 1) / 2; for (const c of gates) score -= Math.min(Math.abs(cx(c) - mx), Math.abs(cz(c) - mz)) * 0.5;
+			for (let i = -1; i <= w; i++) for (const v of [z - 1, z + h]) if (this.road[id(x + i, v)]) score += 0.3; for (let i = 0; i < h; i++) for (const v of [x - 1, x + w]) if (this.road[id(v, z + i)]) score += 0.3;
+			if (score > top + 1e-9) { top = score; best = [x, z, score]; }
+		}
+		return best;
+	},
+	/** Завод розширюється до території, на яку вже заслужив покращеннями; коли поруч тісно, бере меншу з можливих або чекає. */
+	enlarge(s) {
+		if (!this.spreads() || !s.cells.length || s.dead || s.veil || !s.up || s.kind === 'town') return false; const l = shapesOf(s.kind);
+		for (let i = this.stageOf(s).n; i > 0; i--) {
+			const [a, b] = l[i]; if (a * b <= s.cells.length) return false; let at = null; for (const [w, h] of a === b ? [[a, b]] : [[a, b], [b, a]]) { const q = this.landFor(s, w, h); if (q && (!at || q[2] > at[2] + 1e-9)) at = [...q, w, h]; }
+			if (!at) continue; const own = new Set(s.cells), level = Math.round(this.H[s.cells[0]] * 100) / 100; this.occupyLand(s, at[0], at[1], at[3], at[4]); const fresh = s.cells.filter(c => !own.has(c)); for (const c of fresh) this.H[c] = level;
+			s.live = true; if (this.poles.size) this.current.dirty = true; this.listen('spread', { s, fresh }); return true;
+		}
+		return false;
+	},
+	/** Щомісяця: заводи, яким забракло місця, пробують вирости ще раз. */
+	enlargeAll() { if (!this.spreads()) return; for (const s of this.sites) if (s.up && !s.dead && !s.veil && s.cells.length && (s.up.speed || s.up.store || s.up.quality)) this.enlarge(s); },
+	savePlots() { const l = this.sites.filter(s => s.grew && !s.dead); return l.length ? { plots: l.flatMap(s => [s.id, s.x, s.z, s.size, longOf(s), s.slim ? 1 : 0]) } : {}; },
+	/** Розміри територій зі збереження для заводів від from до to за номером. */
+	loadPlots(d, from, to) {
+		const l = d.plots || [], at = []; for (let i = 0; i < l.length; i += 6) if (l[i] >= from && l[i] < to) at.push(l.slice(i, i + 6)); const had = new Set(); for (const q of at) { const s = this.sites[q[0]]; if (s.cells.length) had.add(s); for (const c of s.cells) if (this.siteAt[c] === s.id) this.siteAt[c] = -1; s.cells = []; }
+		for (const [i, x, z, w, h, slim] of at) { const s = this.sites[i]; s.x = x; s.z = z; s.size = w; if (h !== w) s.long = h; s.grew = true; s.slim = !!slim; if (had.has(s)) for (const c of this.block(x, z, w, h)) this.claim(s, c); }
+	},
+	/** Острови версій 7.0 і 7.1: території, розширені до 3 на 3. */
+	saveWide() { if (this.opts.works !== 'm') return {}; return { wide: this.sites.filter(s => s.id < this.born && !s.dead && !s.grew && s.size !== SITES[s.kind].size).flatMap(s => [s.id, s.x, s.z]) }; },
+	loadWide(d) { const l = d.wide || []; for (let i = 0; i < l.length; i += 3) { const s = this.sites[l[i]], had = s.cells.length; for (const c of s.cells) this.siteAt[c] = -1; s.cells = []; s.x = l[i + 1]; s.z = l[i + 2]; s.size = PLOT; if (had) for (const c of this.block(s.x, s.z, PLOT)) this.claim(s, c); } },
 
 	// --- Ворота -------------------------------------------------------------------------
 	gatesAt(s) { return this.halts.filter(q => q.gate === s.id); },
@@ -39,8 +89,8 @@ export const gateMethods = {
 	worksAt(c) { const s = c >= 0 && this.siteAt[c] >= 0 && this.sites[this.siteAt[c]]; return s && !s.dead && !s.veil && trades(s) ? s : null; },
 	/** Клітинки довкола території s: [клітинка, бік заводу, відстань від середини стіни]. */
 	rimOf(s) {
-		const out = [], n = s.size, m = (n - 1) / 2; if (!s.cells.length) return out;
-		for (let i = 0; i < n; i++) for (const [x, z, d] of [[s.x + i, s.z - 1, 2], [s.x + i, s.z + n, 0], [s.x - 1, s.z + i, 1], [s.x + n, s.z + i, 3]]) out.push([id(x, z), [0, 1, 2, 3].find(q => DX[q] === [0, 1, 0, -1][d] && DZ[q] === [-1, 0, 1, 0][d]), Math.abs(i - m)]);
+		const out = [], w = s.size, h = longOf(s), side = [0, 1, 2, 3].map(d => [0, 1, 2, 3].find(q => DX[q] === [0, 1, 0, -1][d] && DZ[q] === [-1, 0, 1, 0][d])), put = (x, z, d, far) => out.push([id(x, z), side[d], far]); if (!s.cells.length) return out;
+		for (let i = 0; i < Math.max(w, h); i++) { if (i < w) { const f = Math.abs(i - (w - 1) / 2); put(s.x + i, s.z - 1, 2, f); put(s.x + i, s.z + h, 0, f); } if (i < h) { const f = Math.abs(i - (h - 1) / 2); put(s.x - 1, s.z + i, 1, f); put(s.x + w, s.z + i, 3, f); } }
 		return out;
 	},
 	/** Ворота заводу s на дорозі c: {axis, side} або текст, чому не можна. Дорога йде вздовж стіни або впирається в неї. */

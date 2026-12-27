@@ -1,6 +1,7 @@
 // Мапа всього острова на сторінці «Мапа»: земля, міста, станції, лінії струму й місце камери.
 // Під час пошуку на великому острові показує лише околицю з найближчими парами.
 import { N, cx, cz, mid } from './sim.js';
+import { midOf } from './gates.js';
 
 const S = 300; let base = null, sheet = null, grip = null, owner = null, at = 0, win = { x: 0, z: 0, w: 1 }, shown = '';
 /** Яку частину острова видно: увесь або квадрат довкола камери, куди вміщаються знайдені пари. */
@@ -26,7 +27,7 @@ export function drawMap(canvas, sim, view, find) {
 	g.strokeStyle = '#ffe14d'; g.lineWidth = 1.2; g.beginPath(); for (const [c, q] of sim.poles) for (const e of q.to) if (e > c) { g.moveTo(cx(c) * k, cz(c) * k); g.lineTo(cx(e) * k, cz(e) * k); } g.stroke();
 	for (const st of [...sim.stations, ...sim.halts]) dot(mid(st), 3, '#ff5a4e', '#fff'); for (const t of sim.fleet()) if (t.state === 'run') { const [x, z] = sim.place(t); g.fillStyle = '#ffc83d'; g.fillRect(x * k - 1.5, z * k - 1.5, 3, 3); }
 	if (find) { // шукаємо вантаж: стрілки до найближчих, кола віддають, квадрати приймають
-		const p = s => [(s.x + s.size / 2) * k, (s.z + s.size / 2) * k];
+		const p = s => midOf(s).map(v => (v + 0.5) * k);
 		for (const s of find.give) { const [x, z] = p(s); g.beginPath(); g.arc(x, z, 5, 0, 7); g.fillStyle = find.color; g.fill(); g.lineWidth = 2; g.strokeStyle = '#fff'; g.stroke(); }
 		for (const s of find.take) { const [x, z] = p(s); g.fillStyle = '#fff'; g.fillRect(x - 5.5, z - 5.5, 11, 11); g.fillStyle = find.color; g.fillRect(x - 3.5, z - 3.5, 7, 7); }
 		for (const [a, b] of find.pairs) { const [x, z] = p(a), [u, v] = p(b), q = Math.atan2(v - z, u - x), e = [u - Math.cos(q) * 6, v - Math.sin(q) * 6]; for (const [w, c] of [[4.5, '#fff'], [2.2, '#1f2b56']]) { g.lineWidth = w; g.strokeStyle = c; g.lineCap = 'round'; g.beginPath(); g.moveTo(x, z); g.lineTo(...e); for (const d of [2.6, -2.6]) { g.moveTo(...e); g.lineTo(e[0] + Math.cos(q + d) * 6, e[1] + Math.sin(q + d) * 6); } g.stroke(); } }
