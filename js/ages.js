@@ -55,10 +55,10 @@ export const ageMethods = {
 	},
 	/** Ставить на острів заводи епохи n (їх не було під час створення острова), усі або лише видів only: набір поруч із гравцем, а на великих островах ще й біля інших міст. */
 	spawnAge(n, only) {
-		const plan = ERAS[n].grow?.filter(q => !only || only.includes(q[0])), out = []; if (!plan?.length) return out; const rnd = random(this.seed * 31 + 5000 + n * 977 + (only ? 13 * NODES.findIndex(q => q.sites.includes(only[0])) : 0)), land = this.mainland(), st = this.stations[0] || this.halts[0], towns = this.sites.filter(s => s.kind === 'town' && !s.dead);
+		const plan = ERAS[n].grow?.filter(q => !only || only.includes(q[0])), out = []; if (!plan?.length) return out; const rnd = random(this.seed * 31 + 5000 + n * 977 + (only ? 13 * NODES.findIndex(q => q.sites.includes(only[0])) : 0)), bad = new Set(), st = this.stations[0] || this.halts[0], towns = this.sites.filter(s => s.kind === 'town' && !s.dead); let land = this.mainland();
 		const hub = st ? { x: cx(mid(st)), z: cz(mid(st)) } : this.sites[0], sets = this.vast ? Math.max(1, Math.min(80, Math.round(towns.length / 10))) : SIZES[this.opts.size] > 90 ? 2 : 1;
 		const room = (x, z, size, gap, rough, low = 0.25) => {
-			if (x < 5 || z < 5 || x + size > N - 5 || z + size > N - 5) return false; let min = 9, max = -9, sum = 0;
+			if (x < 5 || z < 5 || x + size > N - 5 || z + size > N - 5 || bad.has(id(x, z))) return false; let min = 9, max = -9, sum = 0;
 			for (let b = -gap; b < size + gap; b++) for (let a = -gap; a < size + gap; a++) {
 				const c = id(x + a, z + b), own = a >= 0 && b >= 0 && a < size && b < size; if (this.busy(c) || this.stationAt[c] || this.haltAt[c] || this.shedAt[c] || this.depotAt[c]) return false; if (!own) continue;
 				if (this.poles.has(c) || (land && !land[c]) || this.H[c] < low) return false; min = Math.min(min, this.H[c]); max = Math.max(max, this.H[c]); sum += this.H[c];
@@ -71,11 +71,17 @@ export const ageMethods = {
 			for (const [gap, rough, low] of [[1, 0.8, 0.25], [0, 1.2, 0.25], [0, 3, 0.05]]) for (let r = lo; r < Math.min(N, 90); r++) for (let b = -r; b <= r; b++) for (let a = -r; a <= r; a += Math.abs(b) === r ? 1 : 2 * r) if (room(o.x + a, o.z + b, size, gap, rough, low)) return [o.x + a, o.z + b];
 			return null;
 		};
+		/** Рівняє майданчик. */
+		const level = cells => { let sum = 0; for (const c of cells) sum += this.H[c]; const l = Math.round(sum / cells.length * 100) / 100; for (const c of cells) this.H[c] = l; };
+		/** Чи лишиться до нового заводу й до всіх старих шлях від міста, коли майданчик вирівняємо. */
+		const fits = ([x, z], size) => { const cells = []; for (let b = 0; b < size; b++) for (let a = 0; a < size; a++) cells.push(id(x + a, z + b)); const old = cells.map(c => this.H[c]); level(cells); const m = this.mainland(); cells.forEach((c, i) => { this.H[c] = old[i]; }); return !m || (m[cells[0]] && this.sites.every(s => !s.cells.length || !land[s.cells[0]] || m[s.cells[0]])); };
 		for (let k = 0; k < sets; k++) {
 			const o = k ? towns[rnd() * towns.length | 0] : hub, mine = {}; if (!o) break;
 			for (const [kind, by, lo, hi] of plan) {
 				let near = mine[by]; if (!near) { let far = this.vast ? 90 * 90 : 1e9; near = o; for (const s of this.sites) if (s.kind === by && !s.dead && !s.veil) { const d = (s.x - o.x) * (s.x - o.x) + (s.z - o.z) * (s.z - o.z); if (d < far) { far = d; near = s; } } }
-				const at = spot(near, lo, hi, this.roomOf(kind)); if (!at) continue; const s = this.raise(kind, at[0], at[1]); let sum = 0; for (const c of s.cells) sum += this.H[c]; const level = Math.round(sum / s.cells.length * 100) / 100; for (const c of s.cells) this.H[c] = level;
+				const size = this.roomOf(kind); let at = null, first = null; bad.clear();
+				for (let i = 0; i < 8; i++) { at = spot(near, lo, hi, size); first ??= at; if (!at || !land || fits(at, size)) break; bad.add(id(...at)); at = null; } at ??= first; if (!at) continue;
+				const s = this.raise(kind, at[0], at[1]); level(s.cells); if (land) land = this.mainland();
 				for (const c in SITES[kind].make) if (this.vast) s.stock[c] = Math.round(this.capacity(s) / 2); mine[kind] = s; out.push(s);
 			}
 		}
