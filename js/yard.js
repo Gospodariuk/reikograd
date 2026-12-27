@@ -104,7 +104,7 @@ export const yardMethods = {
 
 	// --- Обгін ---------------------------------------------------------------------------
 	/** Чи стоїть машина на дорозі надовго або саме зупиняється. */
-	parked(o) { return o.state === 'load' || o.state === 'lost' || o.state === 'work' || o.hold > 0.5 || (o.state === 'run' && o.type !== undefined && !o.home && !o.path.yard && o.path.len - o.s < 1.1); },
+	parked(o) { return o.state === 'broken' || (o.goal !== undefined && (o.state === 'back' || o.state === 'lift')) || o.state === 'load' || o.state === 'lost' || o.state === 'work' || o.hold > 0.5 || (o.state === 'run' && o.type !== undefined && !o.home && !o.path.yard && o.path.len - o.s < 1.1); },
 	/** Обгін машини попереду next. 0: тут не можна, 1: чекаємо, доки звільниться зустрічна, 2: поїхали. */
 	overtake(t, next) {
 		const p = t.path, [o, dist] = next, h = this.keyAt(p, t.s) >> 1 & 3, last = p.yard & 2 ? p.in : p.len, s0 = t.s, ids = [o.id]; let b = s0 + dist + 0.75 + extra(t) + extra(o); if (o.id === t.id || p.yard & 1 && t.s < p.out) return 0;
@@ -114,7 +114,7 @@ export const yardMethods = {
 		for (const [e, on, side] of near.filter(e => e[1] > dist + 0.05 && Math.abs(e[2]) < 0.12).sort((a, c) => a[1] - c[1])) { // за першим можуть стояти ще: об'їжджаємо всіх або нікого
 			if (s0 + on > b + 0.45 + extra(e[0])) break; if (!this.parked(e[0]) || ids.length > 3) return 1; ids.push(e[0].id); b = s0 + on + 0.75 + extra(t) + extra(e[0]); if (b + 0.15 > last || !plain(b)) return 0;
 		}
-		if (o.state !== 'load' && o.state !== 'lost' && o.state !== 'work' && !(o.v < 0.05)) return 1; if (dist < 0.48 + extra(t) + extra(o)) return 1; const len = b - s0, time = len / 1.4 + 0.5;
+		if (o.state !== 'broken' && o.state !== 'load' && o.state !== 'lost' && o.state !== 'work' && !(o.v < 0.05)) return 1; if (dist < 0.48 + extra(t) + extra(o)) return 1; const len = b - s0, time = len / 1.4 + 0.5;
 		for (const [e, on, side, same] of near) if (side < -0.13 && side > -0.42 && on > -0.35 && on < len + 0.45 + (same ? 0 : e[0].v * time)) return 1; else if (e[0].over && !same && on > 0 && on < len + 1.5) return 1;
 		for (let s = s0; s <= b; s += 0.5) { const b = this.yards.get(this.keyAt(p, s) >> 3); if (b?.into || b?.out) return 1; }
 		t.over = p.over = [s0, b, ...ids]; for (const i of ids) this.passing.add(i); return 2;

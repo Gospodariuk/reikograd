@@ -559,6 +559,16 @@ export function civic() {
 	}
 	{ const s = make(), t = s.sites.find(q => q.kind === 'town'), c = t.homes[2]; s.ring(t, 'fire', c); run(s, 5); ok('no brigade is a problem', s.problems().some(p => /^call/.test(p.key))); run(s, 80); ok('house burns down to soot', t.burnt?.[c] > 0 && t.hurt > s.time && t.homes.includes(c)); run(s, 125); ok('and is rebuilt', !t.burnt); }
 	{ const s = make(), t = s.sites.find(q => q.kind === 'town'), n = t.houses, m = s.money, c = place(s, t, 'home', 2); ok('tower adds four homes and costs money', t.houses === n + 4 && s.money <= m - 1100 && t.flats[c] === 2, [n, t.houses]); const k = Sim.load(JSON.parse(JSON.stringify(s.save()))).sites[t.id]; ok('tower is saved', k.houses === t.houses && k.flats[c] === 2 && k.level === t.level); s.remove(c); ok('tower can be razed', t.houses === n && !t.flats[c]); while (t.houses < 16) if (place(s, t, 'home', 2) < 0) break; ok('town level rises', t.level >= 3, [t.level, t.houses]); }
+	{ // будівля дивиться на міську вулицю, а не на чужу дорогу з іншого боку; гравець може її повернути
+		const kind = Object.keys(DECOR)[0]; let seen = 0, wrong = 0, spun = 0, old = 0;
+		for (const seed of [7, 11, 23]) for (const c of new Sim(seed).H.keys()) {
+			const s = seen < 40 && make(seed), t = s && s.sites.find(q => q.kind === 'town'); if (!s || Math.max(Math.abs(c % 64 - t.x), Math.abs((c / 64 | 0) - t.z)) > 5) continue; const p0 = s.planCivic(c, kind); if (p0.why || !p0.sides.some(d => s.siteAt[s.next(c, d)] === t.id)) continue;
+			const d = [2, 1, 0, 3].find(d => { const e = s.next(c, d), f = s.next(e, d); return !p0.sides.includes(d) && s.siteAt[e] < 0 && s.siteAt[f] < 0 && !s.road[e] && s.act(0, 'road', [e, f, 0]) && s.road[e]; }); if (d === undefined) continue;
+			const p = s.planCivic(c, kind); if (p.why || !p.sides.includes(d)) continue; seen++; if (s.siteAt[s.next(c, p.side)] !== t.id) wrong++; if ([2, 1, 0, 3].find(k => p.sides.includes(k)) === d) old++;
+			const q = s.act(0, 'civic', [c, kind, 0, d]); if (q?.side === d && Sim.load(s.save()).save() === s.save()) spun++;
+		}
+		ok(`faces the street: ${seen} places, wrong ${wrong}, before it would be ${old}, turned by hand ${spun}`, seen > 5 && old > 0 && !wrong && spun === seen);
+	}
 	{ const s = make(), t = s.sites.find(q => q.kind === 'town'); ok('not far away', s.planCivic(id(2, 2), 'fire').why && s.planCivic(t.homes[1], 'home').why); s.nextCall = undefined; for (const k of ['fire', 'police', 'hospital']) place(s, t, k); let calls = 0; s.listen = e => { if (e === 'call') calls++; }; run(s, 1800); ok('calls are rare but happen', calls >= 5 && calls <= 24, calls); }
 	return out;
 }
@@ -1034,6 +1044,44 @@ export function worksField(way, n, size = 0, turn = 0, wide = 3) {
 	put(m, 0, 0); put(p, 26, way === 'side' ? 0 : 0); if (way === 'side') { for (const [a, b] of [[C(-2, wide), C(31, wide)]]) s.buildRoad(a, b, 1); } else s.act(0, 'road', [m.cells[wide > 2 ? 4 : 0], p.cells[wide > 2 ? 4 : 0], 1]);
 	const g = s.planGate(m), a = g.c !== undefined && s.act(0, 'gate', [g.c, m.id]), h = a && s.planGate(p, a), b = h && h.c !== undefined && s.act(0, 'gate', [h.c, p.id]); if (!b) return { s, m, p, g, h };
 	const mid = way === 'side' ? wide : wide > 2 ? 1 : 0; for (let i = 0; i < Math.ceil(n / 8); i++) { s.buildDepot(C(8 + i * 3, mid + 1), turn ? 1 : 0); } s.depots.forEach(d => { d.lvl = 1; }); for (let i = 0; i < n; i++) s.act(0, 'car', [i % 3 ? 1 : 0 + 1, [a.id, b.id]]); return { s, m, p, a, b };
+}
+/** Поломки, евакуатор, СТО й депо, яке росте. */
+export function repair() {
+	const out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'repair: ' + n), same = s => Sim.load(s.save()).save() === s.save(), field = (n = 3) => { const q = worksField('side', n, 0, 0, 2); q.s.wreckAt = 1e9; q.run = (sec, f) => { for (let i = 0; i < sec * 20; i++) { q.m.stock.coal = 200; q.s.step(0.05); if (f?.()) return i / 20; } return -1; }; return q; };
+	const smash = (q, kind) => { const { s } = q; let hit = null; q.run(90, () => { for (const t of s.cars) if (t.state === 'run' && t.v > 0.5 && !t.over && !t.home && s.roomy(t)) { s.breakCar(t, kind); hit = t; return true; } }); return hit; };
+	{ // депо росте на сусідні клітинки
+		const q = field(1), s = q.s, d = s.depots[0]; s.act(0, 'sell', [s.cars[0].id]); const m0 = s.money; delete d.lvl; const wall = c => s.siteAt[c] < 0 && !s.road[c]; ok('empty land around', wall(s.next(d.cell, (d.dir + 1) & 3)));
+		ok('a depot grows', !!s.act(0, 'slots', [d.id]) && d.land.length === 1 && s.depotAt[d.land[0][0]] === d.id && !!s.act(0, 'equip', [d.id, 'shop']) && d.shop === 1 && d.land.length === 2 && !!s.act(0, 'equip', [d.id, 'pump']) && d.land.length === 3 && s.money === m0 - 500 - 600 - 500 && same(s));
+		while (s.act(0, 'slots', [d.id]) || s.act(0, 'equip', [d.id, 'shop']) || s.act(0, 'equip', [d.id, 'pump'])); ok(`to the end: ${d.lvl} ${d.shop} ${d.pump}, cells ${d.land.length}`, d.lvl === 3 && d.shop === 3 && d.pump === 2 && d.land.length >= 4 && new Set(s.depotLand(d)).size === d.land.length + 1 && same(s));
+		ok('no nonsense', !s.act(0, 'equip', [d.id, 'x']) && !s.act(0, 'equip', [99999, 'shop'])); const k = d.land[1][0], land = s.depotLand(d); ok('nothing else is built there', !!s.planDepot(k, 0).why && !s.annexFree(d, k) && [0, 1, 2, 3].every(e => !s.roadFree(k, e))); ok('all goes at once', s.act(0, 'raze', [k]) === true && !s.depots.includes(d) && land.every(c => !s.depotAt[c]) && same(s));
+	}
+	{ // прокол: водій міняє колесо, інші об'їжджають
+		const q = field(5), s = q.s, t = smash(q, 'flat'); ok('a flat tyre', !!t && t.state === 'broken' && same(s)); if (t) { let over = false; const at = q.run(60, () => { over ||= s.cars.some(o => o.over && o.over.includes(t.id)); return t.state === 'run'; }), p = s.at(t.path, t.s); ok(`the driver fixes it in ${at} s`, at > 12 && at < 22 && !t.fix); q.run(30); const r = s.at(t.path, t.s); ok('and drives on', Math.hypot(p[0] - r[0], p[1] - r[1]) > 1 || t.state === 'load'); ok('others drive around', over); }
+	}
+	{ // двигун без СТО: довго стоїть, майстер на виклик
+		const q = field(2), s = q.s, t = smash(q, 'dead'), left = s.money, at = q.run(80, () => t.state === 'run'); ok(`no shop: repaired on the road in ${at} s`, at > 40 && at < 52 && !s.tows.length && s.year.upkeep > 0 && same(s));
+	}
+	for (const at of ['go', 'back', 'lift', 'home', 'shop']) { // з СТО: евакуатор; збереження посеред кожного кроку дає те саме
+		const q = field(3), s = q.s; for (const d of s.depots) s.act(0, 'equip', [d.id, 'shop']); const t = smash(q, 'dead'); if (!t) { ok('breaks', false); continue; } const w = q.run(200, () => (at === 'shop' ? t.fix?.kind === 'shop' && !t.fix.tow : s.tows[0]?.state === at)), z = Sim.load(s.save()); let eq = z.save() === s.save(); for (let i = 0; i < 200; i++) { s.step(0.05); z.step(0.05); } eq &&= z.save() === s.save();
+		ok(`tow ${at}: comes in ${w} s, saves stay equal`, w >= 0 && eq); if (at === 'go') { const e = q.run(300, () => !t.fix && t.state === 'run'); ok(`tow: back on the route in ${e} s`, e > 0 && !s.tows.length && t.state !== 'lost'); const c = t.earned; q.run(200); ok('and earns again', t.earned > c); }
+		if (at === 'home' || at === 'lift') { s.act(0, 'sell', [t.id]); q.run(120); ok(`sold during ${at}: the tow truck goes home`, !s.tows.length && same(s)); }
+	}
+	for (const n of [2, 8]) { // де б не зламалася, в обох напрямках: евакуатор доїде, і ніхто не стрибає
+		const q = field(n), s = q.s, bad = [], ways = new Set(); let done = 0, jump = 0; for (const d of s.depots) s.act(0, 'equip', [d.id, 'shop']);
+		for (let i = 0; i < 12; i++) { q.run(7 + i * 1.3); const t = smash(q, 'dead'); if (!t) continue; const h = t.path.states[s.spotOf(t)[0]] & 3; let was = null, towed = false; const e = q.run(200, () => { const u = s.tows[0], p = u && s.at(u.path, u.s); if (p && was?.id === u.id && Math.hypot(p[0] - was.p[0], p[1] - was.p[1]) > 0.35) jump++; was = u && { id: u.id, p }; towed ||= t.fix?.kind === 'shop'; return !t.fix; }); if (e < 0 || !towed) bad.push([h, e]); else { done++; ways.add(h); } }
+		ok(`tow, ${n} trucks: ${done} of 12 in ways ${[...ways]}, missed ${bad.join(' ')}, jumps ${jump}`, done === 12 && ways.size === 2 && !jump && !s.tows.length && same(s));
+	}
+	{ // дорогу розірвано, поки їде евакуатор
+		const q = field(1), s = q.s, d = s.depots[0]; s.act(0, 'equip', [d.id, 'shop']); const t = smash(q, 'dead'); q.run(20, () => s.tows.length); s.act(0, 'raze', [s.next(d.cell, d.dir)]); const e = q.run(120, () => !t.fix); ok(`cut road: repaired anyway in ${e} s`, e > 0 && !s.tows.length && same(s));
+	}
+	{ // самі ламаються, рідше з СТО; вимикається правилом
+		const count = (f, sec = 1500) => { const q = field(6), s = q.s; delete s.wreckAt; f(s); let n = 0; const was = s.breakCar; s.breakCar = function (...a) { n++; return was.apply(this, a); }; for (let i = 0; i < sec * 10; i++) { q.m.stock.coal = 200; s.step(0.1); } return [n, s.cars.filter(t => t.state === 'lost').length]; }, a = count(() => 0), b = count(s => { for (const d of s.depots) d.shop = 3; }), c = count(s => s.act(0, 'rule', ['wreck', 'n']), 400);
+		ok(`breakdowns by themselves: ${a}, with a shop ${b}, off ${c}`, a[0] > 1 && b[0] < a[0] && c[0] === 0 && a[1] + b[1] === 0);
+	}
+	{ // своя заправка здешевлює пальне
+		const burnt = lvl => { const q = field(2), s = q.s; for (const d of s.depots) d.pump = lvl; q.run(60); return s.year.fuel; }, a = burnt(0), b = burnt(2); ok(`cheaper fuel: ${a.toFixed(1)} and ${b.toFixed(1)}`, a > 0 && Math.abs(b / a - 0.78) < 0.01);
+	}
+	return out;
 }
 /** Поворот заводів правою кнопкою. */
 export function turns() {

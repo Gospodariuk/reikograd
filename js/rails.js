@@ -25,7 +25,7 @@ export const TRACKS = 8, LENGTHS = [3, 4, 5, 6, 7, 8, 9];
 export const wagonsAt = len => { let n = 1; while (trainLength(n + 1) <= len - STOP + 1e-6) n++; return n; };
 export const LOOKS = { mast: { name: 'Щогловий', price: 80 }, dwarf: { name: 'Карликовий', price: 40 } };
 /** Правила залізниці: значення для островів до версії 1.9. Нові острови отримують вибір гравця. */
-export const RULES = { rules: ['easy', 'real'], spin: ['y', 'n'], back: ['y', 'n'], shed: ['n', 'y'], sharp: ['n', 'y'] }; // sharp: повороти на перехрестях навхрест, лишилися тільки там, де на них тримається старий маршрут
+export const RULES = { rules: ['easy', 'real'], spin: ['y', 'n'], back: ['y', 'n'], shed: ['n', 'y'], sharp: ['n', 'y'], wreck: ['y', 'n'] }; // sharp: повороти на перехрестях навхрест, лишилися тільки там, де на них тримається старий маршрут
 /** Види колії. speed: найбільша швидкість, way: ціна клітинки під час пошуку шляху. Електровози їздять лише там, де є дроти. */
 export const RAILS = [
 	{ name: 'Звичайна', full: 'Звичайна колія', price: 20, speed: 2.2, way: 1 },

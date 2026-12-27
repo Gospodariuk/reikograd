@@ -1,6 +1,6 @@
 // Життя міст на екрані: люди на вулицях і зупинках, спецмашини, пожежі. На правила гри не впливає: лише показує стан Sim.
 import * as THREE from 'three';
-import { DX, DZ, CALLS, SITES, N, id, cx, cz } from './sim.js';
+import { DX, DZ, CALLS, SITES, N, CULTURE, id, cx, cz } from './sim.js';
 import { Kit, toon, ink, shell } from './models.js';
 
 const SHIRTS = ['#ff5a4e', '#3f8fd9', '#ffc83d', '#2f9d57', '#8a5cf0', '#ff7aa8', '#17b3b0', '#ff9d3f', '#f4f1e6', '#5b6484'], MAX = 700, IN = 0.25, OUT = 0.41, SIDE = 0.335, TOP = 0.078, PAVE = '#d3d6df', CURB = '#f3f4f8', SEAM = '#b4b9c7'; // тротуар: від IN до OUT, ходять по SIDE
@@ -88,6 +88,7 @@ export const peopleMethods = {
 				const e = (d + 1) & 3, n = s.next(c, d), gate = n >= 0 && (s.depotAt[n] && s.road[c] >> d & 1 || s.civicAt(n)?.side === (d + 2 & 3)), way = doors.some(q => q.side === d), y = way ? 0.07 : gate ? 0.057 : TOP, lo = has(d + 3) || straight(d + 3) ? 0.5 : OUT, hi = has(d + 1) || straight(d + 1) ? 0.5 : OUT; // перед воротами тротуар знижений, щоб через нього заїжджали
 				const box = (l0, l1, o0, o1, h, dep, col) => { const p = [x + DX[d] * o0 + DX[e] * l0, z + DZ[d] * o0 + DZ[e] * l0], q = [x + DX[d] * o1 + DX[e] * l1, z + DZ[d] * o1 + DZ[e] * l1]; this.pave(k, Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.max(p[0], q[0]), Math.max(p[1], q[1]), h, dep, col); };
 				box(-lo, hi, IN, OUT, y, 0.35, PAVE); for (let i = -3; i <= 3; i++) if (i / 8 > -lo && i / 8 < hi) box(i / 8 - 0.004, i / 8 + 0.004, IN + 0.02, OUT, y + 0.004, 0, SEAM); if (!way) box(-lo, hi, IN, IN + 0.02, y + 0.004, 0, CURB);
+				if (gate && !s.depotAt[n]) this.apron(k, x, z, d, s.civicAt(n).kind);
 			}
 			if (has(d) && has(d + 1)) { // округлений ріг між двома вулицями
 				const e = (d + 1) & 3, X = x + (DX[d] + DX[e]) * 0.5, Z = z + (DZ[d] + DZ[e]) * 0.5, n = 6, R = 0.5 - IN, P = (r, i, y) => { const a = Math.PI / 2 * i / n, u = Math.cos(a) * r, v = Math.sin(a) * r, px = X - DX[d] * u - DX[e] * v, pz = Z - DZ[d] * u - DZ[e] * v; return [px, s.deck(px, pz) + y, pz]; };
@@ -95,6 +96,12 @@ export const peopleMethods = {
 			}
 			if (arms.length > 2 && has(d)) for (let i = -2; i <= 2; i++) { const e = (d + 1) & 3, o = i * 0.095, ux = DX[d], uz = DZ[d], a = [x + ux * 0.31 + DX[e] * (o - 0.027), z + uz * 0.31 + DZ[e] * (o - 0.027)], b = [x + ux * 0.445 + DX[e] * (o + 0.027), z + uz * 0.445 + DZ[e] * (o + 0.027)]; this.pave(k, Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.max(a[0], b[0]), Math.max(a[1], b[1]), this.hill ? 0.074 : 0.067, 0, '#ffffff'); }
 		}
+	},
+	/** З'їзд від двору міської будівлі до проїжджої частини: через тротуар, без просвіту. Для служб на всю ширину двору. */
+	apron(k, x, z, d, kind) {
+		const full = /^(fire|police|hospital)$/.test(kind); if (!full && !CULTURE[kind]) return; const s = this.sim, e = (d + 1) & 3, w = full ? 0.45 : 0.16, n = this.hill ? 8 : 1, P = (l, o, y) => { const u = x + DX[d] * o + DX[e] * l, v = z + DZ[d] * o + DZ[e] * l; return [u, s.deck(u, v) + y, v]; };
+		const strip = (a, b, up, col) => { for (let i = 0; i < n; i++) for (const [o0, o1, y0, y1] of [[IN - 0.004, OUT, 0.064, 0.064], [OUT, 0.55, 0.064, 0.034]]) { const p = a + (b - a) * i / n, q = a + (b - a) * (i + 1) / n; k.quad(...upward([P(p, o0, y0 + up), P(p, o1, y1 + up), P(q, o1, y1 + up), P(q, o0, y0 + up)]), col); } };
+		strip(-w, w, 0, full ? '#cfd3df' : PAVE); for (const q of [-1, 1]) { strip(Math.min(q * w, q * (w + 0.02)), Math.max(q * w, q * (w + 0.02)), 0.004, CURB); const A = P(q * (w + 0.02), OUT, 0.066), B = P(q * (w + 0.02), 0.55, 0.036), C = P(q * (w + 0.02), 0.55, -0.2), D = P(q * (w + 0.02), OUT, -0.2); k.quad(A, B, C, D, CURB).quad(D, C, B, A, CURB); }
 	},
 	/** Ліхтарі й деревця на тротуарах вулиць, які додав гравець. */
 	alley(k, c, x, z, arms) {
@@ -201,7 +208,7 @@ export const peopleMethods = {
 	},
 
 	drawPeople(dt) {
-		const s = this.sim, out = [], close = this.dist < 42; this.drawUnits(dt, out);
+		const s = this.sim, out = [], close = this.dist < 42; this.drawUnits(dt, out); this.drawRoadside(dt, out);
 		if (this.time > this.crowdAt || this.crowdAt > this.time + 1) { this.crowdAt = this.time + 0.5; this.countCrowd(); }
 		if (close) {
 			this.drawWalkers(dt, out); this.boarding();

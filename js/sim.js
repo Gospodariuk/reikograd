@@ -19,6 +19,7 @@ import { gridMethods } from './grid.js';
 import { ECO, economyMethods } from './economy.js';
 import { deedMethods } from './deeds.js';
 import { undoMethods } from './undo.js';
+import { repairMethods } from './repair.js';
 import { Exact } from './exact.js';
 export { ECO } from './economy.js';
 export { SHIPS } from './sea.js';
@@ -332,7 +333,7 @@ export class Sim {
 		this.stations = []; this.trains = []; this.nextId = 1;
 		const few = () => (this.vast ? {} : new Int32Array(N * N)); this.freshGrid(); // на великому острові тримаємо лише зайняті клітинки
 		this.sheds = []; this.shedAt = few(); this.signals = []; this.ways = new Map(); this.held = new Map(); this.turnMemo = new Map();
-		this.halts = []; this.depots = []; this.cars = []; this.lights = []; this.ships = []; this.planes = []; this.seaCache = new Map(); this.units = []; this.calls = []; this.callNo = 0; this.helped = 0;
+		this.halts = []; this.depots = []; this.cars = []; this.lights = []; this.ships = []; this.planes = []; this.tows = []; this.seaCache = new Map(); this.units = []; this.calls = []; this.callNo = 0; this.helped = 0;
 		this.done = {}; this.total = 0; this.goal = 0;
 		this.year = this.freshYear(); this.lastYear = null; this.recent = []; this.spent = 0;
 		this.rail = new Uint8Array(N * N);       // біти напрямків, з якими з'єднана клітинка
@@ -577,7 +578,7 @@ export class Sim {
 		if (this.light(c) || this.signalOn(c)) return own('Світлофор', [c], DOZER.light);
 		if (this.shedAt[c]) return own(this.shed(this.shedAt[c]).name, [c], DOZER.depot);
 		if (this.haltAt[c]) { const q = this.stop(this.haltAt[c]); return own(q.name, this.landOf(q), q.air ? DOZER.airport : q.port ? DOZER.port : q.cargo && q.gate === undefined ? DOZER.dock * DOCKS[q.size || 0].cells : DOZER.halt); }
-		if (this.depotAt[c]) return own(this.depot(this.depotAt[c]).name, [c], DOZER.depot);
+		if (this.depotAt[c]) { const q = this.depot(this.depotAt[c]); return own(q.name, this.depotLand(q), DOZER.depot); }
 		const s = this.sites[this.siteAt[c]];
 		if (this.road[c]) return own(s ? 'Вулиця' : 'Дорога', [c], DOZER.road, s && !this.addedAt(c) ? 'Вулиці звільняться, коли знесете всі будинки міста' : '');
 		if (this.stationAt[c]) { const q = this.station(this.stationAt[c]); return own(q.tracks.length > 1 ? `${q.name}, одна колія` : q.name, q.tracks.find(t => t.includes(c)), DOZER.station); }
@@ -733,7 +734,7 @@ export class Sim {
 	/** Паливо за way клітинок: load 0 порожній, 1 повний; угору витрата більша. */
 	burn(t, k, way, load, climb) {
 		if (!this.gasNow || way <= 0) return;
-		const c = way * k.fuel * this.gasNow * (0.6 + 0.6 * load) * (1 + 2 * Math.max(0, climb));
+		const c = way * k.fuel * this.gasNow * this.pumpOf(t) * (0.6 + 0.6 * load) * (1 + 2 * Math.max(0, climb));
 		this.money -= c; this.year.fuel += c; this.spent += c; if (this.hand) this.hand.fuel += c; t.fuel = (t.fuel || 0) + c; this.enter(t, 1, c);
 	}
 
@@ -851,7 +852,7 @@ export class Sim {
 			rail, road, railKind, roadKind,
 			stations: this.stations, halts: this.halts, depots: this.depots,
 			sites: (this.vast ? this.sites.filter(s => s.live || s.dead) : this.sites).map(s => (s.dead ? { n: this.vast ? s.id : undefined, dead: true } : { n: this.vast ? s.id : undefined, charge: s.charge, best: s.best, fed: s.fed || undefined, glut: s.glut && Object.keys(s.glut).length ? s.glut : undefined, book: s.book, month: s.book ? s.month : undefined, stock: s.stock, level: s.level, taken: s.taken, growth: s.growth, homes: s.homes, flats: s.flats && Object.keys(s.flats).length ? s.flats : undefined, civic: s.civic?.length ? s.civic : undefined, burnt: s.burnt, hurt: s.hurt, land: s.homes ? s.cells : undefined, added: s.added, up: s.up })),
-			city: this.saveCity(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
+			city: this.saveCity(), ...this.saveTows(), lights: this.lights, ships: this.ships.map(({ path, ...t }) => t), planes: this.planes.map(({ path, ...t }) => t),
 			cars: this.cars.map(({ path, ...t }) => ({ ...t, states: path ? path.states : null, toHome: path ? path.home : false, yard: path?.yard || undefined })),
 			sheds: this.sheds, signals: this.signals, sigs: 2, ways: [...this.ways].flat(), trains: this.trains.map(({ path, ...t }) => ({ ...t, way: this.packWay(path) })),
 		});
@@ -873,7 +874,7 @@ export class Sim {
 		const road = d.road || []; s.halts = d.halts || []; s.depots = d.depots || []; // у грі 1.0 доріг ще не було
 		for (const q of s.halts) for (const c of s.landOf(q)) s.haltAt[c] = q.id;
 		for (const q of s.stations) q.up ||= { speed: 0, pack: 0, reach: 0 };
-		for (const q of s.depots) s.depotAt[q.cell] = q.id;
+		for (const q of s.depots) for (const c of s.depotLand(q)) s.depotAt[c] = q.id;
 		for (const [to, list] of [[s.railKind, d.railKind || []], [s.roadKind, d.roadKind || []]]) for (let i = 0; i < list.length; i += 2) to[list[i]] = list[i + 1];
 		for (let i = 0; i < road.length; i += 2) { s.road[road[i]] = road[i + 1]; s.tree[road[i]] = 0; }
 		d.sites.forEach((q, i) => {
@@ -899,7 +900,7 @@ export class Sim {
 		if ((d.opts || {}).sharp !== 'n') { s.opts.sharp = 'y'; const n = s.passable(); s.opts.sharp = 'n'; if (s.passable() < n) s.opts.sharp = 'y'; s.reroute(); } // до версії 1.9.2 на перехресті можна було повернути
 		s.holds();
 		s.cars = (d.cars || []).map(({ states, toHome, yard, ...t }) => ({ ...t, path: states ? s.carPath(states, toHome, yard) : null })); for (const t of s.cars) if (t.over && t.path) t.path.over = t.over;
-		s.loadCity(d.city || {}); s.lights = d.lights || []; s.ships = d.ships || []; // до версії 1.7 їх не було
+		s.loadCity(d.city || {}); s.loadTows(d); s.lights = d.lights || []; s.ships = d.ships || []; // до версії 1.7 їх не було
 		s.planes = (d.planes || []).map(t => ({ ...t, path: t.trip ? s.airPath(t.trip) : null })); // до версії 2.0 не було
 		for (const t of s.ships) if (t.state === 'run') { const at = t.s; s.sail(t); if (t.path) t.s = Math.min(at, t.path.len); }
 		for (const q of s.halts) if (q.cargo === undefined) { // до версії 1.3 зупинка приймала все: вантажні стають вантажними станціями без складу
@@ -914,4 +915,4 @@ export class Sim {
 		return s;
 	}
 }
-Object.assign(Sim.prototype, railMethods, roadMethods, yardMethods, gateMethods, factoryMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, treeMethods, detourMethods, gridMethods, economyMethods, deedMethods, undoMethods); purses(Sim.prototype);
+Object.assign(Sim.prototype, railMethods, roadMethods, yardMethods, gateMethods, factoryMethods, trafficMethods, seaMethods, airMethods, troubleMethods, cityMethods, teamMethods, worldMethods, townMethods, ageMethods, treeMethods, detourMethods, gridMethods, economyMethods, deedMethods, undoMethods, repairMethods); purses(Sim.prototype);

@@ -51,22 +51,25 @@ export const cityMethods = {
 		let best = null; for (const s of this.sites) if (s.kind === 'town' && !s.dead) { const far = Math.max(Math.abs(cx(c) - s.x), Math.abs(cz(c) - s.z)); if (far <= (s.added ? 27 : 9) && s.cells.some(k => Math.max(Math.abs(cx(k) - cx(c)), Math.abs(cz(k) - cz(c))) <= 2) && (!best || far < best[1])) best = [s, far]; }
 		return best && best[0];
 	},
-	planCivic(c, kind, size = 0) {
+	/** turn: куди гравець повернув вхід. Без цього будівля стає до міської вулиці, а вже потім до інших доріг. */
+	planCivic(c, kind, size = 0, turn = -1) {
 		const s = this.townNear(c), home = kind === 'home', k = home ? HOMES[size] : civicKind(kind), calm = !CIVIC[kind] && !home, once = !!CULTURE[kind], x = cx(c), z = cz(c), by = [2, 1, 0, 3].filter(d => { const e = this.next(c, d); return e >= 0 && this.road[e] && Math.abs(this.H[e] - this.H[c]) <= 0.5; });
-		let why = '', side = by[0];
+		if (s && !home) { const alien = d => +(this.siteAt[this.next(c, d)] !== s.id); by.sort((p, q) => alien(p) - alien(q)); }
+		let why = '', sides = by;
 		if (x < 2 || z < 2 || x > N - 3 || z > N - 3 || this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято';
 		else if (this.H[c] < 0.25) why = 'На воді будувати не можна';
 		else if (!s) why = 'Це задалеко від міста. Ставте не далі ніж за дві клітинки від його будинків або вулиць';
 		else if (once && s.level < k.level) why = `${k.name}: відкриється, коли ${s.name} матиме рівень «${TOWN_LEVELS[k.level - 1].name}», це ${TOWN_LEVELS[k.level - 1].houses} осель. Зараз ${s.houses}`;
 		else if (once && s.civic.some(q => q.kind === kind)) why = `${s.name}: ${k.name.toLowerCase()} тут уже є`;
-		else if (side === undefined && !home && !calm) why = 'Поруч потрібна дорога: звідси виїжджатиме машина';
-		else if (!home && !calm) { const net = this.spread(this.road, [id(s.x, s.z)]).seen; side = by.find(d => net[this.next(c, d)]); if (side === undefined) why = 'Ця дорога не з\'єднана з вулицями міста'; }
+		else if (!by.length && !home && !calm) why = 'Поруч потрібна дорога: звідси виїжджатиме машина';
+		else if (!home && !calm) { const net = this.spread(this.road, [id(s.x, s.z)]).seen; sides = by.filter(d => net[this.next(c, d)]); if (!sides.length) why = 'Ця дорога не з\'єднана з вулицями міста'; }
+		let side = sides[0]; if (!home && !why) { if (!sides.length) sides = [0, 1, 2, 3]; if (sides.includes(turn)) side = turn; }
 		side ??= Math.abs(s ? s.x - x : 0) > Math.abs(s ? s.z - z : 1) ? (s.x > x ? 1 : 3) : s && s.z < z ? 0 : 2;
-		return { cells: [c], site: s, side, why, cost: k.price + (this.tree[c] ? PRICE.tree : 0) };
+		return { cells: [c], site: s, side, sides, why, cost: k.price + (this.tree[c] ? PRICE.tree : 0) };
 	},
-	buildCivic(c, kind, size = 0) {
+	buildCivic(c, kind, size = 0, turn = -1) {
 		if (kind !== 'home' && !civicKind(kind)) return null;
-		const p = this.planCivic(c, kind, size), s = p.site; if (p.why || !this.pay(p.cost, 'build')) return null; this.claim(s, c);
+		const p = this.planCivic(c, kind, size, turn), s = p.site; if (p.why || !this.pay(p.cost, 'build')) return null; this.claim(s, c);
 		s.live = true; if (kind === 'home') { s.homes.push(c); if (size) s.flats[c] = size; this.recount(s); this.listen('civic', { s, c }); this.promote(s); return s; }
 		const q = { id: this.nextId++, kind, cell: c, side: p.side }; s.civic.push(q); if (CIVIC[kind]) this.units.push(this.freshUnit(q)); this.listen('civic', { s, c }); return q;
 	},
@@ -128,7 +131,7 @@ export const cityMethods = {
 	recheckUnits() {
 		for (const u of this.units) { if (!u.path) continue; const own = this.civic(u.civic)?.cell; if (u.path.states.some((k, i, a) => { const c = k >> 2, e = a[i + 1]; return e !== undefined && c !== own && e >> 2 !== own && !(this.road[c] >> (e & 3) & 1); }) || !this.road[u.path.states[u.path.states.length >> 1] >> 2]) this.unitHome(u); }
 	},
-	rolling() { return this.units.filter(u => u.path && (u.state === 'go' || u.state === 'back')); },
+	rolling() { const l = this.units.filter(u => u.path && (u.state === 'go' || u.state === 'back')); return this.tows.length ? [...l, ...this.tows] : l; },
 	driveUnit(u, dt, rails) {
 		if (u.state === 'home') return;
 		if (u.state === 'work') {

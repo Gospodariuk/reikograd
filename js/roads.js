@@ -74,7 +74,7 @@ export const roadMethods = {
 	// --- Будівництво ---------------------------------------------------------------
 	roadFree(c, d) { // чи пускає клітинка дорогу з боку d
 		if (this.stationAt[c] || (this.siteAt[c] >= 0 && !this.road[c])) return false;
-		if (this.depotAt[c] && this.depot(this.depotAt[c]).dir !== d) return false;
+		if (this.depotAt[c] && (this.depot(this.depotAt[c]).cell !== c || this.depot(this.depotAt[c]).dir !== d)) return false;
 		if (this.haltAt[c]) { const st = this.stop(this.haltAt[c]); if (this.yardAt(st, c) || st.axis !== (d & 1)) return false; }
 		return crosses(this.rail, c, d);
 	},
@@ -123,7 +123,7 @@ export const roadMethods = {
 		this.touchRoad(p.cells); return true;
 	},
 	linkRoad(a, b) { const d = this.dir(a, b); this.sign(a); this.sign(b); this.road[a] |= 1 << d; this.road[b] |= 1 << opp(d); this.tree[a] = this.tree[b] = 0; },
-	touchRoad(cells) { this.turnMemo = new Map(); this.listen('rail', cells); this.rerouteCars(); this.recheckUnits(); this.trimLights(); this.seaChanged(); },
+	touchRoad(cells) { this.turnMemo = new Map(); this.listen('rail', cells); this.rerouteCars(); this.recheckUnits(); this.recheckTows(); this.trimLights(); this.seaChanged(); },
 	planHalt(c, axis, kind = 0) {
 		const m = this.road[c], ax = !m ? axis : !(m & 5) ? 1 : !(m & 10) ? 0 : -1;
 		let why = '';
@@ -193,7 +193,7 @@ export const roadMethods = {
 	/** Депо машин або потягів за номером. */
 	garage(i) { return this.depot(i) || this.shed(i); },
 	/** Додає депо місць. */
-	expand(q) { const n = q?.lvl || 0; if (!q || n >= SLOT_PRICE.length || !this.pay(SLOT_PRICE[n], 'build')) return null; q.lvl = n + 1; this.listen('station', q); return q; },
+	expand(q) { const n = q?.lvl || 0; if (!q || n >= SLOT_PRICE.length || !this.pay(SLOT_PRICE[n], 'build')) return null; q.lvl = n + 1; this.fillDepot(q); this.listen('station', q); return q; },
 	planDepot(c, dir) {
 		let why = '';
 		if (this.siteAt[c] >= 0 || this.rail[c] || this.hasRoad(c) || this.shedAt[c]) why = 'Тут зайнято';
@@ -214,8 +214,8 @@ export const roadMethods = {
 	/** Зносить те, що стосується доріг. undefined: тут нема чого зносити. */
 	removeRoad(c) {
 		if (!this.hasRoad(c)) return undefined;
-		if (this.haltAt[c]) c = this.stop(this.haltAt[c]).cells[0];
-		if (this.cars.some(t => t.state !== 'depot' && t.path && [-0.2, 0, 0.2].some(q => { const k = this.keyAt(t.path, t.s + q) >> 3; return k === c || (this.haltAt[c] > 0 && this.haltAt[k] === this.haltAt[c]); }))) { this.listen('note', 'Тут саме їде машина'); return false; }
+		if (this.haltAt[c]) c = this.stop(this.haltAt[c]).cells[0]; if (this.depotAt[c]) c = this.depot(this.depotAt[c]).cell;
+		if ([...this.cars, ...this.tows].some(t => t.state !== 'depot' && t.path && [-0.2, 0, 0.2].some(q => { const k = this.keyAt(t.path, t.s + q) >> 3; return k === c || (this.haltAt[c] > 0 && this.haltAt[k] === this.haltAt[c]); }))) { this.listen('note', 'Тут саме їде машина'); return false; }
 		const halt = this.haltAt[c], depot = this.depotAt[c];
 		if (halt) {
 			if (this.cars.some(t => t.stops.includes(halt))) { this.listen('note', 'Зупинкою користується машина. Спершу продайте її'); return false; }
@@ -228,7 +228,8 @@ export const roadMethods = {
 		}
 		if (depot) {
 			if (this.cars.some(t => t.depot === depot)) { this.listen('note', 'До депо приписано машини. Спершу продайте їх'); return false; }
-			if (!this.pay(DOZER.depot, 'build')) return false;
+			if (this.tows.some(u => u.depot === depot) || this.cars.some(t => t.fix?.kind === 'shop' && t.at4 >> 2 === c)) { this.listen('note', 'На СТО цього депо ремонтують машину. Зачекайте'); return false; }
+			if (!this.pay(DOZER.depot, 'build')) return false; const land = this.depotLand(this.depot(depot)); for (const k of land) this.depotAt[k] = 0; this.listen('soil', land);
 			this.depotAt[c] = 0; this.depots = this.depots.filter(q => q.id !== depot); this.listen('station', null);
 		} else if (this.siteAt[c] >= 0 && !this.addedAt(c)) { this.listen('note', 'Вулиці звільняться, коли знесете всі будинки міста'); return false; } else if (!this.pay(DOZER.road, 'build')) return false; else if (this.siteAt[c] >= 0) this.freeStreet(c);
 		const cells = [c];
@@ -350,7 +351,7 @@ export const roadMethods = {
 		const spots = this.spots = new Map(); // де стоять машини та куди дивляться, за клітинками
 		for (const t of all) if (t.state !== 'depot' && t.path) { const [x, z] = this.at(t.path, t.s), [ax, az] = this.at(t.path, t.s + 0.08), [bx, bz] = this.at(t.path, t.s - 0.08), l = Math.hypot(ax - bx, az - bz) || 1, c = id(Math.round(x), Math.round(z)), e = [t, x, z, (ax - bx) / l, (az - bz) / l, t.over ? 0.12 : t.path.yard && ((t.path.yard & 2 && t.s > t.path.arc) || (t.path.yard & 1 && t.s < t.path.out)) ? 0.24 : 0]; if (spots.has(c)) spots.get(c).push(e); else spots.set(c, [e]); }
 		for (const t of this.cars) { this.seat(t.own); this.driveCar(t, dt, busy, rails); }
-		for (const u of this.units) this.driveUnit(u, dt, rails);
+		for (const u of this.units) this.driveUnit(u, dt, rails); for (const u of [...this.tows]) this.driveTow(u, dt, rails);
 	},
 	/** Найближча машина попереду в тій самій смузі: [машина, відстань між серединами] або null. */
 	leader(t) {
@@ -370,9 +371,10 @@ export const roadMethods = {
 	},
 	driveCar(t, dt, busy, rails) {
 		if (t.state === 'lost') return;
+		if (t.state === 'broken') { this.stepBroken(t, dt); return; }
 		if (t.state === 'depot') {
-			if (t.home) return;
-			const q = this.depot(t.depot), door = q.cell * 8 + q.dir * 2 + 1; t.stuck += dt;
+			if (t.fix && this.inShop(t, dt)) return; if (t.home) return;
+			const q = this.depot(this.depotAt[t.at4 >> 2]) || this.depot(t.depot), door = q.cell * 8 + q.dir * 2 + 1; t.stuck += dt;
 			for (let k = 0; k < 8 && t.stuck < 20; k++) if (busy.has(q.cell * 8 + k)) return;
 			t.stuck = 0; if (this.dispatch(t)) busy.set(door, t.id); return;
 		}
@@ -405,7 +407,7 @@ export const roadMethods = {
 		if (line !== null && t.v * dt >= line) { t.s += line; t.v = 0; return; }
 		if (stay && t.s + t.v * dt >= p.in) { t.s = p.in; t.v = 0; if (Math.floor(t.hold) > Math.floor(t.hold - dt)) this.otherBay(t); return; }
 		if (p.yard & 2 && t.s <= p.in && t.s + t.v * dt > p.in) { delete t.hold; const c = p.states[p.states.length - 1] >> 2, b = this.yards.get(c), into = { id: t.id, far: p.farIn }; if (b) { b.n++; b.into = into; } else this.yards.set(c, { n: 1, into, out: null }); }
-		if (t.v * dt < left && left > 0.01) { t.s += t.v * dt; return; }
+		if (t.v * dt < left && left > 0.01) { t.s += t.v * dt; this.wear(t, t.v * dt, next); return; }
 		t.s = p.len; t.v = 0; t.wait = 0; t.at4 = p.states[p.states.length - 1]; if (t.over) this.settleOver(t);
 		if (t.turned) { delete t.turned; t.state = 'run'; t.start = STOP_AT; this.dispatch(t); return; }
 		if (t.home) { t.state = 'depot'; t.start = HOME_AT; t.stuck = 0; } else { t.state = 'load'; t.start = STOP_AT; }

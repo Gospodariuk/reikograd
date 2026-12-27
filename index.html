@@ -313,7 +313,7 @@ button.later{opacity:.5}
 <div id="update" hidden></div>
 <script type="module">
 // Хостинг дозволяє браузеру 10 хвилин не перепитувати файли. Тому перед запуском питаємо сервер самі: незмінені файли він не надсилає вдруге. Новий файл у js/ додайте до цього списку.
-const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains economy eras rides icons deeds feats scenes create homes ghost versions update chart pylons undo sound settings photo lesson light shore routes tree study detour fleet shelf finance yard gates plots factory'.split(' ');
+const FILES = 'account ages air city exact friends grid main models net people pictures rails roads sea sim store team tiles together traffic trouble view works world map names towns lang chains economy eras rides icons deeds feats scenes create homes ghost versions update chart pylons undo sound settings photo lesson light shore routes tree study detour fleet shelf finance yard gates plots factory repair roadside'.split(' ');
 async function fresh() {
 	const ask = p => fetch(p, { cache: 'no-cache' }), [page] = await Promise.all([ask(location.pathname), ...FILES.map(f => ask(`./js/${f}.js`))]);
 	const made = page.headers.get('last-modified'); // сама сторінка теж могла бути старою: тоді відкриваємо її ще раз, але лише один раз

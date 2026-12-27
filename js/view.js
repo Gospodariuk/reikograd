@@ -8,6 +8,7 @@ import { pylon } from './pylons.js';
 import { Kit, toon, ground, leaf, leafInk, leafShade, roof, season, both, ink, shell, solid, trees, shed, depot, lightPole, loco, wagon, car, boat, ship, plane, propeller, PROPS } from './models.js';
 
 import { peopleMethods } from './people.js';
+import { roadsideMethods } from './roadside.js';
 import { ghostMethods, cityHouse } from './ghost.js';
 import { homesOf, styleOf, tallOf } from './homes.js';
 import { tileMethods } from './tiles.js';
@@ -454,7 +455,7 @@ export class View {
 		}
 		if (this.dots) this.dots.dispose(); this.dots = null;
 		if (this.rows.length) { const b = this.dots = new THREE.InstancedMesh(this.dotGeo ||= new THREE.SphereGeometry(0.03, 10, 8), this.bulbLook ||= new THREE.MeshBasicMaterial(), this.rows.length); this.dotGeo.keep = true; b.frustumCulled = false; this.rows.forEach((l, i) => { b.setMatrixAt(i, new THREE.Matrix4().makeTranslation(l[2], l[3], l[4])); b.setColorAt(i, new THREE.Color()); }); g.add(b); }
-		for (const q of this.sim.depots) put('depot' + (q.lvl || 0), () => depot(q.lvl), q.cell, Math.atan2(DX[q.dir], DZ[q.dir]), 0.02);
+		for (const q of this.sim.depots) this.drawDepot(q, put, depot);
 		this.lamps = [];
 		for (const q of this.sim.lights) for (let d = 0; d < 4; d++) if (this.sim.road[q.cell] >> d & 1) { // стовп праворуч перед перехрестям
 			const h = opp(d), x = DX[d] * 0.44 - DZ[h] * 0.37, z = DZ[d] * 0.44 + DX[h] * 0.37; put('light', lightPole, q.cell, Math.atan2(DX[d], DZ[d]), 0.03);
@@ -687,4 +688,4 @@ export class View {
 		this.camera(dt); this.atmosphere(dt); if (this.big) { this.stream(); if (this.time > (this.bankAt || 0)) { this.bankAt = this.time + 0.4; this.nearShores(); } } this.gl.render(this.scene, this.cam);
 	}
 }
-Object.assign(View.prototype, peopleMethods, ghostMethods, tileMethods, chainMethods, lightMethods, shoreMethods);
+Object.assign(View.prototype, roadsideMethods, peopleMethods, ghostMethods, tileMethods, chainMethods, lightMethods, shoreMethods);
