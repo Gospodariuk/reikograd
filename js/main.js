@@ -146,17 +146,21 @@ const keepPrefs = () => { try { localStorage.setItem('reikograd-prefs', JSON.str
 let bundle = 0; /** Кілька команд одного натискання скасовуються разом. */
 function bundled(f) { bundle = ++gesture; try { f(); } finally { bundle = 0; } }
 function run(name, args, then) {
+	if (rewind) return;
 	if (T.room) { if (!T.room.send(name, args, then)) warn('Зачекайте: звіряємо острів з іншими гравцями'); return; }
 	const big = giant(sim.opts.size), key = bundle ? 'all' + bundle : /^(soil|raze)$/.test(name) ? name + gesture : /^(name|paint)$/.test(name) ? name + args[0] : ''; sim.taped = big; const fresh = !big && name !== 'undo' && trail.before(sim, name, key);
 	const got = sim.act(0, name, args); if (!got && fresh) trail.spare(); if (got && /^(learn|age)$/.test(name)) trail.clear(); if (then) then(got);
 }
 /** Скасування: знімки острова (trail) або команда undo там, де знімок не годиться. gesture: номер натискання, один рух мишею скасовується разом. */
-const trail = new Trail(); let gesture = 0;
+const trail = new Trail(); let gesture = 0, rewind = false; // rewind: острів саме наздоганяє час після скасування
 const undoable = () => (T.room || giant(sim.opts.size) ? sim.tapeOf(sim.me ?? 0).at(-1)?.n || '' : trail.next(sim));
-function undo() {
+async function undo() {
+	if (rewind) return;
 	const said = n => { SFX.undo(); news(`Скасовано: ${undoWord(n)}`); draw(); }; if (!undoable()) { warn('Скасовувати нічого'); return; }
 	if (T.room || giant(sim.opts.size)) { run('undo', [], n => { if (n) said(n); }); return; }
-	const old = page, q = trail.back(sim); anchor = armed = -1; stroke = null; plan = null; use(q.sim, true); stops = stops.filter(i => sim.stop(i)); page = old && goneFrom(old) ? null : old; if (view.follow !== null && !sim.mover(view.follow)) { view.follow = null; view.cab = false; }
+	const was = sim, q = trail.start(sim); rewind = true;
+	try { for (let k = q.run(60); k < 1; k = q.run(30)) { say5(`Скасовую: ${Math.floor(k * 100)}%`); await new Promise(r => setTimeout(r)); if (sim !== was || !playing || T.room) return; } } finally { rewind = false; $('said').hidden = true; } // гравець уже відкрив інший острів
+	const old = page; anchor = armed = -1; stroke = null; plan = null; use(q.sim, true); stops = stops.filter(i => sim.stop(i)); page = old && goneFrom(old) ? null : old; if (view.follow !== null && !sim.mover(view.follow)) { view.follow = null; view.cab = false; }
 	hover = -2; aim(-1); check(); said(q.name);
 }
 /** Чи показує сторінка p те, чого на острові вже немає. */
@@ -1212,7 +1216,7 @@ function loop(now) {
 	requestAnimationFrame(loop); const cap = view.gfx.fps; if (cap && now - last < 1000 / cap - 3) return;
 	if (playing && slot && !document.hidden) slot.spent += Math.min(1, (now - last) / 1000); // час гри на цьому острові
 	const dt = Math.min(0.1, (now - last) / 1000); last = now;
-	if (T.room) T.room.drive(now); if (playing) { move(dt); if (!T.room) for (let left = dt * speed; left > 1e-5; left -= 0.05) sim.step(Math.min(0.05, left)); } else view.yawGoal += dt * 0.045;
+	if (T.room) T.room.drive(now); if (playing) { move(dt); if (!T.room && !rewind) { const end = performance.now() + 40; for (let left = dt * speed; left > 1e-5 && performance.now() < end; left -= 0.05) sim.step(Math.min(0.05, left)); } } // повільний комп'ютер: сповільнюється час гри, а не екран else view.yawGoal += dt * 0.045;
 	const back5 = playing && T.room ? glide(T.room.glide) : null; view.frame(dt, playing ? pace() : 1); if (back5) for (const [t, k, v] of back5) t[k] = v;
 	if (playing && page?.[0] === 'map') drawEye($('map'), view); if (playing) point5(); spinAt(); meter(now, dt);
 	if (now > heard) { heard = now + 250; const n = playing ? sim.era?.n ?? 4 : 0; if (n !== sound.era) sound.tune(n); sound.world(document.hidden ? null : surround(sim, view, !playing || pace() > 0)); }

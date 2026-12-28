@@ -741,7 +741,9 @@ export class Sim {
 	/** Надбавка до оплати: якість виробництв і рівень міста. */
 	bonus(from, to) { return 1 + 0.1 * ((from.up?.quality || 0) + (to.up?.quality || 0)) + (to.kind === 'town' ? 0.05 * (to.level - 1) + this.perk(to, 'pay') : 0); }
 	capacity(s) { return (SITES[s.kind].turn ? 200 : 60 + 40 * s.level) + 80 * (s.up?.store || 0); }
-	power(s) { return (0.75 + 0.25 * s.level) * (1 + 0.35 * (s.up?.speed || 0)) * this.juice(s); }
+	/** Поступ: з кожною епохою виробництва й міста дають на 15% більше, інакше великим машинам пізніх епох нічого возити. */
+	pace() { return 1 + 0.15 * (this.era?.n || 0); }
+	power(s) { return (SITES[s.kind].plant ? 1 : this.pace()) * (0.75 + 0.25 * s.level) * (1 + 0.35 * (s.up?.speed || 0)) * this.juice(s); }
 	/** Як струм змінює швидкість роботи. */
 	juice(s) { return SITES[s.kind].volt ? 0.25 + 0.95 * (s.volt || 0) : s.volt && !SITES[s.kind].plant ? 1 + 0.5 * s.volt : 1; }
 	upgrades(s) { return s.kind === 'town' ? [] : SITES[s.kind].plant ? SITES[s.kind].wind ? ['speed'] : ['quality'] : ['speed', 'store', 'quality']; }
@@ -819,7 +821,7 @@ export class Sim {
 			if (s.dead || (this.vast && !s.live) || (this.era && this.shut(s))) continue;
 			if (s.glut) this.eat(s, dt); const k = SITES[s.kind], twice = s.fed > 0 ? 2 : 1; if (s.fed > 0) s.fed = Math.max(0, s.fed - 0.2 * dt); // добрива або роботи подвоюють видобуток
 			for (const c in k.make) {
-				const r = c === 'pax' ? (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) * (1 + this.perk(s, 'pax')) : k.make[c] * this.power(s) * twice;
+				const r = c === 'pax' ? this.pace() * (0.12 + s.houses * 0.045) * (1 + 0.1 * (s.level - 1)) * (s.hurt > this.time ? 0.75 : 1) * (1 + 0.3 * (s.volt || 0)) * (1 + this.perk(s, 'pax')) : k.make[c] * this.power(s) * twice;
 				const had = s.stock[c] || 0; s.stock[c] = Math.min(this.capacity(s), had + r * dt); if (s.book) this.jot(s, 0, s.stock[c] - had);
 			}
 			if (k.turn) {

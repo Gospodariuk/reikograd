@@ -7,7 +7,7 @@ const WORD = { restop: 'зупинки маршруту', rail: 'колія', ro
 export const undoWord = name => WORD[name] || 'остання дія';
 
 // --- Один гравець ---------------------------------------------------------------------------
-const KEEP = 20, OLD = 300, HEAVY = 3e7; // скільки знімків, скільки секунд гри вони чинні, скільки символів разом
+const KEEP = 20, OLD = 180, HEAVY = 3e7; // скільки знімків, скільки секунд гри вони чинні, скільки символів разом
 export class Trail {
 	constructor() { this.list = []; this.key = ''; }
 	clear() { this.list = []; this.key = ''; }
@@ -21,9 +21,11 @@ export class Trail {
 	/** Що скасує наступне натискання: назва команди або порожній текст. */
 	next(sim) { while (this.list.length && sim.time - this.list[0].time > OLD) this.list.shift(); return this.list[this.list.length - 1]?.name || ''; }
 	/** Острів, на якому останньої дії не було, а час минув той самий. */
-	back(sim) {
-		if (!this.next(sim)) return null; const q = this.list.pop(), s = Sim.load(q.text); this.key = ''; s.goalsOff = sim.goalsOff;
-		for (let left = sim.time - q.time; left > 1e-6; left -= 0.05) s.step(Math.min(0.05, left)); return { sim: s, name: q.name };
+	back(sim) { const q = this.start(sim); if (q) q.run(Infinity); return q; }
+	/** Те саме частинами: run(мс) наздоганяє теперішній час, доки не вийде відведене, і повертає частку зробленого. На великому острові все разом тривало б кілька секунд. */
+	start(sim) {
+		if (!this.next(sim)) return null; const q = this.list.pop(), s = Sim.load(q.text), all = sim.time - q.time; let left = all; this.key = ''; s.goalsOff = sim.goalsOff;
+		return { sim: s, name: q.name, run(ms) { const end = performance.now() + ms; for (; left > 1e-6 && performance.now() < end; left -= 0.05) s.step(Math.min(0.05, left)); return left > 1e-6 ? 1 - left / all : 1; } };
 	}
 }
 

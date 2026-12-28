@@ -880,6 +880,10 @@ export async function undos() {
 		const trail = new Trail(); let s = new Sim(7, easy); const list = works(s, (n, a) => { trail.before(s, n); const g = s.act(0, n, a); if (!g) trail.spare(); return g; }); const good = list.filter(q => q[2]); ok(`solo: ${good.length} of ${list.length} actions worked`, good.length >= 12);
 		for (const [n, was] of good.reverse()) { const q = trail.back(s); s = q.sim; ok(`solo ${n}`, q.name === n && face(s) === was); } ok('solo: nothing left', trail.next(s) === '');
 		const a = new Sim(9, easy), tr = new Trail(); tr.before(a, 'soil', 'g1'); ok('one stroke is one step', !tr.before(a, 'soil', 'g1') && tr.before(a, 'soil', 'g2') && tr.list.length === 2); for (let i = 0; i < 200; i++) a.step(0.05); const b = tr.back(a).sim; ok('time goes on', Math.abs(b.time - a.time) < 0.01); for (let i = 0; i < 7000; i++) a.step(0.05); ok('old steps expire', tr.next(a) === '');
+		{ // те саме частинами: гра не завмирає, а острів виходить той самий
+			const one = new Sim(9, easy), t1 = new Trail(), t2 = new Trail(); t1.before(one, 'soil'); t2.before(one, 'soil'); for (let i = 0; i < 1200; i++) one.step(0.05); const p = t1.start(one); let parts = 1; while (p.run(1) < 1) parts++; ok(`catching up in parts (${parts})`, parts > 1 && p.sim.save() === t2.back(one).sim.save());
+		}
+		{ const s = new Sim(9, { ...easy, era: 'y' }), m = s.sites.find(k => k.kind === 'coalmine'), was = s.power(m); s.era.n = 4; ok('later eras produce more', Math.abs(s.power(m) / was - 1.6) < 1e-9); }
 	}
 	for (const [who, make] of [['team', () => { const s = new Sim(7, easy); s.startTeam('a', 'Анна', {}); s.joinTeam('b', 'Борис'); return s; }], ['alone on a giant', () => { const s = new Sim(7, easy); s.taped = true; return s; }]]) {
 		const s = make(), p = s.team ? 1 : 0, twin = s.team && Sim.load(s.save()), acts = [], seen = [], both = (n, a) => { acts.push([n, a]); return s.act(p, n, a); }; let bad = 0; if (twin) twin.money = 4e5; s.money = 4e5;
