@@ -31,6 +31,7 @@ export function makeSettings(kit) {
 				+ block('Краса', flip('season', 'set-season', 'Пори року', view.mood.season) + flip('weather', 'set-rain', 'Дощ і сніг', view.mood.weather) + flip('clouds', 'set-cloud', 'Тіні хмар', g.clouds) + flip('smoke', 'set-smoke', 'Дим і пара', g.smoke) + flip('meter', 'set-meter', 'Лічильник кадрів', !!prefs.meter));
 		},
 		game: () => block('Що показувати', flip('goals', 'set-goal', 'Цілі', prefs.goals !== false) + flip('labels', 'set-label', 'Підписи на карті', prefs.labels !== false) + flip('owners', 'friends', 'Кольори гравців', prefs.owners !== false))
+			+ block('Допомога грі', flip('report', 'set-bell', 'Звіти про помилки', prefs.report !== false)) + '<p class="muted">Коли гра ламається або зависає, вона сама надсилає розробникові короткий звіт: що сталося, версія, браузер і останні кнопки. Імен, пошти й островів у ньому немає.</p>'
 			+ seg('cam', 'Камера з клавіш', [[0.6, 'Повільна'], [1, 'Звичайна'], [1.7, 'Швидка']], prefs.cam || 1)
 			+ (kit.playing() ? block('Ще', shot('photo', 'set-photo', 'Фоторежим', 'Гарний знімок острова', false) + (kit.room() ? '' : shot('teach', 'lesson-y', 'Навчання', kit.taught() ? 'Продовжити' : 'Почати', false)), 'two') : '<p class="muted">Навчання вмикають, коли створюють острів, або в меню під час гри.</p>'),
 		lang: () => kit.langs(),

@@ -31,6 +31,7 @@ import { makeFactory } from './factory.js';
 import { makeShelf, brief, trace } from './shelf.js';
 import { LANGS, flag, guess, lang, setLang, townsAre } from './lang.js';
 import { together as link } from './account.js';
+import { tell } from './health.js';
 import { openStore, list as saves, save, rename, drop, push, login, logout, store, book, MAX_SAVES } from './store.js';
 
 
@@ -170,6 +171,7 @@ function use(s, same = false) {
 	const seen = same && [view.follow, view.cab]; sim = s; townsAre(s.sites.filter(q => q.kind === 'town').map(q => q.name)); if (!same) { streetKind = 1; trackKind = paveKind = 0; model = carType = shipType = planeType = 0; } s.goalsOff = prefs.goals === false; view.setSim(s); checkAt = 0; drawnRoutes = ''; rev++; tags.clear(); $('labels').textContent = '';
 	if (same) [view.follow, view.cab] = seen; else { troubles = []; known = null; page = null; stops = []; anchor = -1; const a = s.sites[0], b = s.sites[1]; view.focus((a.x + b.x) / 2 + 1, (a.z + b.z) / 2 + 1, 30); }
 	s.listen = (e, d, whose) => {
+		if (e === 'broken') { tell('error', d?.message, d?.stack); return; } // команда не виконалася через помилку в грі
 		if (whose && s.team) { if (s.holder(whose) !== s.me) return; } // біда з чужим транспортом
 		else if (/^(hint|poor|note)$/.test(e) && s.team && (s.by >= 0 ? s.by !== s.me : s.team.own && s.now !== s.me)) return; // чужі підказки
 		if (e === 'joined') news(`${d.name}: тепер теж тут`); if (e === 'left') news(`${d.name}: більше не на острові`);
@@ -851,7 +853,7 @@ const ACT = {
 	create: async () => { await preview(true); slot = { id: Date.now().toString(36), born: Date.now(), spent: 0, name: setup.name.trim() || `Острів ${saves().length + 1}` }; setup.name = ''; ACT.begin(); leave(); draw(); if (setup.lesson === 'y' && !sim.free) { ACT.teach(); if (lesson.on) { draw(); return; } } if (sim.era && !sim.free) greet('Почати гру'); },
 	load: async i => {
 		const e = saves().find(q => q.id === i); if (!e) return; let s = null;
-		try { s = giant(e.info?.opts?.size) ? await slowly('Відкриваємо острів…', () => Sim.open(e.text)) : Sim.open(e.text); } catch (err) { console.warn('save is broken', err); sim.wake(); trouble = 'Це збереження не вдалося відкрити.'; return; }
+		try { s = giant(e.info?.opts?.size) ? await slowly('Відкриваємо острів…', () => Sim.open(e.text)) : Sim.open(e.text); } catch (err) { console.warn('save is broken', err); tell('save', err?.message, err?.stack); sim.wake(); trouble = 'Це збереження не вдалося відкрити.'; return; }
 		slot = { ...trace(e), id: i, name: e.name || 'Перший острів' }; use(s); ACT.begin(); if (!e.text.includes('"sheds"')) news('Колії тепер одноколійні. Щоб увімкнути справжній рух, відкрийте «Меню», «Правила залізниці»'); if (prefs.lesson?.id === i && !prefs.lesson.off) lesson.start(prefs.lesson); draw();
 	},
 	drop: i => { if (sure !== 'drop' + i) { sure = 'drop' + i; return true; } drop(i); push(true); }, login: async () => { entering = true; const p = login(); drawIntro(); await p; openBook(); entering = false; const e = saves()[0]; if (!playing) { if (e && !giant(e.info?.opts?.size)) try { use(Sim.load(e.text)); frameIsland(); } catch (q) { console.warn('save is broken', q); } drawIntro(); } }, logout: () => { logout().then(() => { if (!playing) drawIntro(); }); },
@@ -1229,7 +1231,7 @@ document.addEventListener('visibilitychange', () => { sound.hidden(document.hidd
 tune5.apply(); use(new Sim(7)); view.goal.set(32, 0, 32); view.look.set(32, 0, 32); view.dist = view.distGoal = 58; view.pitch = view.pitchGoal = 0.52;
 requestAnimationFrame(loop);
 await openStore(); openBook();
-if (saves()[0] && !giant(saves()[0].info?.opts?.size)) try { use(Sim.open(saves()[0].text)); } catch (e) { console.warn('save is broken', e); sim.wake(); }
+if (saves()[0] && !giant(saves()[0].info?.opts?.size)) try { use(Sim.open(saves()[0].text)); } catch (e) { console.warn('save is broken', e); tell('save', e?.message, e?.stack); sim.wake(); }
 frameIsland(); drawIntro();
 drawFlag(); { const k = prefs.lang || guess(); if (k !== 'uk') setLang(k).then(() => { drawFlag(); if (!playing) drawIntro(); }); }
 // Після оновлення: повертаємось туди, де були, і розповідаємо, що змінилося
@@ -1238,4 +1240,4 @@ drawFlag(); { const k = prefs.lang || guess(); if (k !== 'uk') setLang(k).then((
 	const news5 = prefs.told ? since(VERSIONS, prefs.told) : saves().length ? VERSIONS.slice(0, 1) : []; if (!prefs.told || news5.length) { prefs.told = VERSION; keepPrefs(); }
 	if (news5.length) inWords(news5, prefs.lang || guess()).then(l => { if ($('update').hidden) showUpdate(l, true); }); }
 setInterval(checkSite, 180000); document.addEventListener('visibilitychange', () => { if (!document.hidden) checkSite(); });
-Object.assign(window, { game: { checkSite, view, get sim() { return sim; }, setTool, get page() { return page; }, set speed(v) { speed = v; }, T } }); // для перевірок
+Object.assign(window, { game: { checkSite, view, get sim() { return sim; }, setTool, get page() { return page; }, get state() { return { playing, speed: pace(), tool }; }, set speed(v) { speed = v; }, T } }); // для перевірок

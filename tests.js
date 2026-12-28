@@ -1241,3 +1241,15 @@ export function detour() {
 		const t = l.length > 2 && s.act(0, kind, [0, [l[0].id, l[1].id]]); ok(`${kind}: starts`, !!t); if (t) round(kind, s, t, l[0].id, l[1].id, l[2].id); }
 	return out;
 }
+
+/** Звіти про помилки: що надсилаємо, чого не надсилаємо й скільки разів. */
+export async function reports() {
+	const { clean, trace, entry, makeLog, browser, about } = await import('./js/health.js'), out = [], ok = (n, v) => out.push((v ? 'ok    ' : 'FAIL  ') + 'reports: ' + n), site = 'https://gospodariuk.github.io/reikograd/js/';
+	const chrome = `TypeError: x\n    at draw (${site}main.js:750:42)\n    at loop (${site}main.js:1220:64)`, fox = `draw@${site}main.js:750:42\nloop@${site}main.js:1220:64\n`;
+	ok('stack from Chrome', trace(chrome) === 'draw main:750:42\nloop main:1220:64'); ok('stack from Firefox and Safari', trace(fox) === trace(chrome)); ok('extensions are not ours', trace('at x (chrome-extension://abc/inject.js:1:2)') === '');
+	const dirty = clean('Bad "Острів Івана" ivan@mail.com https://a.b/?q=1 Іван "half'); ok('no names, mail or addresses', !/Ів|ivan|mail|a\.b|half/.test(dirty) && dirty.startsWith('Bad ')); ok('short', clean('a'.repeat(999)).length === 300);
+	ok('browser in one line', browser('Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36') === 'Chrome 140 Windows' && browser('Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1') === 'Safari 18 iOS');
+	const [a, q] = entry('error', 'no 5', chrome, about()), [b] = entry('error', 'no 77', chrome, {}), [c] = entry('error', 'other', chrome, {}); ok('same trouble, same record', a === b && a !== c && /^[0-9_]{1,9}-[0-9a-z]{7}$/.test(a)); ok('fits the rules', q.m.length < 301 && q.s.length < 1001 && q.c.length < 901 && q.v.length < 10);
+	const sent = [], log = makeLog(id => sent.push(id), () => ({})); log('error', 'no 1', chrome); log('error', 'no 2', chrome); log('error', 'alien', 'at x (moz-extension://a/b.js:1:1)'); for (const n of 'abcdefgh') log('error', 'kind ' + n, chrome); ok('each once and five at most', sent.length === 5);
+	ok('switched off means silent', !makeLog(id => sent.push(id), () => ({}), () => false)('error', 'x', chrome) && sent.length === 5); return out;
+}

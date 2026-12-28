@@ -58,7 +58,7 @@ export const teamMethods = {
 	act(p, name, args = []) {
 		const t = this.team; if (!isCommand(name) || (t ? !t.players[p] : ONLY.includes(name))) return null; if (this.early(name, args)) { this.listen('note', 'Спершу відкрийте це в дереві розвитку'); return null; } if (!t) { const w = this.tapeStart(name, args), out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(0, name, args, w, out); return out; }
 		let out = null; this.by = p; this.seat(p); this.turnMemo = new Map(); // інтерфейс міг заздалегідь щось порахувати лише в одного з гравців
-		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else { const w = this.tapeStart(name, args); out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(p, name, args, w, out); } } catch (e) { console.warn('command', name, args, e); }
+		try { const no = this.refuse(p, name, args); if (no) this.listen('note', no); else { const w = this.tapeStart(name, args); out = CMD[name].apply(this, args); this.logAct(name, args, out); if (w && out) this.tapeEnd(p, name, args, w, out); } } catch (e) { console.warn('command', name, args, e); this.listen('broken', e); }
 		for (const o of this.owned()) o.own ??= p; this.unseat(); return out;
 	},
 	/** Усе, що має власника. */

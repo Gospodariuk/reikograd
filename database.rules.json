@@ -51,6 +51,21 @@
     "requests": { "$uid": { ".read": "auth != null && auth.uid === $uid", "$from": { ".write": "auth != null && ((auth.uid === $from && auth.provider !== 'anonymous') || (auth.uid === $uid && !newData.exists()))", ".validate": "newData.isString() && newData.val().length < 31" } } },
     "invites": { "$uid": { ".read": "auth != null && auth.uid === $uid", "$code": { ".write": "auth != null && ((auth.uid === $uid && !newData.exists()) || root.child('friends').child($uid).child(auth.uid).val() === true)", ".validate": "newData.child('from').isString() && newData.child('from').val().length < 31 && newData.child('isle').isString() && newData.child('isle').val().length < 41 && newData.child('at').isNumber()" } } },
     "mine": { "$uid": { ".read": "auth != null && auth.uid === $uid", ".write": "auth != null && auth.uid === $uid", "$code": { ".validate": "newData.child('name').isString() && newData.child('name').val().length < 41 && newData.child('at').isNumber()" } } },
+    "reports": {
+      ".read": true,
+      "$id": {
+        ".write": "newData.exists()",
+        ".validate": "$id.matches(/^[0-9_]{1,9}-[0-9a-z]{7}$/) && newData.hasChildren(['k', 'm', 's', 'v', 'c', 'at', 'n'])",
+        "k": { ".validate": "newData.isString() && newData.val().matches(/^(error|start|save|gpu|freeze|hang|crash)$/)" },
+        "m": { ".validate": "newData.isString() && newData.val().length < 301" },
+        "s": { ".validate": "newData.isString() && newData.val().length < 1001" },
+        "v": { ".validate": "newData.isString() && newData.val().length < 10" },
+        "c": { ".validate": "newData.isString() && newData.val().length < 901" },
+        "at": { ".validate": "newData.val() === now" },
+        "n": { ".validate": "newData.isNumber() && (data.exists() ? newData.val() === data.val() + 1 : newData.val() === 1)" },
+        "$other": { ".validate": false }
+      }
+    },
     "on": { "$uid": { ".read": "auth != null && (auth.uid === $uid || root.child('friends').child($uid).child(auth.uid).val() === true)", ".write": "auth != null && auth.uid === $uid" } }
   }
 }
